@@ -4,10 +4,10 @@
  *
  * The exact policy regex is intentionally kept in this one executable source.
  */
-export const BRANCH_NAME_PATTERN =
+const BRANCH_NAME_PATTERN =
   /^(main|(feat|fix|test|docs|refactor|perf|ci|build|chore|audit|quality)\/issue-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*)$/;
 
-export function isValidBranchName(branchName) {
+function isValidBranchName(branchName) {
   if (typeof branchName !== "string") return false;
   const match = BRANCH_NAME_PATTERN.exec(branchName);
   // JavaScript's $ can match immediately before a final line terminator.
@@ -33,6 +33,4 @@ function main(argv) {
   return 0;
 }
 
-if (import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  process.exitCode = main(process.argv.slice(2));
-}
+process.exitCode = main(process.argv.slice(2));
