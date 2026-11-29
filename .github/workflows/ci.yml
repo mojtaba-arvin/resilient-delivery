@@ -622,6 +622,21 @@ jobs:
         run: docker compose --profile otlp --profile tls config --quiet
       - run: docker build --tag resilient-delivery-collector:pr .
 
+  # Validate the actual human-authored PR head ref. This is a PR-time gate,
+  # not a GitHub ref-creation hook. No bot refs existed in the baseline inventory.
+  branch-name:
+    name: branch-name
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PR head branch name
+        env:
+          PR_HEAD_REF: ${{ github.head_ref }}
+        run: node scripts/validate-branch-name.mjs "$PR_HEAD_REF"
+      - name: Test branch-name validator
+        run: node --test scripts/validate-branch-name.test.mjs
+
   # One stable branch-protection context for the workstream-scoped PR matrix.
   # Skipped jobs are expected when a PR touches only one workstream; at least
   # one suite must execute, and every executed suite must pass.
@@ -641,6 +656,7 @@ jobs:
       - browser-compatibility
       - release-documentation
       - pull-request-baseline
+      - branch-name
     runs-on: ubuntu-latest
     steps:
       - name: Require at least one applicable suite and reject failures
