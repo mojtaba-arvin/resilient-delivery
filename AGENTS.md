@@ -10,4 +10,22 @@ Preserve the repository's existing engineering, security, branch-protection, rev
 
 ## GitHub Issue title convention
 
-Every Issue title must use `<type>(<scope>): <short, clear description>`. Use one lowercase Conventional Commit type: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, or `revert`. Scope must be concise lowercase kebab-case and identify the affected domain/component. Keep priority, milestone, task/feature/command identifiers, phase, agent identity, dates, and run metadata in labels, milestones, or the Issue body—not the title. Do not use bracketed prefixes, standalone priority codes, `Recover:`, or agent/supervisor identity prefixes. Use `chore(roadmap): ...` for milestone bookkeeping and `chore(supervisor): ...` for run ledgers. Preserve all Issue metadata and relationships when renaming; change only the title. See the [shared canonical contract](https://github.com/mojtaba-arvin/commands/blob/main/_shared/issue-title-contract.md).
+Every GitHub Issue title must use this format:
+
+```text
+<type>(<scope>): <short, clear description>
+```
+
+Use one lowercase Conventional Commit type: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`, or `revert`. Use `revert` only when the task explicitly reverts a prior change.
+
+The scope is required, concise, lowercase kebab-case, and identifies the affected domain or component. The description is required, specific, concise, and action-oriented; use the repository's domain vocabulary and avoid vague descriptions such as `updates`, `misc`, or `improvements`.
+
+Keep priority, milestone, epic/feature IDs, command IDs, phase numbers, agent/worker identity, dates, and run metadata in labels, milestones, or the Issue body—not in the title. Do not use bracketed prefixes (such as `[P1]`, `[M3]`, or `[CMD-1700]`), standalone priority codes (such as `P0:` or `P1:`), `Recover:`, `feat(scope): #47 ...` as a substitute for a meaningful description, or agent/worker/supervisor/contributor identity prefixes.
+
+For bookkeeping, use `chore(roadmap): track M3 milestone` for roadmap/milestone tracking and `chore(supervisor): record <repository> supervisor run` for supervisor run ledgers.
+
+When renaming an existing Issue, change only its title. Preserve its number, body, labels, milestone, assignees, state, comments, links, relationships, and PR references. Do not close and recreate an Issue to change its title.
+
+Apply this format to every new Issue and correct nonconforming existing titles without changing their scope or status. Validate titles before dispatch; do not invent a title or scope unsupported by the Issue body. If the type or scope is ambiguous, inspect the Issue goal and acceptance criteria and choose the best-supported category rather than guessing.
+
+See the [shared canonical contract](https://github.com/mojtaba-arvin/commands/blob/main/_shared/issue-title-contract.md).
