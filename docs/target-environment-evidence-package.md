@@ -1,11 +1,11 @@
 # Target-environment evidence package — Issue #24
 
-**Repository:** `mojtaba-arvin/resilient-delivery`  
-**Evidence record date:** 2026-11-28  
-**Record status:** `BLOCKED — TARGET INPUTS AND EXECUTION UNAVAILABLE`  
-**Release status:** `EARLY DEVELOPMENT`  
-**Decision:** `NOT APPROVED`  
-**Decision owner:** Not recorded for a target deployment  
+**Repository:** `mojtaba-arvin/resilient-delivery`
+**Evidence record date:** 2026-11-28
+**Record status:** `BLOCKED — TARGET INPUTS AND EXECUTION UNAVAILABLE`
+**Release status:** `EARLY DEVELOPMENT`
+**Decision:** `NOT APPROVED`
+**Decision owner:** Not recorded for a target deployment
 **Approval timestamp:** Not applicable
 
 This is the durable evidence index and execution protocol for one future target deployment. It deliberately records missing evidence as missing. It is not a production attestation, security certification, or authorization to provision infrastructure.
