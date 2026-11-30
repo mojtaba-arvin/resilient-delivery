@@ -278,6 +278,21 @@ def self_test():
             )
         ],
     )
+    # A maintainer committer must still use the maintainer's verified name/email.
+    assert validate(
+        no_labels,
+        [
+            item(
+                "External Human",
+                "x@example.org",
+                "human",
+                "User",
+                committer_name=NAME,
+                committer_email="wrong@example.org",
+                committer_login=LOGIN,
+            )
+        ],
+    )
     automation = item(
         "github-actions[bot]",
         "41898282+github-actions[bot]@users.noreply.github.com",
