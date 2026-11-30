@@ -1,56 +1,74 @@
 # Live branch inventory
 
-Snapshot: 2026-11-30 UTC. Branch tips are point-in-time observations; the inventory refresh commit itself advances PR #42, so use the live PR head for any later tip.
-Repository: `mojtaba-arvin/resilient-delivery`.
-Default branch: `main`, tip `b6454e5215ff039b4d6464742e0b35df95de4503`.
+**Snapshot:** 2026-11-30 UTC. This is a point-in-time audit taken after PRs #43 and #45 merged and before the current PR #42 inventory refresh commits. The refresh itself advances PR #42; use the live PR head for its current tip.
 
-GitHub branch search returned eight task refs plus `main`. `main` is the protected default branch. The previous administrator-visible inventory reported all task refs unprotected; protection status for task refs could not be re-read during this audit because the connected integration receives 403 from the branch-protection endpoint. Do not interpret that 403 as evidence that no organization-level rules exist.
+**Repository:** `mojtaba-arvin/resilient-delivery`
+
+**Default branch:** `main`, tip at snapshot `d2d673699815a63961c30539c1b162d2ac2cacfd`.
+
+## Branch protection
+
+GitHub's branch resource confirms:
+- `main` is protected and requires `required-checks` and `validate`, both from GitHub Actions App ID `15368` (`github-actions`).
+- Every task branch listed below is unprotected and has no branch-level required status checks.
+- No branch protection or ruleset settings were changed by this work.
 
 ## Open pull requests
 
-| PR | Head branch | Head SHA | Base | Ahead / behind | Exact-head validation and disposition |
+| PR | Head branch | Head SHA at snapshot | Base | Ahead / behind | Status |
 |---|---|---|---|---:|---|
-| [#45](https://github.com/mojtaba-arvin/resilient-delivery/pull/45) | `fix/issue-45-github-merge-commit-subjects` | `43ec674ec8dff408059efc901c7c7378bf1f5f14` | `main` | 3 / 0 | CI #46377780665 and workflow syntax #46377754086 passed. Narrowly accepts GitHub's exact `Merge branch 'main' into <canonical-issue-branch>` subject. Genuine DCO sign-off remains outstanding. |
-| [#47](https://github.com/mojtaba-arvin/resilient-delivery/pull/47) | `chore/issue-34-commit-identity-clean-sync` | `36dc03b4e4bf3cbeebf7016f6bbe0245e5399be6` | `main` | 6 / 0 | Prior head's CI #46378149760, workflow syntax #46378149764, and Commit identity #46378149893 passed. A documentation correction was added at this new head; fresh exact-head CI #46380387028, workflow syntax #46380387170, and Commit identity #46380387026 are queued / awaiting completion. Draft replacement for stale PR #35. Genuine DCO sign-off remains outstanding. |
-| [#42](https://github.com/mojtaba-arvin/resilient-delivery/pull/42) | `chore/issue-41-enforce-branch-naming-rollout` | `88462c6b23011266194ba0ba0adaaedf20aa97d0` | `main` | 16 / 0 | Branch inventory refreshed on this head. CI #46380610660 is pending and workflow syntax #46380610845 is queued / awaiting completion. Previous head CI failed only `commit-message-validation` on GitHub's generated main-sync commit; branch-name, change-scope, and pull-request baseline passed. Revalidate after PR #45 is merged. DCO remains outstanding. |
-| [#43](https://github.com/mojtaba-arvin/resilient-delivery/pull/43) | `docs/issue-24-evidence-package-refresh` | `e4d3fc67f6799f4206d72557c8b6026b2484da57` | `main` | 5 / 0 | Workflow syntax #46377228591 passed. CI #46377228597 failed `commit-message-validation` on GitHub's generated main-sync subject. Revalidate after PR #45 is merged. Documentary evidence package only; target evidence and DCO remain outstanding. |
-| [#48](https://github.com/mojtaba-arvin/resilient-delivery/pull/48) | `docs/issue-44-required-check-context-audit` | `2fc586e48d88aaa1692fd8630b35d86e8bb4fcd4` | `main` | 1 / 0 | Draft documentation-only correction to remove an unverified claim about branch-protection contexts. No PR-triggered workflow run was returned at snapshot time. Does not complete Issue #44. |
+| [#42](https://github.com/mojtaba-arvin/resilient-delivery/pull/42) | `chore/issue-41-enforce-branch-naming-rollout` | `a4a670fa93969e1d57c9912335787922dfef9642` | `main` | 21 / 7 | Open. Exact-head CI #46383072489 and workflow syntax #46383072404 passed. Follow-up hardens the validator to prefer trusted base-branch code and refreshes this inventory; new exact-head checks are required. |
+| [#47](https://github.com/mojtaba-arvin/resilient-delivery/pull/47) | `chore/issue-34-commit-identity-clean-sync` | `36dc03b4e4bf3cbeebf7016f6bbe0245e5399be6` | `main` | 6 / 11 | Open Draft. Workflow syntax #46380387170 and Commit identity #46380387026 / #46383736435 passed. CI #46380387028 failed at same-run artifact lookup; a fresh run #46383736142 is queued. Earlier pre-documentation head #7a87eded passed CI, workflow syntax, and Commit identity. |
 
 ## Complete branch inventory
 
-| Branch | Tip SHA | Protection status | PR relationship / disposition |
-|---|---|---|---|
-| `chore/issue-34-commit-identity-clean-sync` | `36dc03b4e4bf3cbeebf7016f6bbe0245e5399be6` | Not reverified | Open Draft PR #47; clean replacement for PR #35 |
-| `chore/issue-34-commit-identity-policy` | `c75d61acad97ed02aa259d53073d9161722fb75f` | Not reverified | PR #35 closed as superseded; retain historical ref |
-| `fix/issue-34-commit-identity-committer-elif` | `4057efc7fa2eed53254b8281b28cfdac7e8f0730` | Not reverified | Earlier isolated correction included in the old PR #35 line; retain historical ref |
-| `chore/issue-41-enforce-branch-naming` | `80d4d25d7df1a0b669f068f4583704b1aa299dfc` | Not reverified | No PR; legacy baseline ref, preserve |
-| `chore/issue-41-enforce-branch-naming-rollout` | `de653b785f035b125fcbd0fbf79e6c6a48fd6b5b` | Not reverified | Open PR #42; 19 commits ahead / 0 behind at snapshot |
-| `docs/issue-24-evidence-package-refresh` | `e4d3fc67f6799f4206d72557c8b6026b2484da57` | Not reverified | Open PR #43 |
-| `fix/issue-45-github-merge-commit-subjects` | `43ec674ec8dff408059efc901c7c7378bf1f5f14` | Not reverified | Open PR #45 |
-| `docs/issue-44-required-check-context-audit` | `2fc586e48d88aaa1692fd8630b35d86e8bb4fcd4` | Not reverified | Open Draft PR #48 |
-| `main` | `b6454e5215ff039b4d6464742e0b35df95de4503` | Protected | Default branch |
+| Branch | Tip SHA at snapshot | Protected | Ahead / behind | PR relationship / disposition |
+|---|---|---:|---:|---|
+| `chore/issue-34-commit-identity-clean-sync` | `36dc03b4e4bf3cbeebf7016f6bbe0245e5399be6` | no | 6 / 11 | Open Draft PR #47; clean replacement for superseded PR #35 |
+| `chore/issue-34-commit-identity-policy` | `c75d61acad97ed02aa259d53073d9161722fb75f` | no | 27 / 45 | Historical PR #35 line, closed as superseded; preserve |
+| `fix/issue-34-commit-identity-committer-elif` | `4057efc7fa2eed53254b8281b28cfdac7e8f0730` | no | 25 / 45 | Earlier helper branch; preserve |
+| `chore/issue-41-enforce-branch-naming` | `80d4d25d7df1a0b669f068f4583704b1aa299dfc` | no | 0 / 26 | Legacy baseline, no open PR; preserve |
+| `chore/issue-41-enforce-branch-naming-rollout` | `a4a670fa93969e1d57c9912335787922dfef9642` | no | 21 / 7 | Open PR #42; inventory refresh commits advance this ref |
+| `ci/issue-49-scope-artifact-read-permission` | `fd9e69a922e2e55bf96e62a860e4c841cdfed578` | no | 4 / 0 | PR #50 closed without merge after the missing-permission hypothesis was not supported; preserve for audit |
+| `docs/issue-44-required-check-context-audit` | `2fc586e48d88aaa1692fd8630b35d86e8bb4fcd4` | no | 1 / 11 | PR #48 closed without merge after live branch-protection evidence confirmed the existing documentation; preserve |
+| `main` | `d2d673699815a63961c30539c1b162d2ac2cacfd` | yes | 0 / 0 | Protected default branch |
+
+The former `docs/issue-24-evidence-package-refresh` branch was automatically deleted after PR #43 merged. The former `fix/issue-45-github-merge-commit-subjects` branch was automatically deleted after PR #45 merged. No other branch was deleted or renamed.
 
 ## Open issues
 
-- #24 — target-environment production evidence. PR #43 updates the documentary package only; E-01–E-07 still require real target DNS/TLS/ingress, isolation, independent encrypted backup/restore, target-hardware benchmark, runtime security/on-call, and rollback evidence.
-- #31 — zero-infrastructure workstation rehearsals. No workstation Stage 0–4 receipts are available from the current execution environment.
-- #34 — transparent commit identity. PR #47 passes prior exact-head CI and dedicated identity validation; the documentation correction is awaiting fresh exact-head checks. Genuine DCO sign-off is outstanding.
-- #41 — canonical issue-linked branch naming. PR #42's branch-name and baseline checks passed on its prior head; its commit-message check is blocked by the generated-sync subject regression addressed by PR #45. Latest inventory commit CI is queued.
-- #44 — administrator inspection of the exact required branch-protection contexts and expected GitHub App/source remains outstanding; PR #48 corrects an unverified documentation claim but does not complete the administrator audit.
+- [#24 — target-environment production evidence](https://github.com/mojtaba-arvin/resilient-delivery/issues/24): PR #43 merged the durable E-01–E-07 evidence package. All seven target claims remain BLOCKED; real DNS/TLS, target isolation, independent backup/restore, target-hardware performance, runtime security/on-call, and rollback evidence remain outstanding.
+- [#31 — workstation readiness rehearsals](https://github.com/mojtaba-arvin/resilient-delivery/issues/31): no task branch and no Stage 0–4 workstation receipts. CI is not substituted for owner-workstation evidence.
+- [#34 — commit identity policy](https://github.com/mojtaba-arvin/resilient-delivery/issues/34): open Draft PR #47; fresh exact-head CI remains pending after a run-specific artifact lookup failure. No permission cause is confirmed.
+- [#41 — canonical issue-linked branch naming](https://github.com/mojtaba-arvin/resilient-delivery/issues/41): open PR #42; the branch-name gate is included in `required-checks`. A trust-boundary hardening follow-up is in progress.
 
-## Reconciliation notes
+Closed governance items:
+- #44 completed after live verification of protected `main` and its exact required contexts.
+- #49 closed as not planned because PR #42's same-run artifact download and Docker build passed without `actions: read`; the original PR #47 artifact lookup failure was not reproducible as a missing-permission defect.
+- PR #45 merged; its narrow generated-main-sync commit subject exception fixed the validation failures previously seen on PRs #42 and #43.
+- PR #43 merged; its target evidence documentation does not close Issue #24.
+- PR #48 and PR #50 closed without merge; their branches were retained.
 
-- PR #33 (Issue #32 title convention) merged to `main` as `b6454e5215ff039b4d6464742e0b35df95de4503`; Issue #32 is closed.
-- PR #46 (commit-message policy baseline) merged as `cb3e9d410670a5ec9dc365d54c33efc272f101e2`. PR #45 is a follow-up fix for GitHub-generated main-sync subjects; its exact-head CI passes, but it is not merged yet.
-- PR #35 was closed as superseded after clean replacement PR #47 passed exact-head CI, workflow syntax, and the dedicated identity workflow. PR #35's branch and the earlier helper branch were preserved; no history was rewritten or branch deleted.
-- PR #38 merged as `78c871cc109d3589ed14e54fb6bafe31bb270f41` after exact-head checks. PR #33 also merged without weakening or bypassing protection.
-- PR #42 and #43 each have an exact-head commit-message validation failure caused by the generated main-sync subject. The corresponding runs are failures, not passes. Re-run after PR #45 merges.
-- PR #43 remains documentation-only. It does not satisfy Issue #24's target-environment evidence gates.
-- PR #48 removes an unsupported assertion about the exact protected contexts; actual branch-protection contexts and their expected source remain an administrator verification task.
-- The branch-name validator is PR-time enforcement, not a ref-creation hook. All observed task branch names follow the canonical issue-linked format. Existing refs are preserved; no branch has been renamed or deleted.
-- The repository's contribution guidance asks contributors to sign off commits using DCO. No `Signed-off-by` trailer has been fabricated or backfilled. The repository's evidence-gated merge policy permits implementer self-review but does not permit bypassing required checks or protections.
-- No paid infrastructure, external pilot, stable tag, or production-ready status is authorized by these changes.
+## Policy and enforcement boundary
 
-## Safety boundary
+The canonical human-authored branch format is:
 
-Preserve the legacy refs and all open PR heads. Do not delete the superseded Issue #34 branches while the inventory policy requires preserving existing refs. Do not close #24 or #31 based on CI-only evidence. Do not weaken branch protection, invent contributor attestations, or claim production readiness from successful PR checks.
+```regex
+^(main|(feat|fix|test|docs|refactor|perf|ci|build|chore|audit|quality)/issue-[0-9]+-[a-z0-9]+(-[a-z0-9]+)*)$
+```
+
+All observed task branch names in this inventory comply. No bot-generated branch refs were present. The `branch-name` CI job validates the actual PR head name and is included in the existing `required-checks` aggregate. It is PR-time enforcement after branch creation, not a GitHub ref-creation hook. The follow-up makes CI use the trusted base-branch validator once it exists; candidate code is used only for the initial bootstrap PR, with read-only permissions and no `pull_request_target`.
+
+Existing refs are preserved, including stale/superseded Issue #34 helper branches and closed-PR branches. Do not delete, rename, or rewrite them as part of this policy rollout. Future inventory refreshes must query live refs rather than treating this dated snapshot as an allowlist.
+
+## Reconciliation and safety
+
+- PR #45 merged as `d4d4ebe158bed1b749d23b5e9010b56d2bed7eb1`; its branch was automatically deleted.
+- PR #43 merged as `d2d673699815a63961c30539c1b162d2ac2cacfd`; its branch was automatically deleted. Issue #24 remains open.
+- PR #48 closed without merge; Issue #44 is completed from independently verified branch-protection evidence.
+- PR #50 closed without merge; Issue #49 is closed as not planned. No `actions: read` permission change was merged.
+- PR #35 remains closed as superseded; its historical branch and helper refs remain preserved.
+- `GOVERNANCE.md` recommends DCO sign-off; do not fabricate or backfill `Signed-off-by` trailers. Project governance permits implementer self-review and makes independent specialist review risk-based rather than a universal gate.
+- No stable tag, paid infrastructure, external pilot, production deployment, or production-ready claim is authorized by these changes.
+
+**Release boundary:** Resilient Delivery remains EARLY DEVELOPMENT. Do not close #24 or #31 based on repository CI or documentation alone.
