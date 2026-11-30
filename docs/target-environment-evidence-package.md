@@ -1,7 +1,7 @@
 # Target-environment evidence package — Issue #24
 
 **Repository:** `mojtaba-arvin/resilient-delivery`
-**Evidence record date:** 2026-11-28
+**Evidence record date:** 2026-11-30
 **Record status:** `BLOCKED — TARGET INPUTS AND EXECUTION UNAVAILABLE`
 **Release status:** `EARLY DEVELOPMENT`
 **Decision:** `NOT APPROVED`
@@ -15,11 +15,11 @@ This is the durable evidence index and execution protocol for one future target 
 | Field | Current record |
 |---|---|
 | Repository | `mojtaba-arvin/resilient-delivery` |
-| Source baseline inspected | `cafd8d0c6d05d08a8dea70dc9e899784e994fce8` |
-| Source baseline URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/cafd8d0c6d05d08a8dea70dc9e899784e994fce8 |
-| Exact-source CI | PASS — [CI run 45757108855](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/45757108855) |
-| Workflow validation | PASS — [workflow syntax run 45757108869](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/45757108869) |
-| CI completion | 2026-11-26; successful for the source baseline above |
+| Source baseline inspected | `0098425c35bc88b802631f33ec00730b17b6a6d2` |
+| Source baseline URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/0098425c35bc88b802631f33ec00730b17b6a6d2 |
+| Exact-source CI | PASS — [CI run 46425834084](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46425834084) |
+| Workflow validation | PASS — [workflow syntax run 46425834366](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46425834366) |
+| CI completion | 2026-11-30; successful for the source baseline above |
 | Immutable container image digest | NOT RECORDED — no target candidate image was built/published and pinned as `sha256:...` |
 | Target deployment identity | NOT SELECTED |
 | Configuration revision | NOT RECORDED |
@@ -107,7 +107,7 @@ The following repository evidence is useful regression coverage, but cannot be p
 - [Backup, restore and TLS procedure](backup-restore-tls.md) defines the operational method; it does not demonstrate that an external destination or real domain exists.
 - [Security threat model](security-threat-model.md) records current controls and remaining runtime validation.
 
-At the time this record was prepared, Issue #31 remained open with no execution evidence comments. No workstation command output, target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill was available to attach. Do not infer completion from the existence of scripts or runbooks.
+At the time this record was refreshed, Issue #31 remained open and no workstation execution receipt was available. PR #62 adds a reproducible Stage 0 workstation baseline runner, but it is not yet merged or executed on the owner's workstation; it is tooling, not rehearsal evidence. PR #63 adds regression coverage for the trusted policy workflow but does not update branch protection. No target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill was available to attach. Do not infer completion from the existence of scripts, open PRs or runbooks.
 
 ## 4. Exact external owner actions required
 
