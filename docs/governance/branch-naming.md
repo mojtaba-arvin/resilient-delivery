@@ -44,7 +44,7 @@ No bot-generated branch refs were present in the baseline inventory, so no bot e
 
 ## Legacy transition
 
-The baseline inventory is recorded in [branch-naming-legacy-audit.md](branch-naming-legacy-audit.md). All five existing refs matched the canonical policy at audit time, and all four open PR heads were compliant. Existing refs and PR heads remain unchanged. Future inventory must be checked live; this audit is a dated snapshot, not an allowlist.
+The baseline inventory is recorded in [branch-naming-legacy-audit.md](branch-naming-legacy-audit.md). The latest dated inventory records eight task refs plus `main` and five open PR heads; all observed names in that snapshot comply with the canonical policy. Existing refs and PR heads remain unchanged. Future inventory must be checked live; this audit is a dated snapshot, not an allowlist.
 
 The repository's default branch is already `main` and is protected. No default-branch migration is needed. No protection or ruleset settings were changed.
 
