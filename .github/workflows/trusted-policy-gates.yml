@@ -51,10 +51,17 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/check_pull_request_commit_messages.mjs
 
+      - name: Require trusted commit identity policy
+        working-directory: trusted
+        run: |
+          test -f COMMIT_IDENTITY.md
+          test -f scripts/check_commit_identity.py
+
       - name: Validate commit identity using trusted code
         working-directory: trusted
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_API_URL: ${{ github.api_url }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
