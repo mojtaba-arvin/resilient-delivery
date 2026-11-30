@@ -173,16 +173,11 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           name: web-sdk-dist
           path: sdk-web/dist
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          name: collector-release-binary
-          path: .ci
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: .github/docker/collector-runtime.Dockerfile
+          file: Dockerfile
           load: true
           tags: resilient-delivery-collector:local
           cache-from: type=gha,scope=resilient-delivery-prebuilt-image
@@ -786,25 +781,11 @@ jobs:
           COLLECTOR_DOMAIN: localhost
           COLLECTOR_BEARER_TOKEN: ci-only-not-a-real-secret-0123456789
         run: docker compose --profile otlp --profile tls config --quiet
-      - name: Upload tested Rust release binaries for image packaging
-        uses: actions/upload-artifact@v4
-        with:
-          name: collector-release-binary
-          path: |
-            collector/target/release/resilient-delivery-collector
-            collector/target/release/compact
-          if-no-files-found: error
-          retention-days: 1
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          name: collector-release-binary
-          path: .ci
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: .github/docker/collector-runtime.Dockerfile
+          file: Dockerfile
           load: true
           tags: resilient-delivery-collector:pr
           cache-from: type=gha,scope=resilient-delivery-prebuilt-image
