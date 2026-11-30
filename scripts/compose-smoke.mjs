@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { redactSecret } from "./compose-smoke-diagnostics.mjs";
 
 const execFileAsync = promisify(execFile);
 const root = process.cwd();
@@ -30,7 +31,7 @@ async function compose(...args) {
 }
 
 function redactOutput(value) {
-  return String(value ?? "").split(token).join("[REDACTED]");
+  return redactSecret(value, token);
 }
 
 async function collectDiagnostics() {
