@@ -16,8 +16,12 @@ AUTO_LABEL = "allow-automation-commits"
 AUTO_LOGINS = {"github-actions[bot]", "dependabot[bot]"}
 BOT_MARKERS = re.compile(
     r"\[bot\]|\b(?:ai[\s_-]*agent|agent[\s_-]*bot|ai[\s_-]*assistant|"
-    r"assistant[\s_-]*bot|copilot|claude|cursor|windsurf|codex|"
-    r"chatgpt|gemini|openai|gpt)\b",
+    r"assistant[\s_-]*bot|copilot|claude[\s_-]*(?:code|ai|assistant)|"
+    r"cursor[\s_-]*(?:ai|agent|bot)|windsurf[\s_-]*(?:ai|agent|bot)|"
+    r"codex[\s_-]*(?:ai|agent|bot)|chatgpt|"
+    r"gemini[\s_-]*(?:ai|assistant|bot)|"
+    r"openai[\s_-]*(?:assistant|codex|gpt|agent|bot)|"
+    r"gpt[\s_-]*(?:[0-9]+|agent|bot|assistant))\b",
     re.IGNORECASE,
 )
 
@@ -27,7 +31,11 @@ def is_bot(name, email, login=None, account_type=None):
         return True
     if login and login.lower().endswith("[bot]"):
         return True
-    return bool(BOT_MARKERS.search(" ".join((name or "", email or "", login or ""))))
+    # Ignore email domains: a real human contributor may work at an AI company.
+    # Scan only the local part plus the GitHub-resolved name/login for explicit
+    # agent/product identity markers; this remains a heuristic, not provenance proof.
+    email_local = (email or "").split("@", 1)[0]
+    return bool(BOT_MARKERS.search(" ".join((name or "", email_local, login or ""))))
 
 
 def identity(account):
@@ -338,6 +346,25 @@ def self_test():
     )
     assert not validate(
         no_labels, [item("GPTools Human", "human@example.org", "human", "User")]
+    )
+    # Do not reject a real human merely because their employer email domain
+    # contains "openai" or their name is Claude.
+    assert not validate(
+        no_labels,
+        [item("OpenAI Engineer", "engineer@openai.com", "openai-engineer", "User")],
+    )
+    assert not validate(
+        no_labels,
+        [item("Claude Martin", "claude.martin@example.org", "claude-martin", "User")],
+    )
+    # Explicit AI product/agent identities remain prohibited.
+    assert validate(
+        no_labels,
+        [item("OpenAI Assistant", "assistant@openai.com", "openai-assistant", "User")],
+    )
+    assert validate(
+        no_labels,
+        [item("Claude Code", "claude-code@example.org", "claude-code", "User")],
     )
     print("PASS: commit identity policy self-tests")
 
