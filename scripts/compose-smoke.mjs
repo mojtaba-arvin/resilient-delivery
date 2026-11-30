@@ -29,6 +29,29 @@ async function compose(...args) {
   });
 }
 
+function redactOutput(value) {
+  return String(value ?? "").split(token).join("[REDACTED]");
+}
+
+async function collectDiagnostics() {
+  const commands = [
+    ["docker compose ps --all", ["ps", "--all"]],
+    ["docker compose logs --no-color --tail 200 collector", ["logs", "--no-color", "--tail", "200", "collector"]],
+  ];
+  for (const [label, args] of commands) {
+    try {
+      const result = await compose(...args);
+      const output = [result.stdout, result.stderr].filter(Boolean).join("\n");
+      process.stderr.write(`\n--- ${label} ---\n${redactOutput(output || "(no output)")}\n`);
+    } catch (diagnosticError) {
+      const output = [diagnosticError.stdout, diagnosticError.stderr, diagnosticError.message]
+        .filter(Boolean)
+        .join("\n");
+      process.stderr.write(`\n--- ${label} failed ---\n${redactOutput(output)}\n`);
+    }
+  }
+}
+
 async function request(path, { method = "GET", body, authenticated = true, idempotencyKey } = {}) {
   const headers = {};
   if (authenticated) headers.Authorization = `Bearer ${token}`;
@@ -74,14 +97,12 @@ const conflictingBatch = {
   events: [{ schemaVersion: 1, routeIndex: 1, outcome: "success", durationMs: 18, status: 200 }],
 };
 
-let started = false;
 try {
   const upArgs = ["up", "-d"];
   if (process.env.COMPOSE_SMOKE_NO_BUILD === "1") upArgs.push("--no-build");
   else upArgs.push("--build");
   upArgs.push("collector");
   await compose(...upArgs);
-  started = true;
   await waitHealthy();
   assertStatus(await request("/readyz", { authenticated: false }), 204, "collector readiness");
 
@@ -115,6 +136,12 @@ try {
     hostBinding: published,
     checks: ["health", "readiness", "loopback-only port", "ingestion authentication", "metrics authentication", "commit acknowledgement", "idempotent replay", "conflict rejection", "receipt persistence after restart", "readiness after restart"],
   }, null, 2) + "\n");
+} catch (error) {
+  if (error && typeof error === "object" && typeof error.message === "string") {
+    error.message = redactOutput(error.message);
+  }
+  process.stderr.write(`Compose smoke failed; collecting sanitized diagnostics for project ${project} before cleanup.\n`);
+  await collectDiagnostics();
 } finally {
   await compose("down", "--volumes", "--remove-orphans").catch(() => {});
 }
