@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
 
 # Each PR branch owns its concurrency group. A new push cancels only stale
@@ -16,8 +16,32 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  commit-message-validation:
+    name: commit-message-validation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate PR title and every commit subject
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/check-pr-commit-messages.mjs
+      - name: Test commit-message validator and pagination
+        run: node --test scripts/commit-message-policy.test.mjs
+
   web-sdk:
     needs: pr-change-scope
     if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-b-browser-offline' || github.event.pull_request.head.ref == 'work/phase-0-web-sdk-foundation' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
@@ -731,6 +755,7 @@ jobs:
     name: required-checks
     if: always()
     needs:
+      - commit-message-validation
       - web-sdk
       - policy-publisher
       - performance-lab
