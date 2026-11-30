@@ -2,9 +2,7 @@ name: Workflow syntax
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review]
+  # INTENTIONAL NEGATIVE TEST: candidate removes the PR validation trigger.
 
 permissions:
   contents: read
