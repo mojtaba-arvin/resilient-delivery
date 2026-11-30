@@ -4,7 +4,7 @@ export const ALLOWED_TYPES = new Set([
 ]);
 
 const HEADER = /^([a-z][a-z0-9-]*)(?:\(([a-z0-9]+(?:-[a-z0-9]+)*)\))?(!)?: (.+)$/;
-const GENERATED_MERGE = /^Merge pull request #[1-9][0-9]* from [A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+$/;
+const GENERATED_MERGE = /^(?:Merge pull request #[1-9][0-9]* from [A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+|Merge branch 'main' into (?:feat|fix|test|docs|refactor|perf|ci|build|chore|audit|quality)\/issue-[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const VAGUE = new Set(["updates", "work", "misc", "fix stuff", "wip"]);
 
 export function validateCommitMessage(message) {
@@ -82,7 +82,7 @@ export async function fetchAllPullRequestCommits(apiUrl, repository, pullNumber,
     if (!Array.isArray(page)) throw new Error("GitHub API returned a malformed PR commit page");
     commits.push(...page);
     const link = response.headers.get("link") || "";
-    const match = link.match(/<([^>]+)>;\s*rel="?next"?/);
+    const match = link.match(/<([^>]+)>;\\s*rel="?next"?/);
     next = match?.[1] || null;
   }
 
