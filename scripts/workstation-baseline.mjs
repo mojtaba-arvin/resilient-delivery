@@ -93,6 +93,7 @@ async function main() {
 
   metadata.worktree.clean = metadata.worktree.status === "";
   metadata.success = metadata.source_commit !== "unavailable"
+    && metadata.worktree.clean
     && Object.values(metadata.tools).every(tool => tool.exit_code === 0)
     && (!runChecks || metadata.checks.every(check => check.exit_code === 0) && Boolean(metadata.container.image_id));
   await writeFile(outputPath, JSON.stringify(metadata, null, 2) + "\n", { mode: 0o600 });
