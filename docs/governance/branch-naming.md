@@ -36,7 +36,7 @@ The validator uses a full-string match and rejects missing Issue numbers/slugs, 
 
 ## CI enforcement boundary
 
-The `branch-name` job in `.github/workflows/ci.yml` runs for pull requests, validates the actual `github.head_ref`, and is included in the existing `required-checks` aggregate. The validator's tests also run in the normal Node test suite.
+The `branch-name` job in `.github/workflows/ci.yml` runs for pull requests, validates the actual `github.head_ref`, and is included in the existing `required-checks` aggregate. It checks out the trusted base-branch validator when available and uses the candidate validator only for the initial bootstrap PR, with checkout credentials disabled. The validator's tests run from the same trusted/candidate source.
 
 This is PR-time validation after a branch already exists. It is not a GitHub ref-creation hook and does not prevent arbitrary refs from being created outside a pull request. Do not describe it as pre-creation enforcement.
 
@@ -44,7 +44,7 @@ No bot-generated branch refs were present in the baseline inventory, so no bot e
 
 ## Legacy transition
 
-The baseline inventory is recorded in [branch-naming-legacy-audit.md](branch-naming-legacy-audit.md). The latest dated inventory records eight task refs plus `main` and five open PR heads; all observed names in that snapshot comply with the canonical policy. Existing refs and PR heads remain unchanged. Future inventory must be checked live; this audit is a dated snapshot, not an allowlist.
+The baseline inventory is recorded in [branch-naming-legacy-audit.md](branch-naming-legacy-audit.md). The 2026-11-30 snapshot records seven task refs plus `main` and two open PR heads; it also records branch protection state and the relationships of closed PR branches. All observed names in that snapshot comply with the canonical policy. Existing refs and PR heads remain unchanged. Future inventory must be checked live; this audit is a dated snapshot, not an allowlist.
 
 The repository's default branch is already `main` and is protected. No default-branch migration is needed. No protection or ruleset settings were changed.
 
