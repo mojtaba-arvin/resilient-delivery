@@ -793,28 +793,6 @@ jobs:
             collector/target/release/compact
           if-no-files-found: error
           retention-days: 1
-      - name: Wait for collector artifact to become visible
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const name = "collector-release-binary";
-            const deadline = Date.now() + 30000;
-            while (Date.now() < deadline) {
-              const { data } = await github.rest.actions.listWorkflowRunArtifacts({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                run_id: context.runId,
-                per_page: 100,
-              });
-              const artifact = data.artifacts.find((item) => item.name === name && !item.expired);
-              if (artifact) {
-                core.info(`Artifact ${name} is visible (id ${artifact.id}); proceeding to download.`);
-                return;
-              }
-              core.info(`Artifact ${name} not visible yet (${data.artifacts.length} artifacts); retrying in 1s.`);
-              await new Promise((resolve) => setTimeout(resolve, 1000));
-            }
-            throw new Error(`Artifact ${name} did not become visible in run ${context.runId} within 30 seconds.`);
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
