@@ -46,7 +46,7 @@ Imperative wording and whether a description is sufficiently meaningful remain e
   ```
 
   This local hook is advisory and can be bypassed or omitted; CI is the merge-time control. CI also exercises the hook in a disposable Git repository, proving that an invalid subject is rejected and a valid subject is accepted.
-- The `commit-message-validation` job in `.github/workflows/ci.yml` validates the PR title and every commit returned by GitHub's paginated PR-commits API. It runs on PR open, synchronize, reopen, ready-for-review, and title edits. API failures, malformed responses, missing commits, or incomplete pagination fail closed.
+- The `commit-message-validation` job in `.github/workflows/ci.yml` checks out the base-branch validator and uses it to validate the PR title and every commit returned by GitHub's paginated PR-commits API. Only the initial bootstrap PR, for which the base branch has no validator yet, uses the candidate copy; subsequent PRs use the trusted base-branch implementation. It runs on PR open, synchronize, reopen, ready-for-review, and title edits. API failures, malformed responses, missing commits, or incomplete pagination fail closed.
 - The job is a dependency of the `required-checks` aggregate. The protected `main` branch currently requires `required-checks` and `validate`, so this validation is included in the existing required merge gate; no protection setting is weakened or replaced.
 
 ## History and identity

@@ -25,9 +25,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out trusted base-branch policy
+        uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
           persist-credentials: false
+      - id: trusted-policy
+        name: Detect trusted base-branch validator
+        shell: bash
+        run: |
+          if [[ -f trusted/scripts/check-pr-commit-messages.mjs ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out candidate validator only for initial policy bootstrap
+        if: steps.trusted-policy.outputs.available == 'false'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - id: policy-root
+        name: Select trusted validator (candidate only for bootstrap)
+        shell: bash
+        run: |
+          if [[ "${{ steps.trusted-policy.outputs.available }}" == "true" ]]; then
+            echo "path=trusted" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=candidate" >> "$GITHUB_OUTPUT"
+            echo "No base-branch validator exists yet; using candidate code for this bootstrap PR only."
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,12 +67,12 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
-        run: node scripts/check-pr-commit-messages.mjs
+        run: node "${{ steps.policy-root.outputs.path }}/scripts/check-pr-commit-messages.mjs"
       - name: Test commit-message validator and pagination
-        run: node --test scripts/commit-message-policy.test.mjs
+        run: node --test "${{ steps.policy-root.outputs.path }}/scripts/commit-message-policy.test.mjs"
       - name: Test local commit-msg hook
         env:
-          HOOKS_DIR: ${{ github.workspace }}/.githooks
+          HOOKS_DIR: ${{ github.workspace }}/${{ steps.policy-root.outputs.path }}/.githooks
         run: |
           set -eu
           tmp="$(mktemp -d)"
