@@ -45,10 +45,10 @@ Imperative wording and whether a description is sufficiently meaningful remain e
   git config core.hooksPath .githooks
   ```
 
-  This local hook is advisory and can be bypassed or omitted; CI is the merge-time control.
+  This local hook is advisory and can be bypassed or omitted; CI is the merge-time control. CI also exercises the hook in a disposable Git repository, proving that an invalid subject is rejected and a valid subject is accepted.
 - The `commit-message-validation` job in `.github/workflows/ci.yml` validates the PR title and every commit returned by GitHub's paginated PR-commits API. It runs on PR open, synchronize, reopen, ready-for-review, and title edits. API failures, malformed responses, missing commits, or incomplete pagination fail closed.
 - The job is a dependency of the `required-checks` aggregate. The protected `main` branch currently requires `required-checks` and `validate`, so this validation is included in the existing required merge gate; no protection setting is weakened or replaced.
 
 ## History and identity
 
-This policy is prospective. Do not rewrite merged or shared commit history to make old subjects conform. Correct an unmerged subject only on a branch whose ownership and rewrite permission are explicit. Commit-message syntax is separate from authorship, attribution, cryptographic signatures, and DCO: continue following `GOVERNANCE.md` and never fabricate a `Signed-off-by` trailer.
+This policy is prospective. The existing merged legacy subject `Fix OTLP gzip ingestion and CI verification` (`71659e1923c9e22eac47685226e8f0024d29e73f`) predates this policy and is grandfathered; do not rewrite it or any other merged/shared history to make old subjects conform. Correct an unmerged subject only on a branch whose ownership and rewrite permission are explicit. Commit-message syntax is separate from authorship, attribution, cryptographic signatures, and DCO: continue following `GOVERNANCE.md` and never fabricate a `Signed-off-by` trailer.

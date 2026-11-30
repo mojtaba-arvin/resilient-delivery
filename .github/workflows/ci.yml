@@ -41,6 +41,24 @@ jobs:
         run: node scripts/check-pr-commit-messages.mjs
       - name: Test commit-message validator and pagination
         run: node --test scripts/commit-message-policy.test.mjs
+      - name: Test local commit-msg hook
+        env:
+          HOOKS_DIR: ${{ github.workspace }}/.githooks
+        run: |
+          set -eu
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          git -C "$tmp" init --quiet
+          git -C "$tmp" config user.name "Commit Hook Test"
+          git -C "$tmp" config user.email "hook-test@example.invalid"
+          git -C "$tmp" config core.hooksPath "$HOOKS_DIR"
+          printf 'hook fixture\n' > "$tmp/fixture.txt"
+          git -C "$tmp" add fixture.txt
+          if git -C "$tmp" commit -m "not a valid subject" >/dev/null 2>&1; then
+            echo "Invalid commit unexpectedly passed the local hook." >&2
+            exit 1
+          fi
+          git -C "$tmp" commit -m "feat(test): verify commit hook" >/dev/null
 
   web-sdk:
     needs: pr-change-scope
