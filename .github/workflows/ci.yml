@@ -15,7 +15,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  actions: read
   contents: read
   pull-requests: read
 
@@ -158,6 +157,9 @@ jobs:
   container-image:
     if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     needs: [web-sdk, rust-collector, pr-change-scope]
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     env:
       COLLECTOR_DOMAIN: localhost
@@ -511,6 +513,9 @@ jobs:
 
   network-resilience-lab:
     needs: [rust-collector, pr-change-scope]
+    permissions:
+      actions: read
+      contents: read
     if: always() && needs.rust-collector.result == 'success' && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -731,6 +736,9 @@ jobs:
   # PRs skip unrelated compilers and containers but still run a validation suite.
   pull-request-baseline:
     needs: pr-change-scope
+    permissions:
+      actions: read
+      contents: read
     if: >-
       github.event_name == 'pull_request' &&
       needs.pr-change-scope.outputs.docs-only != 'true' &&
