@@ -15,10 +15,10 @@ This plan does not redefine the release gates in [release-readiness.md](release-
 
 Run from a clean checkout of the exact candidate commit:
 
-1. Record the full commit SHA and the local toolchain versions.
-2. Run the repository's documented install, typecheck, tests, build, Rust format/lint/test/release-build commands.
-3. Run the required GitHub Actions workflows for the candidate SHA and retain links to the run and artifacts.
-4. Build the container image locally and record its image ID/digest and source commit.
+1. From a clean checkout, run `node scripts/workstation-baseline.mjs` to capture the source SHA, worktree state, host/toolchain versions, and a mode-labelled JSON receipt. This metadata-only mode does not claim that builds or tests ran.
+2. Run `node scripts/workstation-baseline.mjs --run --output=workstation-baseline.json` to execute the documented pnpm install, typecheck, tests, build, Rust format/lint/test/release-build, and local Docker image build. The script records each command's exit code and duration plus the resulting local image ID; it does not store raw command output or credentials in the JSON receipt.
+3. Confirm the worktree is clean before the run and retain the JSON receipt with the exact source SHA. Keep the image ID local; it is not a registry digest and does not prove a published immutable image.
+4. Run the required GitHub Actions workflows for the candidate SHA and retain links to the run and artifacts.
 5. Record failures as actionable issues; do not silently waive skipped or missing required checks.
 
 **Exit evidence:** a reproducible local build/test record and a green required CI run for the same SHA.
