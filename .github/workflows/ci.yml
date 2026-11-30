@@ -157,9 +157,6 @@ jobs:
   container-image:
     if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     needs: [web-sdk, rust-collector, pr-change-scope]
-    permissions:
-      actions: read
-      contents: read
     runs-on: ubuntu-latest
     env:
       COLLECTOR_DOMAIN: localhost
@@ -513,9 +510,6 @@ jobs:
 
   network-resilience-lab:
     needs: [rust-collector, pr-change-scope]
-    permissions:
-      actions: read
-      contents: read
     if: always() && needs.rust-collector.result == 'success' && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -790,6 +784,28 @@ jobs:
             collector/target/release/compact
           if-no-files-found: error
           retention-days: 1
+      - name: Wait for collector artifact to become visible
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const name = "collector-release-binary";
+            const deadline = Date.now() + 30000;
+            while (Date.now() < deadline) {
+              const { data } = await github.rest.actions.listWorkflowRunArtifacts({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: context.runId,
+                per_page: 100,
+              });
+              const artifact = data.artifacts.find((item) => item.name === name && !item.expired);
+              if (artifact) {
+                core.info(`Artifact ${name} is visible (id ${artifact.id}); proceeding to download.`);
+                return;
+              }
+              core.info(`Artifact ${name} not visible yet (${data.artifacts.length} artifacts); retrying in 1s.`);
+              await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
+            throw new Error(`Artifact ${name} did not become visible in run ${context.runId} within 30 seconds.`);
       - uses: actions/download-artifact@v4
         with:
           name: collector-release-binary
@@ -803,6 +819,52 @@ jobs:
           tags: resilient-delivery-collector:pr
           cache-from: type=gha,scope=resilient-delivery-prebuilt-image
           cache-to: type=gha,scope=resilient-delivery-prebuilt-image,mode=max
+
+  # Validate the actual human-authored PR head ref. This is a PR-time gate,
+  # not a GitHub ref-creation hook. No bot refs existed in the baseline inventory.
+  branch-name:
+    name: branch-name
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out trusted base-branch validator
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - id: trusted-policy
+        name: Detect trusted base-branch validator
+        shell: bash
+        run: |
+          if [[ -f trusted/scripts/validate-branch-name.mjs ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out candidate validator only for initial policy bootstrap
+        if: steps.trusted-policy.outputs.available == 'false'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - id: validator-root
+        name: Select trusted validator (candidate only for bootstrap)
+        shell: bash
+        run: |
+          if [[ "${{ steps.trusted-policy.outputs.available }}" == "true" ]]; then
+            echo "path=trusted" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=candidate" >> "$GITHUB_OUTPUT"
+            echo "No base-branch validator exists yet; using candidate code for this bootstrap PR only."
+          fi
+      - name: Validate PR head branch name
+        env:
+          PR_HEAD_REF: ${{ github.head_ref }}
+        run: node "${{ steps.validator-root.outputs.path }}/scripts/validate-branch-name.mjs" "$PR_HEAD_REF"
+      - name: Test branch-name validator
+        run: node --test "${{ steps.validator-root.outputs.path }}/scripts/validate-branch-name.test.mjs"
 
   # One stable branch-protection context for the workstream-scoped PR matrix.
   # Skipped jobs are expected when a PR touches only one workstream; at least
@@ -824,6 +886,7 @@ jobs:
       - browser-compatibility
       - release-documentation
       - pull-request-baseline
+      - branch-name
       - pr-change-scope
       - docs-only-validation
     runs-on: ubuntu-latest
