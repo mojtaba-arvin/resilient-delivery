@@ -6,7 +6,7 @@ These instructions apply to automated agents and contributors working in this re
 
 Before changing behavior or operational configuration, read [GOVERNANCE.md](GOVERNANCE.md), [SECURITY.md](SECURITY.md), and the relevant [architecture documentation](docs/architecture.md). Follow the release gates in [docs/release-readiness.md](docs/release-readiness.md) before making production-readiness or release claims.
 
-Preserve the repository's existing engineering, security, branch-protection, review, CI, and release policies. Do not weaken or bypass checks or protections to make a change mergeable. Architecture and compatibility changes require an ADR in `docs/adr/`; contributions should use DCO sign-off (`git commit -s`). Never expose secrets or sensitive telemetry.
+Preserve the repository's existing engineering, security, branch-protection, review, CI, and release policies. Do not weaken or bypass checks or protections to make a change mergeable. Architecture and compatibility changes require an ADR in `docs/adr/`; contributions should use DCO sign-off (`git commit -s`). Never expose secrets or sensitive telemetry. Follow [COMMIT_IDENTITY.md](COMMIT_IDENTITY.md) for author, committer, bot, and co-author attribution; preserve every human contributor's real identity and disclose maintainer-directed AI assistance in the PR description.
 
 ## GitHub Issue title convention
 
