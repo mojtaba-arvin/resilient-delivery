@@ -4,7 +4,7 @@ export const ALLOWED_TYPES = new Set([
 ]);
 
 const HEADER = /^([a-z][a-z0-9-]*)(?:\(([a-z0-9]+(?:-[a-z0-9]+)*)\))?(!)?: (.+)$/;
-const GENERATED_MERGE = /^Merge pull request #[1-9][0-9]* from [A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+$/;
+const GENERATED_MERGE = /^(?:Merge pull request #[1-9][0-9]* from [A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+|Merge branch 'main' into (?:feat|fix|test|docs|refactor|perf|ci|build|chore|audit|quality)\/issue-[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const VAGUE = new Set(["updates", "work", "misc", "fix stuff", "wip"]);
 
 export function validateCommitMessage(message) {
