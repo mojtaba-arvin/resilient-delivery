@@ -21,13 +21,17 @@ const env = {
   COLLECTOR_DOMAIN: process.env.COLLECTOR_DOMAIN ?? "localhost",
 };
 
-async function compose(...args) {
+async function composeWithTimeout(timeout, ...args) {
   return execFileAsync("docker", ["compose", "--project-name", project, "--file", "compose.yaml", ...args], {
     cwd: root,
     env,
-    timeout: 180_000,
+    timeout,
     maxBuffer: 2 * 1024 * 1024,
   });
+}
+
+async function compose(...args) {
+  return composeWithTimeout(180_000, ...args);
 }
 
 function redactOutput(value) {
@@ -41,7 +45,7 @@ async function collectDiagnostics() {
   ];
   for (const [label, args] of commands) {
     try {
-      const result = await compose(...args);
+      const result = await composeWithTimeout(15_000, ...args);
       const output = [result.stdout, result.stderr].filter(Boolean).join("\n");
       process.stderr.write(`\n--- ${label} ---\n${redactOutput(output || "(no output)")}\n`);
     } catch (diagnosticError) {
