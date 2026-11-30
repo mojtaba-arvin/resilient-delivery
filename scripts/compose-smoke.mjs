@@ -142,6 +142,7 @@ try {
   }
   process.stderr.write(`Compose smoke failed; collecting sanitized diagnostics for project ${project} before cleanup.\n`);
   await collectDiagnostics();
+  throw error;
 } finally {
   await compose("down", "--volumes", "--remove-orphans").catch(() => {});
 }
