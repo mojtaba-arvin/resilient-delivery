@@ -1,6 +1,7 @@
 # Live branch inventory
 
-Snapshot: 2026-11-30 UTC. Repository: `mojtaba-arvin/resilient-delivery`.
+Snapshot: 2026-11-30 UTC. Branch tips are point-in-time observations; the inventory refresh commit itself advances PR #42, so use the live PR head for any later tip.
+Repository: `mojtaba-arvin/resilient-delivery`.
 Default branch: `main`, tip `b6454e5215ff039b4d6464742e0b35df95de4503`.
 
 GitHub branch search returned eight task refs plus `main`. `main` is the protected default branch. The previous administrator-visible inventory reported all task refs unprotected; protection status for task refs could not be re-read during this audit because the connected integration receives 403 from the branch-protection endpoint. Do not interpret that 403 as evidence that no organization-level rules exist.
@@ -11,7 +12,7 @@ GitHub branch search returned eight task refs plus `main`. `main` is the protect
 |---|---|---|---|---:|---|
 | [#45](https://github.com/mojtaba-arvin/resilient-delivery/pull/45) | `fix/issue-45-github-merge-commit-subjects` | `43ec674ec8dff408059efc901c7c7378bf1f5f14` | `main` | 3 / 0 | CI #46377780665 and workflow syntax #46377754086 passed. Narrowly accepts GitHub's exact `Merge branch 'main' into <canonical-issue-branch>` subject. Genuine DCO sign-off remains outstanding. |
 | [#47](https://github.com/mojtaba-arvin/resilient-delivery/pull/47) | `chore/issue-34-commit-identity-clean-sync` | `36dc03b4e4bf3cbeebf7016f6bbe0245e5399be6` | `main` | 6 / 0 | Prior head's CI #46378149760, workflow syntax #46378149764, and Commit identity #46378149893 passed. A documentation correction was added at this new head; fresh exact-head CI #46380387028, workflow syntax #46380387170, and Commit identity #46380387026 are queued / awaiting completion. Draft replacement for stale PR #35. Genuine DCO sign-off remains outstanding. |
-| [#42](https://github.com/mojtaba-arvin/resilient-delivery/pull/42) | `chore/issue-41-enforce-branch-naming-rollout` | `88462c6b23011266194ba0ba0adaaedf20aa97d0` | `main` | 16 / 0 | Branch inventory refreshed on this head. CI #46380261261 and workflow syntax #46380261182 are queued / awaiting completion. Previous head CI failed only `commit-message-validation` on GitHub's generated main-sync commit; branch-name, change-scope, and pull-request baseline passed. Revalidate after PR #45 is merged. DCO remains outstanding. |
+| [#42](https://github.com/mojtaba-arvin/resilient-delivery/pull/42) | `chore/issue-41-enforce-branch-naming-rollout` | `88462c6b23011266194ba0ba0adaaedf20aa97d0` | `main` | 16 / 0 | Branch inventory refreshed on this head. CI #46380610660 is pending and workflow syntax #46380610845 is queued / awaiting completion. Previous head CI failed only `commit-message-validation` on GitHub's generated main-sync commit; branch-name, change-scope, and pull-request baseline passed. Revalidate after PR #45 is merged. DCO remains outstanding. |
 | [#43](https://github.com/mojtaba-arvin/resilient-delivery/pull/43) | `docs/issue-24-evidence-package-refresh` | `e4d3fc67f6799f4206d72557c8b6026b2484da57` | `main` | 5 / 0 | Workflow syntax #46377228591 passed. CI #46377228597 failed `commit-message-validation` on GitHub's generated main-sync subject. Revalidate after PR #45 is merged. Documentary evidence package only; target evidence and DCO remain outstanding. |
 | [#48](https://github.com/mojtaba-arvin/resilient-delivery/pull/48) | `docs/issue-44-required-check-context-audit` | `2fc586e48d88aaa1692fd8630b35d86e8bb4fcd4` | `main` | 1 / 0 | Draft documentation-only correction to remove an unverified claim about branch-protection contexts. No PR-triggered workflow run was returned at snapshot time. Does not complete Issue #44. |
 
@@ -23,7 +24,7 @@ GitHub branch search returned eight task refs plus `main`. `main` is the protect
 | `chore/issue-34-commit-identity-policy` | `c75d61acad97ed02aa259d53073d9161722fb75f` | Not reverified | PR #35 closed as superseded; retain historical ref |
 | `fix/issue-34-commit-identity-committer-elif` | `4057efc7fa2eed53254b8281b28cfdac7e8f0730` | Not reverified | Earlier isolated correction included in the old PR #35 line; retain historical ref |
 | `chore/issue-41-enforce-branch-naming` | `80d4d25d7df1a0b669f068f4583704b1aa299dfc` | Not reverified | No PR; legacy baseline ref, preserve |
-| `chore/issue-41-enforce-branch-naming-rollout` | `88462c6b23011266194ba0ba0adaaedf20aa97d0` | Not reverified | Open PR #42 |
+| `chore/issue-41-enforce-branch-naming-rollout` | `de653b785f035b125fcbd0fbf79e6c6a48fd6b5b` | Not reverified | Open PR #42; 19 commits ahead / 0 behind at snapshot |
 | `docs/issue-24-evidence-package-refresh` | `e4d3fc67f6799f4206d72557c8b6026b2484da57` | Not reverified | Open PR #43 |
 | `fix/issue-45-github-merge-commit-subjects` | `43ec674ec8dff408059efc901c7c7378bf1f5f14` | Not reverified | Open PR #45 |
 | `docs/issue-44-required-check-context-audit` | `2fc586e48d88aaa1692fd8630b35d86e8bb4fcd4` | Not reverified | Open Draft PR #48 |
