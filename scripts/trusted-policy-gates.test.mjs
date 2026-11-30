@@ -6,9 +6,7 @@ const workflow = readFileSync(new URL("../.github/workflows/trusted-policy-gates
 
 test("trusted policy gate is driven by pull_request_target and revalidates every required event", () => {
   assert.match(workflow, /^  pull_request_target:\n/m);
-  for (const event of ["opened", "synchronize", "reopened", "edited", "labeled", "unlabeled", "ready_for_review"]) {
-    assert.match(workflow, new RegExp(`^      - ${event.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "m"));
-  }
+  assert.match(workflow, /types:\s*\[opened,\s*synchronize,\s*reopened,\s*edited,\s*labeled,\s*unlabeled,\s*ready_for_review\]/);
 });
 
 test("trusted gate has read-only permissions and a stable check name", () => {
