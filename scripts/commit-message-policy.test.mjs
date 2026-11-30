@@ -46,9 +46,22 @@ test("requires a non-empty BREAKING CHANGE footer when ! is present", () => {
   );
 });
 
-test("allows only the exact GitHub-generated merge subject", () => {
+test("allows only exact GitHub-generated merge subjects for PR merges and main-branch syncs", () => {
   assert.deepEqual(validateCommitMessage("Merge pull request #123 from owner/topic"), []);
-  assert.ok(validateCommitMessage("Merge branch 'main'").length);
+  assert.deepEqual(
+    validateCommitMessage("Merge branch 'main' into docs/issue-24-evidence-package-refresh"),
+    [],
+  );
+  assert.deepEqual(
+    validateCommitMessage("Merge branch 'main' into chore/issue-41-enforce-branch-naming-rollout"),
+    [],
+  );
+  for (const subject of [
+    "Merge branch 'release' into docs/issue-24-evidence-package-refresh",
+    "Merge branch 'main' into agent/issue-24-evidence-package-refresh",
+    "Merge branch 'main' into docs/issue-24",
+    "Merge branch 'main'",
+  ]) assert.ok(validateCommitMessage(subject).length, subject);
 });
 
 test("rejects invalid PR title and invalid non-head commit", () => {
