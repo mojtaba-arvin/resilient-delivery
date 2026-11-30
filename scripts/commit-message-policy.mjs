@@ -82,7 +82,7 @@ export async function fetchAllPullRequestCommits(apiUrl, repository, pullNumber,
     if (!Array.isArray(page)) throw new Error("GitHub API returned a malformed PR commit page");
     commits.push(...page);
     const link = response.headers.get("link") || "";
-    const match = link.match(/<([^>]+)>;\\s*rel="?next"?/);
+    const match = link.match(/<([^>]+)>;\s*rel="?next"?/);
     next = match?.[1] || null;
   }
 
