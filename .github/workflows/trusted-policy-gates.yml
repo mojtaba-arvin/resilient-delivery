@@ -51,13 +51,23 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/check_pull_request_commit_messages.mjs
 
-      - name: Require trusted commit identity policy
+      - id: identity-policy
+        name: Detect trusted commit identity policy
         working-directory: trusted
+        shell: bash
         run: |
-          test -f COMMIT_IDENTITY.md
-          test -f scripts/check_commit_identity.py
+          if [[ -f COMMIT_IDENTITY.md && -f scripts/check_commit_identity.py ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [[ ! -e COMMIT_IDENTITY.md && ! -e scripts/check_commit_identity.py ]]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Commit identity policy is not yet installed on the base branch; bootstrap PR validation remains in the required validate context."
+          else
+            echo "::error::Commit identity policy documentation and trusted validator must be present together."
+            exit 1
+          fi
 
       - name: Validate commit identity using trusted code
+        if: steps.identity-policy.outputs.available == 'true'
         working-directory: trusted
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
