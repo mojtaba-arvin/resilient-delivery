@@ -802,13 +802,44 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out trusted base-branch validator
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - id: trusted-policy
+        name: Detect trusted base-branch validator
+        shell: bash
+        run: |
+          if [[ -f trusted/scripts/validate-branch-name.mjs ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out candidate validator only for initial policy bootstrap
+        if: steps.trusted-policy.outputs.available == 'false'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - id: validator-root
+        name: Select trusted validator (candidate only for bootstrap)
+        shell: bash
+        run: |
+          if [[ "${{ steps.trusted-policy.outputs.available }}" == "true" ]]; then
+            echo "path=trusted" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=candidate" >> "$GITHUB_OUTPUT"
+            echo "No base-branch validator exists yet; using candidate code for this bootstrap PR only."
+          fi
       - name: Validate PR head branch name
         env:
           PR_HEAD_REF: ${{ github.head_ref }}
-        run: node scripts/validate-branch-name.mjs "$PR_HEAD_REF"
+        run: node "${{ steps.validator-root.outputs.path }}/scripts/validate-branch-name.mjs" "$PR_HEAD_REF"
       - name: Test branch-name validator
-        run: node --test scripts/validate-branch-name.test.mjs
+        run: node --test "${{ steps.validator-root.outputs.path }}/scripts/validate-branch-name.test.mjs"
 
   # One stable branch-protection context for the workstream-scoped PR matrix.
   # Skipped jobs are expected when a PR touches only one workstream; at least
