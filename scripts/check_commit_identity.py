@@ -100,13 +100,12 @@ def validate(pr, commits):
                 f"not {author_login!r}"
             )
 
-        if committer_login == LOGIN and (
-            committer_name != NAME or committer_email.lower() != EMAIL.lower()
-        ):
-            errors.append(
-                f"{sha}: maintainer committer must use {NAME} <{EMAIL}>, "
-                f"got {committer_name!r} <{committer_email}>"
-            )
+        if committer_login == LOGIN:
+            if committer_name != NAME or committer_email.lower() != EMAIL.lower():
+                errors.append(
+                    f"{sha}: maintainer committer must use {NAME} <{EMAIL}>, "
+                    f"got {committer_name!r} <{committer_email}>"
+                )
         elif committer_email.lower() == EMAIL.lower():
             errors.append(
                 f"{sha}: maintainer committer email must resolve to {LOGIN}, "
