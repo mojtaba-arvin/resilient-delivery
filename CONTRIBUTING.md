@@ -31,7 +31,7 @@ Do not use `work/`, `agent/`, `integration/`, or other extra prefixes, or encode
 
 ## Commits and pull requests
 
-- Sign off commits using DCO: `git commit -s`.
+- Contributors should use DCO sign-off (`git commit -s`) as recommended by `GOVERNANCE.md`; never fabricate or add a sign-off that the contributor cannot truthfully attest to.
 - Preserve the real identity and authorship of human contributors. Follow the repository's commit-identity policy when it is merged; do not rewrite historical commits or use bot identities for maintainer-directed work.
 - Keep each PR scoped to its Issue and preserve unrelated work.
 - Include a concise summary, tests/CI evidence, and relevant security/data-integrity boundaries.
