@@ -261,6 +261,23 @@ def self_test():
             )
         ],
     )
+    # A maintainer may be the committer of a commit authored by another
+    # human; the valid maintainer committer must not fall through to the
+    # mismatched-email rejection branch.
+    assert not validate(
+        no_labels,
+        [
+            item(
+                "External Human",
+                "x@example.org",
+                "human",
+                "User",
+                committer_name=NAME,
+                committer_email=EMAIL,
+                committer_login=LOGIN,
+            )
+        ],
+    )
     automation = item(
         "github-actions[bot]",
         "41898282+github-actions[bot]@users.noreply.github.com",
