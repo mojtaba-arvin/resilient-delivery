@@ -790,6 +790,15 @@ jobs:
           tags: resilient-delivery-collector:pr
           cache-from: type=gha,scope=resilient-delivery-prebuilt-image
           cache-to: type=gha,scope=resilient-delivery-prebuilt-image,mode=max
+      - name: Run the Compose readiness and idempotency rehearsal for Issue 31
+        if: github.event.pull_request.head.ref == 'test/issue-31-workstation-baseline-runner'
+        env:
+          COLLECTOR_BEARER_TOKEN: ci-only-issue-31-compose-token-0123456789
+          COLLECTOR_HOST_PORT: "18080"
+          COMPOSE_SMOKE_NO_BUILD: "1"
+        run: |
+          docker tag resilient-delivery-collector:pr resilient-delivery-collector:local
+          node scripts/compose-smoke.mjs
 
   # Validate the actual human-authored PR head ref. This is a PR-time gate,
   # not a GitHub ref-creation hook. No bot refs existed in the baseline inventory.
