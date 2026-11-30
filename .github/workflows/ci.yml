@@ -761,6 +761,8 @@ jobs:
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Check Compose smoke script syntax
+        run: node --check scripts/compose-smoke.mjs
       - name: Run Node integration and regression tests
         run: node --test scripts/*.test.mjs sdk-node/index.test.mjs integration/otlp-json-adapter.test.mjs
       - run: cargo fmt --manifest-path collector/Cargo.toml -- --check
