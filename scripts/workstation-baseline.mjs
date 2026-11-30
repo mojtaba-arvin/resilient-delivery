@@ -3,12 +3,12 @@ import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import { writeFile } from "node:fs/promises";
 import os from "node:os";
+import { pathToFileURL } from "node:url";
 
 const execFile = promisify(execFileCallback);
-const args = process.argv.slice(2);
-const runChecks = args.includes("--run");
-const outputArg = args.find(value => value.startsWith("--output="));
-const outputPath = outputArg?.slice("--output=".length) ?? "workstation-baseline.json";
+const options = parseArgs(process.argv.slice(2));
+const runChecks = options.runChecks;
+const outputPath = options.outputPath;
 const image = "resilient-delivery-collector:workstation-baseline";
 
 export function summarizeCommand(command, result) {
@@ -100,6 +100,6 @@ async function main() {
   if (!metadata.success) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch(error => { process.stderr.write(`${error.message}\n`); process.exitCode = 1; });
 }
