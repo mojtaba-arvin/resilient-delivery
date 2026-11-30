@@ -24,3 +24,8 @@ The separate `Commit identity` workflow runs on the `pull_request` event with re
 Git metadata is self-asserted: validation cannot prove who physically typed code or detect every disguised agent identity. Bot-name matching is deliberately heuristic and ignores email domains to avoid rejecting legitimate human contributors based on employer domains. Verify the email association and disclose AI assistance transparently.
 
 Never amend, rebase, or cherry-pick a contributor's work under the maintainer identity. Preserve the contributor's original author fields and add a separate maintainer-authored commit for AI-assisted changes.
+## Workflow-definition trust boundary
+
+The current required `validate` and supplemental `Commit identity` contexts are emitted by candidate-controlled `pull_request` workflows. Checking out the validator from the base branch protects the policy script, but it does not protect the workflow YAML or job graph from changes in the candidate PR. Therefore this policy is defense-in-depth, not a tamper-proof merge boundary, until a trusted base-branch check is required by branch protection.
+
+Issue #51 tracks the separate `policy-gates` workflow. It uses `pull_request_target` only to read PR metadata and execute scripts checked out from the exact base SHA with read-only permissions; it never checks out or executes PR-head code. Administrators must add the exact `policy-gates` status context to protected `main` and verify the live branch-protection state. Do not claim that the policy is tamper-resistant or required until that setting is confirmed.
