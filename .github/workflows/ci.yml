@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   workflow_dispatch:
 
 # Each PR branch owns its concurrency group. A new push cancels only stale
@@ -16,8 +16,79 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  commit-message-validation:
+    name: commit-message-validation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out trusted base-branch policy
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - id: trusted-policy
+        name: Detect trusted base-branch validator
+        shell: bash
+        run: |
+          if [[ -f trusted/scripts/check-pr-commit-messages.mjs ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out candidate validator only for initial policy bootstrap
+        if: steps.trusted-policy.outputs.available == 'false'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - id: policy-root
+        name: Select trusted validator (candidate only for bootstrap)
+        shell: bash
+        run: |
+          if [[ "${{ steps.trusted-policy.outputs.available }}" == "true" ]]; then
+            echo "path=trusted" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=candidate" >> "$GITHUB_OUTPUT"
+            echo "No base-branch validator exists yet; using candidate code for this bootstrap PR only."
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate PR title and every commit subject
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node "${{ steps.policy-root.outputs.path }}/scripts/check-pr-commit-messages.mjs"
+      - name: Test commit-message validator and pagination
+        run: node --test "${{ steps.policy-root.outputs.path }}/scripts/commit-message-policy.test.mjs"
+      - name: Test local commit-msg hook
+        env:
+          HOOKS_DIR: ${{ github.workspace }}/${{ steps.policy-root.outputs.path }}/.githooks
+        run: |
+          set -eu
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          git -C "$tmp" init --quiet
+          git -C "$tmp" config user.name "Commit Hook Test"
+          git -C "$tmp" config user.email "hook-test@example.invalid"
+          git -C "$tmp" config core.hooksPath "$HOOKS_DIR"
+          printf 'hook fixture\n' > "$tmp/fixture.txt"
+          git -C "$tmp" add fixture.txt
+          if git -C "$tmp" commit -m "not a valid subject" >/dev/null 2>&1; then
+            echo "Invalid commit unexpectedly passed the local hook." >&2
+            exit 1
+          fi
+          git -C "$tmp" commit -m "feat(test): verify commit hook" >/dev/null
+
   web-sdk:
     needs: pr-change-scope
     if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-b-browser-offline' || github.event.pull_request.head.ref == 'work/phase-0-web-sdk-foundation' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
@@ -731,6 +802,7 @@ jobs:
     name: required-checks
     if: always()
     needs:
+      - commit-message-validation
       - web-sdk
       - policy-publisher
       - performance-lab
