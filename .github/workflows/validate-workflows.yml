@@ -29,8 +29,6 @@ jobs:
           go-version: "1.24.x"
       - name: Test trusted policy workflow security boundary
         run: node --test scripts/trusted-policy-gates.test.mjs
-      - name: Test trusted policy workflow security boundary
-        run: node --test scripts/trusted-policy-gates.test.mjs
       - name: Parse every GitHub Actions workflow and require jobs
         run: |
           ruby - <<'RUBY'
