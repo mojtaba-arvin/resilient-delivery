@@ -15,10 +15,10 @@ This is the durable evidence index and execution protocol for one future target 
 | Field | Current record |
 |---|---|
 | Repository | `mojtaba-arvin/resilient-delivery` |
-| Source baseline inspected | `1e2db80a68998259127511a8f5a5c4075146574e` |
-| Source baseline URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/1e2db80a68998259127511a8f5a5c4075146574e |
-| Exact-source CI | PASS — [main CI run #46595319135](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46595319135) completed successfully for this exact SHA |
-| Workflow validation | PASS — [workflow syntax run #46595319064](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46595319064) completed successfully for this exact SHA |
+| Source baseline inspected | `3ff57efabea7a477dedb252661052fdf3729afac` |
+| Source baseline URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/3ff57efabea7a477dedb252661052fdf3729afac |
+| Exact-source CI | PASS — [main CI run #46640501959](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46640501959) completed successfully for this exact SHA |
+| Workflow validation | PASS — [workflow syntax run #46640501817](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46640501817) completed successfully for this exact SHA |
 | CI completion | PASS for GitHub-hosted regression workflows on this SHA; this is not target deployment evidence and does not close E-01–E-07 |
 | Immutable container image digest | NOT RECORDED — no target candidate image was built/published and pinned as `sha256:...` |
 | Target deployment identity | NOT SELECTED |
@@ -102,14 +102,14 @@ The review must identify reviewer and independence, date, exact target/config/im
 
 The following repository evidence is useful regression coverage, but cannot be promoted to target-environment PASS:
 
-- [Current main source commit `1e2db80a68998259127511a8f5a5c4075146574e`](https://github.com/mojtaba-arvin/resilient-delivery/commit/1e2db80a68998259127511a8f5a5c4075146574e) includes the Issue #31 workstation baseline runner, trusted policy workflow regression suite, CI-triggered Compose rehearsal, and PR #66's SIGKILL abrupt-stop recovery regression. Main CI #46595319135 and workflow syntax #46595319064 both passed on this exact SHA. These are GitHub-hosted regression checks only.
+- [Current main source commit `3ff57efabea7a477dedb252661052fdf3729afac`](https://github.com/mojtaba-arvin/resilient-delivery/commit/3ff57efabea7a477dedb252661052fdf3729afac) includes the Issue #31 workstation baseline runner, trusted policy workflow regression suite, CI-triggered Compose rehearsal, and PR #66's SIGKILL abrupt-stop recovery regression. Main CI #46640501959 and workflow syntax #46640501817 both passed on this exact SHA. These are GitHub-hosted regression checks only.
 - [Issue #24 history](https://github.com/mojtaba-arvin/resilient-delivery/issues/24) records CI container isolation and TLS/restore smoke results as regression-only.
 - [Issue #31](https://github.com/mojtaba-arvin/resilient-delivery/issues/31) is the separate zero-infrastructure workstation rehearsal tracker. Its checklist remains distinct from this target evidence register.
 - [Zero-infrastructure release path](zero-infrastructure-release-path.md) defines local rehearsals and the owner-approval boundary.
 - [Backup, restore and TLS procedure](backup-restore-tls.md) defines the operational method; it does not demonstrate that an external destination or real domain exists.
 - [Security threat model](security-threat-model.md) records current controls and remaining runtime validation.
 
-As of 2026-12-01, Issue #31 remains open and no owner-workstation execution receipt is available. PRs #62–#67 and #69 are merged, including PR #66's SIGKILL recovery smoke coverage. Issue #51 is closed after live branch-protection readback confirmed required checks. Current main is `1e2db80a68998259127511a8f5a5c4075146574e`; exact-SHA main CI #46595319135 and workflow syntax #46595319064 passed. This improves hosted regression evidence only: it does not execute the owner's workstation rehearsal or satisfy target deployment evidence. No target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill is available to attach. Do not infer completion from scripts, merged PRs or runbooks.
+As of 2026-12-01, Issue #31 remains open and no owner-workstation execution receipt is available. PRs #62–#67, #69 and #71 are merged, including PR #66's SIGKILL recovery smoke coverage. Issue #51 is closed after live branch-protection readback confirmed required checks. Current main is `3ff57efabea7a477dedb252661052fdf3729afac`; exact-SHA main CI #46640501959 and workflow syntax #46640501817 passed. This improves hosted regression evidence only: it does not execute the owner's workstation rehearsal or satisfy target deployment evidence. No target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill is available to attach. Do not infer completion from scripts, merged PRs or runbooks.
 
 ## 4. Exact external owner actions required
 
