@@ -17,8 +17,8 @@ This is the durable evidence index and execution protocol for one future target 
 | Repository | `mojtaba-arvin/resilient-delivery` |
 | Source baseline inspected | `1e2db80a68998259127511a8f5a5c4075146574e` |
 | Source baseline URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/1e2db80a68998259127511a8f5a5c4075146574e |
-| Exact-source CI | PASS — [main CI run #46595319135](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46587065682) completed successfully for this exact SHA |
-| Workflow validation | PASS — [workflow syntax run #46595319064](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46587065681) completed successfully for this exact SHA |
+| Exact-source CI | PASS — [main CI run #46595319135](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46595319135) completed successfully for this exact SHA |
+| Workflow validation | PASS — [workflow syntax run #46595319064](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46595319064) completed successfully for this exact SHA |
 | CI completion | PASS for GitHub-hosted regression workflows on this SHA; this is not target deployment evidence and does not close E-01–E-07 |
 | Immutable container image digest | NOT RECORDED — no target candidate image was built/published and pinned as `sha256:...` |
 | Target deployment identity | NOT SELECTED |
