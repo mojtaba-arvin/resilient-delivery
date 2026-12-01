@@ -25,6 +25,8 @@ This is the durable evidence index and execution protocol for one future target 
 | Configuration revision | NOT RECORDED |
 | Release tag / Stable release | MUST NOT BE CREATED |
 
+For a documentation-only pull request, the PR-specific workflow may intentionally skip product test suites and run the documentation validator plus required-check aggregation. A passing PR required-check result therefore validates only the applicable documentation-change gates; it must not be presented as a fresh full-product regression run or target-environment evidence.
+
 The CI links prove repository automation for the recorded source SHA only. They do not prove a target image was built, deployed, scanned, or operated. Before a target run, select one exact source SHA, build the release image from it, record the registry/repository and immutable digest, and bind every subsequent result to that pair. Do not use a mutable tag as the evidence identity.
 
 ## 2. Evidence register
