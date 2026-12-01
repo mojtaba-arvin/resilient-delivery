@@ -31,13 +31,13 @@ Use the checked-in Docker/Compose deployment profile on the workstation. The rep
 COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)" node scripts/compose-smoke.mjs
 ```
 
-The script checks health and readiness, loopback-only port publication, ingestion and metrics authentication, commit-before-202 behavior, idempotent replay, conflict rejection, and persistence of idempotency receipts plus readiness after restart. Its JSON output is safe to retain; do not capture shell tracing or environment dumps that could expose credentials.
+The script checks health and readiness, loopback-only port publication, ingestion and metrics authentication, commit-before-202 behavior, idempotent replay, conflict rejection, graceful restart persistence, and abrupt-stop recovery: it sends SIGKILL only to its uniquely named smoke-test collector container, starts that same container against the same disposable volume, then verifies readiness, idempotent replay (202), and conflicting-payload rejection (409). Its JSON output is safe to retain; do not capture shell tracing or environment dumps that could expose credentials.
 
 For the full rehearsal:
 
 1. Start one collector with a dedicated local data volume and a test-only bearer credential.
 2. Verify health/readiness, authenticated ingestion, commit-before-202 behavior, metrics authentication, and graceful shutdown.
-3. Exercise restart and abrupt-stop recovery using disposable test data; the smoke test covers restart, while abrupt-stop behavior requires a separate drill.
+3. Run the smoke test locally to exercise both graceful restart and SIGKILL abrupt-stop recovery using disposable test data. The hosted CI version is regression coverage only; retain the local JSON receipt as the workstation rehearsal evidence.
 4. Verify the collector's host port remains loopback-only and inspect the effective published ports.
 5. Capture sanitized configuration and command output; redact credentials and local personal paths.
 
