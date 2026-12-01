@@ -15,11 +15,11 @@ This is the durable evidence index and execution protocol for one future target 
 | Field | Current record |
 |---|---|
 | Repository | `mojtaba-arvin/resilient-delivery` |
-| Source baseline inspected | `665f8a2e9271c42956b69a65f4b52099c2ebf06e` |
-| Source baseline URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/665f8a2e9271c42956b69a65f4b52099c2ebf06e |
-| Exact-source CI | NOT VERIFIED IN THIS AUDIT — current main is `665f8a2e9271c42956b69a65f4b52099c2ebf06e`; obtain and inspect the exact main-push run before release use |
-| Workflow validation | NOT VERIFIED IN THIS AUDIT for current main; prior run `46425834366` validates the older `0098425c...` baseline only |
-| CI completion | NOT VERIFIED for the current main SHA in this audit; do not carry forward the prior SHA's green result |
+| Source baseline inspected | `dbf43007941ea2da17f5eb7030d0a85f88513eef` |
+| Source baseline URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/dbf43007941ea2da17f5eb7030d0a85f88513eef |
+| Exact-source CI | PASS — [main CI run #46587065682](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46587065682) completed successfully for this exact SHA |
+| Workflow validation | PASS — [workflow syntax run #46587065681](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46587065681) completed successfully for this exact SHA |
+| CI completion | PASS for GitHub-hosted regression workflows on this SHA; this is not target deployment evidence and does not close E-01–E-07 |
 | Immutable container image digest | NOT RECORDED — no target candidate image was built/published and pinned as `sha256:...` |
 | Target deployment identity | NOT SELECTED |
 | Configuration revision | NOT RECORDED |
@@ -100,14 +100,14 @@ The review must identify reviewer and independence, date, exact target/config/im
 
 The following repository evidence is useful regression coverage, but cannot be promoted to target-environment PASS:
 
-- [Current main source commit `665f8a2e9271c42956b69a65f4b52099c2ebf06e`](https://github.com/mojtaba-arvin/resilient-delivery/commit/665f8a2e9271c42956b69a65f4b52099c2ebf06e) includes the Issue #31 workstation baseline runner, its unit tests, the trusted policy workflow regression suite, and the CI-triggered Compose rehearsal. The combined-status endpoint returned no legacy commit statuses during this audit; this is not evidence that required Actions jobs passed.
+- [Current main source commit `dbf43007941ea2da17f5eb7030d0a85f88513eef`](https://github.com/mojtaba-arvin/resilient-delivery/commit/dbf43007941ea2da17f5eb7030d0a85f88513eef) includes the Issue #31 workstation baseline runner, trusted policy workflow regression suite, CI-triggered Compose rehearsal, and PR #66's SIGKILL abrupt-stop recovery regression. Main CI #46587065682 and workflow syntax #46587065681 both passed on this exact SHA. These are GitHub-hosted regression checks only.
 - [Issue #24 history](https://github.com/mojtaba-arvin/resilient-delivery/issues/24) records CI container isolation and TLS/restore smoke results as regression-only.
 - [Issue #31](https://github.com/mojtaba-arvin/resilient-delivery/issues/31) is the separate zero-infrastructure workstation rehearsal tracker. Its checklist remains distinct from this target evidence register.
 - [Zero-infrastructure release path](zero-infrastructure-release-path.md) defines local rehearsals and the owner-approval boundary.
 - [Backup, restore and TLS procedure](backup-restore-tls.md) defines the operational method; it does not demonstrate that an external destination or real domain exists.
 - [Security threat model](security-threat-model.md) records current controls and remaining runtime validation.
 
-As of 2026-12-01, Issue #31 remains open and no owner-workstation execution receipt is available. PR #62 (workstation baseline runner and CI Compose rehearsal), PR #63 (trusted workflow regression tests), and PR #64 (release evidence documentation refresh) are merged. The trusted policy-gate governance blocker, Issue #51, is closed after a live readback confirmed branch protection requires `required-checks`, `validate`, and `policy-gates`. These merges improve tooling and repository governance only: they do not execute the owner's workstation rehearsal or satisfy target deployment evidence. The current main source baseline is `665f8a2e9271c42956b69a65f4b52099c2ebf06e`; the older CI run links above are not evidence for this newer SHA. No target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill is available to attach. Do not infer completion from the existence of scripts, merged PRs or runbooks.
+As of 2026-12-01, Issue #31 remains open and no owner-workstation execution receipt is available. PRs #62–#66 are merged, including PR #66's SIGKILL recovery smoke coverage. Issue #51 is closed after live branch-protection readback confirmed required checks. Current main is `dbf43007941ea2da17f5eb7030d0a85f88513eef`; exact-SHA main CI #46587065682 and workflow syntax #46587065681 passed. This improves hosted regression evidence only: it does not execute the owner's workstation rehearsal or satisfy target deployment evidence. No target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill is available to attach. Do not infer completion from scripts, merged PRs or runbooks.
 
 ## 4. Exact external owner actions required
 
