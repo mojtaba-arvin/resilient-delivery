@@ -135,11 +135,20 @@ try {
   assertStatus(await request("/readyz", { authenticated: false }), 204, "collector readiness after restart");
   assertStatus(await request("/v1/telemetry/batches", { method: "POST", body: conflictingBatch, idempotencyKey: key }), 409, "persisted idempotency receipt after restart");
 
+  // A graceful restart does not exercise DuckDB crash recovery. Kill only this
+  // uniquely named smoke-test container, then start it against the same volume.
+  await compose("kill", "--signal", "SIGKILL", "collector");
+  await compose("start", "collector");
+  await waitHealthy();
+  assertStatus(await request("/readyz", { authenticated: false }), 204, "collector readiness after abrupt stop");
+  assertStatus(await request("/v1/telemetry/batches", { method: "POST", body: batch, idempotencyKey: key }), 202, "idempotent replay after abrupt stop");
+  assertStatus(await request("/v1/telemetry/batches", { method: "POST", body: conflictingBatch, idempotencyKey: key }), 409, "persisted idempotency receipt after abrupt stop");
+
   process.stdout.write(JSON.stringify({
     result: "passed",
     project,
     hostBinding: published,
-    checks: ["health", "readiness", "loopback-only port", "ingestion authentication", "metrics authentication", "commit acknowledgement", "idempotent replay", "conflict rejection", "receipt persistence after restart", "readiness after restart"],
+    checks: ["health", "readiness", "loopback-only port", "ingestion authentication", "metrics authentication", "commit acknowledgement", "idempotent replay", "conflict rejection", "receipt persistence after graceful restart", "readiness after graceful restart", "SIGKILL abrupt-stop recovery", "idempotent replay after abrupt stop", "conflict rejection after abrupt stop"],
   }, null, 2) + "\n");
 } catch (error) {
   if (error && typeof error === "object" && typeof error.message === "string") {
