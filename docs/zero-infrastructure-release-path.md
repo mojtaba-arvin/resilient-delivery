@@ -32,7 +32,7 @@ WORKSTATION_RUNNER_IMAGE=ghcr.io/mojtaba-arvin/resilient-delivery-workstation:sh
   GH_TOKEN="$GH_TOKEN" bash scripts/workstation-readiness.sh
 ```
 
-Use a GitHub token (prefer a classic PAT for GHCR) with `read:packages`, `contents:write`, and `issues:write`; set `GITHUB_USERNAME` only if it differs from the repository owner. The launcher sends the token to `docker login` via stdin and uses a temporary Docker config so it does not overwrite existing credentials. Do not place the PAT in command-line arguments, files, receipts, or shell tracing.
+Use a GitHub token (prefer a classic PAT for GHCR) with `repo` and `read:packages`; set `GITHUB_USERNAME` only if it differs from the repository owner. The launcher sends the token to `docker login` via stdin and uses a temporary Docker config so it does not overwrite existing credentials. Do not place the PAT in command-line arguments, files, receipts, or shell tracing.
 
 **Exit evidence:** `workstation-baseline.json`, `workstation-compose-smoke.json`, `workstation-benchmark.json`, runner image digest, source SHA, and the draft evidence release URL.
 
