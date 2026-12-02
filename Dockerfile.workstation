@@ -15,10 +15,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
       bash ca-certificates curl git openssl python3 build-essential cmake clang \
       pkg-config libssl-dev libclang-dev jq tar gzip coreutils util-linux procps \
-      gnupg \
     && install -d -m 0755 /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      | gpg --dearmor -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+      -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
       > /etc/apt/sources.list.d/github-cli.list \
