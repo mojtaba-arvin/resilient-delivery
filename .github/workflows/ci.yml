@@ -826,7 +826,9 @@ jobs:
           WORKSTATION_RUNNER_IMAGE: resilient-delivery-workstation:pr
           WORKSTATION_SKIP_PULL: "1"
           WORKSTATION_UPLOAD: "0"
-        run: bash scripts/workstation-readiness.sh
+        run: |
+          set -Eeuo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${{ github.event.pull_request.head.sha }}/scripts/workstation-readiness.sh" | bash
       - name: Run the Compose readiness and idempotency rehearsal for Issue 31
         if: github.event.pull_request.head.ref == 'test/issue-31-workstation-baseline-runner'
         env:
