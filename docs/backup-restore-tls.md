@@ -28,10 +28,12 @@ The compaction command copies the complete DuckDB database into a fresh sibling 
 The optional Caddy profile terminates HTTPS and proxies to the collector over the private Compose network. Set `COLLECTOR_DOMAIN` to a DNS name pointing at the host, then run:
 
 ```sh
-COLLECTOR_DOMAIN=telemetry.example.com COLLECTOR_BEARER_TOKEN=<secret> docker compose --profile tls up -d
+export COLLECTOR_DOMAIN=telemetry.example.com
+: "${COLLECTOR_BEARER_TOKEN:?load the token from the approved secret manager first}"
+docker compose --profile tls up -d
 ```
 
-Caddy obtains and renews certificates automatically. Keep ports 80/443 reachable for ACME validation. The collector's direct host port remains loopback-only; public traffic should enter through Caddy. For environments with an external ingress, do not enable the Caddy profile and configure the ingress to forward to the private collector service.
+Caddy obtains and renews certificates automatically. Load the bearer token into the environment from the approved secret manager before running the command; do not type a literal secret into shell history. Keep ports 80/443 reachable for ACME validation. The collector's direct host port remains loopback-only; public traffic should enter through Caddy. For environments with an external ingress, do not enable the Caddy profile and configure the ingress to forward to the private collector service.
 
 ## Upgrade and schema migration
 
