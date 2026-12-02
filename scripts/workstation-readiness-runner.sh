@@ -69,10 +69,10 @@ EOF
     tar -C "$evidence_dir" -czf "$archive" "${receipt_files[@]}"
     sha256sum "$archive" > "$archive.sha256"
     if gh release create "$tag" "$archive#workstation-evidence.tar.gz" "$archive.sha256#workstation-evidence.tar.gz.sha256" \
-      --draft --prerelease --target "$candidate_sha" \
+      --repo "$repo" --draft --prerelease --target "$candidate_sha" \
       --title "Workstation evidence ${candidate_sha:0:12}" \
       --notes "Automated local Linux workstation receipts for commit $candidate_sha. This is a draft evidence release, not a product release."; then
-      release_url="$(gh release view "$tag" --json url --jq .url)"
+      release_url="$(gh release view "$tag" --repo "$repo" --json url --jq .url)"
       gh api --method POST "repos/$repo/issues/$issue_number/comments" \
         -f body="Linux runner evidence **$status** for commit $candidate_sha (execution context: ${WORKSTATION_EXECUTION_CONTEXT:-owner workstation}). Draft evidence release: $release_url. The attached archive contains the JSON receipts and sanitized host metadata. GitHub-hosted preflight is not owner-hardware evidence. This does not replace exact-head CI evidence or optional external-production gates."
       printf '\nEvidence uploaded: %s\n' "$release_url"
