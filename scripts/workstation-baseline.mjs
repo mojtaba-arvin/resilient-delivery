@@ -75,6 +75,7 @@ async function main() {
       ["pnpm typecheck", "pnpm", ["typecheck"]],
       ["pnpm test", "pnpm", ["test"]],
       ["pnpm build", "pnpm", ["build"]],
+      ["cargo audit --file collector/Cargo.lock --deny warnings --ignore RUSTSEC-2026-0543", "cargo", ["audit", "--file", "collector/Cargo.lock", "--deny", "warnings", "--ignore", "RUSTSEC-2026-0543"]],
       ["cargo fmt --manifest-path collector/Cargo.toml -- --check", "cargo", ["fmt", "--manifest-path", "collector/Cargo.toml", "--", "--check"]],
       ["cargo clippy --locked --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--locked", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
       ["cargo test --locked --manifest-path collector/Cargo.toml -- --test-threads=1", "cargo", ["test", "--locked", "--manifest-path", "collector/Cargo.toml", "--", "--test-threads=1"]],
