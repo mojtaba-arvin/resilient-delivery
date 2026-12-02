@@ -47,7 +47,9 @@ cleanup_benchmark() {
 finish() {
   local exit_code="$1"
   trap - EXIT
-  local generated_at tag archive release_url status
+  local generated_at tag archive release_url status runner_image_id runner_repo_digests
+  runner_image_id="$(docker image inspect "$image_ref" --format "{{.Id}}" 2>/dev/null || echo unavailable)"
+  runner_repo_digests="$(docker image inspect "$image_ref" --format "{{join .RepoDigests \",\"}}" 2>/dev/null || echo unavailable)"
   generated_at="$(date -u +%Y%m%dT%H%M%SZ)"
   status="passed"
   [[ "$exit_code" -eq 0 ]] || status="failed"
@@ -56,6 +58,8 @@ Resilient Delivery workstation evidence
 Status: $status
 Source commit: $candidate_sha
 Runner image: $image_ref
+Runner image ID: $runner_image_id
+Runner repo digest(s): $runner_repo_digests
 Generated at (UTC): $generated_at
 Host: Linux (see workstation-baseline.json for kernel and architecture)
 
