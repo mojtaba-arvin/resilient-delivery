@@ -47,6 +47,7 @@ async function collectDiagnostics() {
   const commands = [
     ["docker compose ps --all", ["ps", "--all"]],
     ["docker compose logs --no-color --tail 200 collector", ["logs", "--no-color", "--tail", "200", "collector"]],
+    ["docker compose logs --no-color --tail 200 dashboard", ["logs", "--no-color", "--tail", "200", "dashboard"]],
   ];
   for (const [label, args] of commands) {
     try {
