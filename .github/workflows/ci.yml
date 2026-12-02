@@ -738,6 +738,7 @@ jobs:
   # Unmapped code/configuration PRs receive the complete baseline. Markdown-only
   # PRs skip unrelated compilers and containers but still run a validation suite.
   pull-request-baseline:
+    timeout-minutes: 90
     needs: pr-change-scope
     permissions:
       actions: read
@@ -795,6 +796,26 @@ jobs:
           tags: resilient-delivery-collector:pr
           cache-from: type=gha,scope=resilient-delivery-prebuilt-image
           cache-to: type=gha,scope=resilient-delivery-prebuilt-image,mode=max
+      - name: Build the preinstalled Linux workstation runner image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.workstation
+          load: true
+          tags: resilient-delivery-workstation:pr
+      - name: Verify the workstation runner toolchain is baked into the image
+        run: |
+          docker run --rm --entrypoint bash resilient-delivery-workstation:pr -euo pipefail -c '
+            node --version
+            pnpm --version
+            rustc --version
+            cargo --version
+            cargo audit --version
+            docker --version
+            docker compose version
+            gh --version
+            bash -n /usr/local/bin/workstation-runner
+          '
       - name: Run the Compose readiness and idempotency rehearsal for Issue 31
         if: github.event.pull_request.head.ref == 'test/issue-31-workstation-baseline-runner'
         env:
