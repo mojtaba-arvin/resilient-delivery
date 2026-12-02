@@ -27,11 +27,12 @@ docker run --rm --init --network host \
   --user 0:0 \
   --volume /var/run/docker.sock:/var/run/docker.sock \
   --volume "$root:$root" \
+  --volume "$evidence_dir:/evidence" \
   --workdir "$root" \
   --env GH_TOKEN \
   --env GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-mojtaba-arvin/resilient-delivery}" \
   --env WORKSPACE="$root" \
-  --env WORKSTATION_EVIDENCE_DIR="$evidence_dir" \
+  --env WORKSTATION_EVIDENCE_DIR=/evidence \
   --env WORKSTATION_RUNNER_IMAGE="$image" \
   --env WORKSTATION_ISSUE_NUMBER="${WORKSTATION_ISSUE_NUMBER:-31}" \
   "$image"
