@@ -59,7 +59,7 @@ cargo build --release --manifest-path collector/Cargo.toml
 
 ## Linux workstation evidence runner
 
-A prebuilt GHCR image runs the local baseline, Compose recovery smoke, and three-trial benchmark without installing toolchains on the host. The host needs only Bash and Docker Engine; pass a GitHub token with `read:packages`, `contents:write` and `issues:write`:
+A prebuilt GHCR image runs the local baseline, Compose recovery smoke, and three-trial benchmark without installing toolchains on the host. The host needs only Bash and Docker Engine; pass a classic GitHub PAT with `repo` and `read:packages`:
 
 ```bash
 GH_TOKEN="$GH_TOKEN" bash scripts/workstation-readiness.sh
