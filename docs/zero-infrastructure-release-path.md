@@ -56,11 +56,17 @@ For the full rehearsal:
 
 ## Stage 3 — Workstation performance baseline
 
-Use the existing benchmark and fault-injection tooling:
+Use the telemetry-enabled benchmark and fault-injection tooling after the collector is running with a dedicated test token and database. For a host-process collector, set `COLLECTOR_DATABASE_PATH` to its DuckDB file and pass its PID with `--pid`; for a containerized collector, pass `--container` and the database path as seen inside that container. Example (replace the database path and ensure the PID identifies only the dedicated test collector):
+
+```sh
+COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" COLLECTOR_DATABASE_PATH=/path/to/collector.duckdb node scripts/benchmark-collector.mjs --url=http://127.0.0.1:8080/v1/telemetry/batches --pid="$COLLECTOR_PID" --requests=30 --concurrency=4 --warmup=10 --trials=3 --pause-ms=15000 > workstation-benchmark.json
+```
+
+The receipt includes authenticated metrics snapshots, per-trial queue/counter deltas, process or container CPU/memory samples, and DuckDB size/growth. A missing metrics endpoint, database file, or resource source is a hard error. Keep the token out of the receipt and do not capture shell tracing.
 
 1. Record hardware, OS/kernel, container digest, storage path, limits, configuration, warm-up, duration, concurrency, and request count.
 2. Agree provisional expected-load and overload profiles before running; label them as engineering assumptions until the actual target capacity is known.
-3. Run multiple trials and record p50/p95/p99, successfully committed events/sec, CPU, memory, queue pressure/rejections, database growth, and recovery behavior.
+3. Run multiple trials and retain the raw JSON receipt. Review p50/p95/p99, successfully committed events/sec, HTTP status distribution, CPU, memory, queue pressure/rejections, database growth, and recovery behavior. CPU/memory are point-in-time samples around each trial, not continuous profiling.
 4. Include transport failures and 202/409/429/503 responses in the interpretation.
 5. Do not market workstation results as production capacity or infer an SLO from a single run.
 
