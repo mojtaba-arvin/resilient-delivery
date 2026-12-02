@@ -106,7 +106,8 @@ Copy this section into the release record and fill every field. Use `not run` or
 | Full source commit SHA | |
 | CI run URL and completion time | |
 | Required jobs and artifact links | |
-| Container image digest | |
+| Collector image digest | |
+| Workstation runner image digest and source commit | |
 | Target environment and deployment time | |
 | TLS certificate/ingress verification | |
 | Tenant isolation topology and test evidence | |
