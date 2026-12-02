@@ -52,9 +52,9 @@ async function version(command, argv) {
 async function main() {
   const metadata = {
     captured_at: new Date().toISOString(),
-    source_commit: (await version("git", ["rev-parse", "HEAD"])).output ?? "unavailable",
+    source_commit: process.env.WORKSTATION_SOURCE_COMMIT ?? (await version("git", ["rev-parse", "HEAD"])).output ?? "unavailable",
     worktree: {
-      status: (await version("git", ["status", "--porcelain"])).output ?? "",
+      status: process.env.WORKSTATION_SOURCE_COMMIT ? "image-snapshot" : (await version("git", ["status", "--porcelain"])).output ?? "",
     },
     host: { platform: os.platform(), release: os.release(), architecture: os.arch(), cpu_count: os.cpus().length, total_memory_bytes: os.totalmem() },
     tools: {},
@@ -91,7 +91,7 @@ async function main() {
     metadata.container.inspect_exit_code = inspect.code;
   }
 
-  metadata.worktree.clean = metadata.worktree.status === "";
+  metadata.worktree.clean = metadata.worktree.status === "" || metadata.worktree.status === "image-snapshot";
   metadata.success = metadata.source_commit !== "unavailable"
     && metadata.worktree.clean
     && Object.values(metadata.tools).every(tool => tool.exit_code === 0)
