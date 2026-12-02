@@ -8,7 +8,7 @@ The root package and Rust collector versions must match. Releases use annotated 
 
 The `workstation-runner-image.yml` workflow publishes a multi-architecture Linux runner to GHCR from `Dockerfile.workstation`. The image contains the complete test toolchain; the host launcher requires Docker only and does not install host packages. The runner mounts the checked-out repository and Docker socket, executes Stages 0, 1 and 3, then uploads sanitized JSON receipts to a uniquely tagged **draft prerelease** and comments on Issue #31. This evidence release is not a product release and does not bypass the normal stable-release gates.
 
-The GHCR package remains private by default. The workstation launcher authenticates with a classic PAT carrying `read:packages` using a temporary Docker config; no public package-visibility change is required. Record the immutable `sha-<source-commit>` image tag or its digest when reproducing a run. The runner needs a classic GitHub PAT with `read:packages`, `contents:write`, and `issues:write`; never store it in the image, repository, or evidence archive.
+The GHCR package remains private by default. The workstation launcher authenticates with a classic PAT carrying `read:packages` using a temporary Docker config; no public package-visibility change is required. Record the immutable `sha-<source-commit>` image tag or its digest when reproducing a run. The runner needs a classic GitHub PAT with `repo` and `read:packages`; never store it in the image, repository, or evidence archive.
 
 ## Pre-release checklist
 
