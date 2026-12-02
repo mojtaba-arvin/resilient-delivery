@@ -4,6 +4,12 @@
 
 The root package and Rust collector versions must match. Releases use annotated tags named `vMAJOR.MINOR.PATCH`. The release manifest records the tag, commit, and component versions.
 
+## Linux workstation evidence runner
+
+The `workstation-runner-image.yml` workflow publishes a multi-architecture Linux runner to GHCR from `Dockerfile.workstation`. The image contains the complete test toolchain; the host launcher requires Docker only and does not install host packages. The runner mounts the checked-out repository and Docker socket, executes Stages 0, 1 and 3, then uploads sanitized JSON receipts to a uniquely tagged **draft prerelease** and comments on Issue #31. This evidence release is not a product release and does not bypass the normal stable-release gates.
+
+The GHCR package must be public for anonymous pulls. The publishing workflow attempts to set visibility to public; verify the package's visibility after its first successful publication. Record the immutable `sha-<source-commit>` image tag or its digest when reproducing a run. The runner needs a GitHub token with `contents:write` and `issues:write`; never store it in the image, repository, or evidence archive.
+
 ## Pre-release checklist
 
 1. All workstream PRs are reviewed and integrated.
