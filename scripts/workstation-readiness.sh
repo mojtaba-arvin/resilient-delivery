@@ -11,7 +11,7 @@ docker info >/dev/null
 
 if [[ -z "${GH_TOKEN:-}" && -n "${GITHUB_TOKEN:-}" ]]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
 if [[ -z "${GH_TOKEN:-}" ]]; then
-  echo "Set GH_TOKEN (or GITHUB_TOKEN) with classic PAT scopes `repo` and `read:packages`." >&2
+  echo "Set GH_TOKEN (or GITHUB_TOKEN) with classic PAT scopes `public_repo` (or `repo`) and `read:packages`." >&2
   exit 2
 fi
 
