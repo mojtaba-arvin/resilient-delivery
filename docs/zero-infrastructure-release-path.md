@@ -66,6 +66,8 @@ export COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
 export COLLECTOR_HOST_PORT=18080
 export COLLECTOR_RATE_CAPACITY=10000
 export COLLECTOR_RATE_PER_SECOND=10000
+cleanup() { docker compose --project-name resilient-benchmark down --volumes; }
+trap cleanup EXIT
 docker compose --project-name resilient-benchmark up --build -d collector
 COLLECTOR_DATABASE_PATH=/data/collector.duckdb node scripts/benchmark-collector.mjs \
   --url=http://127.0.0.1:18080/v1/telemetry/batches \
