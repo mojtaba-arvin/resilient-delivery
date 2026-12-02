@@ -57,6 +57,16 @@ cargo test --manifest-path collector/Cargo.toml
 cargo build --release --manifest-path collector/Cargo.toml
 ```
 
+## Linux workstation evidence runner
+
+A prebuilt GHCR image runs the local baseline, Compose recovery smoke, and three-trial benchmark without installing toolchains on the host. The host needs only Bash and Docker Engine; pass a GitHub token with `contents:write` and `issues:write`:
+
+```bash
+GH_TOKEN="$GH_TOKEN" bash scripts/workstation-readiness.sh
+```
+
+The runner image contains Node/pnpm, Rust/Cargo, cargo-audit, GitHub CLI, Docker CLI/Compose, and native build tools. It writes sanitized JSON under `workstation-evidence/`, uploads a draft evidence release, and links it from Issue #31. Linux only; the Docker socket gives the runner host-Docker control. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md) for permissions, immutable image tags, and package visibility.
+
 ## Offline browser delivery
 
 The optional `IndexedDBOfflineQueue` stores bounded, age-limited application payloads in IndexedDB. It removes a payload only after the application's authenticated sender confirms success. The sender receives the stable queue item ID as its second argument; forward it as the collector's `Idempotency-Key` header so a crash after server commit but before local deletion does not create duplicate observations. The queue defaults to its own `resilient-delivery-offline` IndexedDB database (separate from the policy-version database); configure a stable database name, maximum item count, maximum age, and per-payload byte limit. The optional Service Worker asset (`sdk-web/public/resilient-delivery-sw.js`) uses Background Sync only as a best-effort wake-up signal; it never stores credentials or sends network requests itself. The page handles the message and flushes with the application's authenticated sender. If Background Sync is unavailable, `installOnlineFlushHandler(queue, sender)` flushes on page startup and the browser's `online` event. The Service Worker wake-up handler and online fallback share the queue's per-instance flush lock. **This is not guaranteed background delivery:** browser support and scheduling vary, browsers/operating systems may throttle or suppress background events, and a fully closed browser cannot be relied on to wake and upload queued data. Delivery resumes only when the browser runs the page or an eligible background event is actually dispatched. IndexedDB can also be evicted or cleared by the user/browser.
