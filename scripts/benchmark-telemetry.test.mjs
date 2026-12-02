@@ -20,7 +20,7 @@ test("rejects unavailable metrics endpoints and incomplete schemas", async () =>
 test("captures authenticated metrics, process resources and database size without serializing credentials", async () => {
   const token = "test-bearer-token-that-must-not-appear";
   const result = await captureTelemetry({
-    metricsUrl: "http://collector/metrics", token, databasePath: "/tmp/collector.duckdb", pid: 123,
+    metricsUrl: "http://collector/metrics", token, databasePath: "/Users/alice/private-lab/collector.duckdb", pid: 123,
     fetchImpl: async (_url, options) => { assert.equal(options.headers.authorization, "Bearer " + token); return response(metrics); },
     exec: async (command, args) => {
       assert.equal(command, "ps");
@@ -33,13 +33,21 @@ test("captures authenticated metrics, process resources and database size withou
   assert.equal(result.collector.cpu_percent, 2.5);
   assert.equal(result.collector.resident_memory_kib, 4096);
   assert.equal(result.storage.size_bytes, 8192);
+  assert.equal(result.storage.location, "local-filesystem-path-redacted");
+  assert.equal(JSON.stringify(result).includes("/Users/alice/private-lab"), false);
+  assert.equal(JSON.stringify(result).includes("collector.duckdb"), false);
   assert.equal(result.queue.in_use, 6);
   assert.equal(JSON.stringify(result).includes(token), false);
 });
 
 test("fails explicitly for missing database and missing resource source", async () => {
   const common = { metricsUrl: "http://collector/metrics", token: "x".repeat(32), fetchImpl: async () => response(metrics) };
-  await assert.rejects(captureTelemetry({ ...common, pid: 123, databasePath: "/missing", statFile: async () => { throw new Error("ENOENT"); } }), /database metric unavailable/);
+  await assert.rejects(captureTelemetry({ ...common, pid: 123, databasePath: "/Users/alice/private-lab/missing.duckdb", statFile: async () => { throw new Error("ENOENT"); } }), error => {
+    assert.match(error.message, /database metric unavailable/);
+    assert.equal(error.message.includes("/Users/alice/private-lab"), false);
+    assert.equal(error.message.includes("missing.duckdb"), false);
+    return true;
+  });
   await assert.rejects(captureTelemetry({ ...common, databasePath: "/db", statFile: async () => ({ size: 1 }) }), /supply --pid or --container/);
 });
 
