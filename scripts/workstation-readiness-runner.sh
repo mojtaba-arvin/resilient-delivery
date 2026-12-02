@@ -100,9 +100,14 @@ printf 'Candidate: %s\nRunner image: %s\n' "$candidate_sha" "$image_ref"
 # Stage 0: SDK, Rust, dependency audit and local collector image baseline.
 node scripts/workstation-baseline.mjs --run --output="$evidence_dir/workstation-baseline.json"
 
-# Stage 1: isolated Compose smoke, including abrupt-stop recovery.
+# Stage 1: isolated Compose smoke, including abrupt-stop recovery. Select an
+# ephemeral free host port so unrelated services do not cause false failures.
+free_port() {
+  python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
+}
+smoke_port="$(free_port)"
 smoke_token="$(openssl rand -hex 32)"
-COLLECTOR_BEARER_TOKEN="$smoke_token" \
+COLLECTOR_HOST_PORT="$smoke_port" COLLECTOR_BEARER_TOKEN="$smoke_token" \
   node scripts/compose-smoke.mjs > "$evidence_dir/workstation-compose-smoke.json"
 unset smoke_token
 
