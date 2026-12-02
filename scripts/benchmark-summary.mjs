@@ -49,6 +49,7 @@ export function summarizeTrials(trials) {
         p99: Number(percentile(trial.latencies_ms, .99).toFixed(2)),
       },
       statuses: trial.statuses,
+      ...(trial.telemetry ? { telemetry: trial.telemetry } : {}),
     })),
     note: "Only HTTP 202 responses count as committed batches/events. Each request contains one event. Results include collector rate limiting (default burst 30, refill 2 requests/second); this is not a target-capacity certification."
   };
