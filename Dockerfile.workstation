@@ -52,7 +52,7 @@ RUN pnpm install --frozen-lockfile
 COPY collector/Cargo.toml collector/Cargo.lock ./collector/
 # Cargo requires at least one package target even when only fetching the lockfile.
 # The real source tree is copied into /opt/resilient-delivery later in this image.
-RUN mkdir -p collector/src && printf 'fn main() {}\\n' > collector/src/main.rs
+RUN mkdir -p collector/src && printf 'fn main() {}\n' > collector/src/main.rs
 RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs \
       | sh -s -- -y --profile minimal --default-toolchain ${RUST_VERSION} --component rustfmt --component clippy \
     && cargo install cargo-audit --locked \
