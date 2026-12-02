@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+workspace="${WORKSPACE:-$PWD}"
+evidence_dir="${WORKSTATION_EVIDENCE_DIR:-$workspace/workstation-evidence}"
+repo="${GITHUB_REPOSITORY:-mojtaba-arvin/resilient-delivery}"
+issue_number="${WORKSTATION_ISSUE_NUMBER:-31}"
+image_ref="${WORKSTATION_RUNNER_IMAGE:-ghcr.io/mojtaba-arvin/resilient-delivery-workstation:latest}"
+: "${GH_TOKEN:?`GH_TOKEN` (or GITHUB_TOKEN) with contents:write and issues:write is required}"
+
+if [[ -z "${GH_TOKEN:-}" && -n "${GITHUB_TOKEN:-}" ]]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
+if [[ -z "${GH_TOKEN:-}" ]]; then
+  echo "Set GH_TOKEN or GITHUB_TOKEN; no credential is stored in the image or evidence." >&2
+  exit 2
+fi
+if [[ "$(uname -s)" != "Linux" ]]; then
+  echo "This runner requires a Linux host with a local Docker Engine socket." >&2
+  exit 2
+fi
+command -v docker >/dev/null
+docker info >/dev/null
+docker compose version >/dev/null
+git -C "$workspace" rev-parse --is-inside-work-tree >/dev/null
+if [[ "$(git -C "$workspace" remote get-url origin 2>/dev/null || true)" != *"$repo"* ]]; then
+  echo "The mounted checkout origin must identify $repo." >&2
+  exit 2
+fi
+if [[ -n "$(git -C "$workspace" status --porcelain --untracked-files=normal)" ]]; then
+  echo "Worktree must be clean before collecting candidate evidence." >&2
+  exit 2
+fi
+
+candidate_sha="$(git -C "$workspace" rev-parse HEAD)"
+mkdir -p "$evidence_dir"
+chmod 0700 "$evidence_dir"
+export WORKSTATION_EVIDENCE_DIR="$evidence_dir"
+export WORKSPACE="$workspace"
+export GITHUB_REPOSITORY="$repo"
+
+finish() {
+  local exit_code=$?
+  trap - EXIT
+  local generated_at tag archive release_url status
+  generated_at="$(date -u +%Y%m%dT%H%M%SZ)"
+  status="passed"
+  [[ "$exit_code" -eq 0 ]] || status="failed"
+  cat > "$evidence_dir/README.txt" <<EOF
+Resilient Delivery workstation evidence
+Status: $status
+Source commit: $candidate_sha
+Runner image: $image_ref
+Generated at (UTC): $generated_at
+Host: Linux (see workstation-baseline.json for kernel and architecture)
+
+The archive contains sanitized JSON receipts only. It excludes shell traces,
+environment dumps, bearer tokens, GitHub credentials, and command logs.
+Stage 2 tenant-isolation and backup/restore regression evidence is provided
+by exact-head GitHub Actions CI and must be reviewed separately.
+These are workstation engineering results, not production SLO or capacity claims.
+EOF
+  if compgen -G "$evidence_dir/*.json" >/dev/null; then
+    tag="workstation-evidence-${candidate_sha:0:12}-$generated_at"
+    archive="/tmp/$tag.tar.gz"
+    tar -C "$evidence_dir" -czf "$archive" README.txt ./*.json
+    if gh release create "$tag" "$archive#workstation-evidence.tar.gz" \
+      --draft --prerelease --target "$candidate_sha" \
+      --title "Workstation evidence ${candidate_sha:0:12}" \
+      --notes "Automated local Linux workstation receipts for commit $candidate_sha. This is a draft evidence release, not a product release."; then
+      release_url="$(gh release view "$tag" --json url --jq .url)"
+      gh api --method POST "repos/$repo/issues/$issue_number/comments" \
+        -f body="Linux workstation evidence **$status** for `$candidate_sha`. Draft evidence release: $release_url. The attached archive contains the JSON receipts and sanitized host metadata. This does not replace exact-head CI evidence or optional external-production gates."
+      printf '\nEvidence uploaded: %s\n' "$release_url"
+    else
+      echo "Could not publish evidence. Local JSON receipts remain in: $evidence_dir" >&2
+      exit_code=1
+    fi
+    rm -f "$archive"
+  else
+    echo "No JSON receipts were produced; nothing was uploaded." >&2
+  fi
+  exit "$exit_code"
+}
+trap finish EXIT
+
+cd "$workspace"
+printf 'Candidate: %s\nRunner image: %s\n' "$candidate_sha" "$image_ref"
+
+# Stage 0: SDK, Rust, audit and local collector image baseline.
+node scripts/workstation-baseline.mjs --run --output="$evidence_dir/workstation-baseline.json"
+
+# Stage 1: isolated Compose smoke, including abrupt-stop recovery.
+smoke_token="$(openssl rand -hex 32)"
+COLLECTOR_BEARER_TOKEN="$smoke_token" \
+  node scripts/compose-smoke.mjs > "$evidence_dir/workstation-compose-smoke.json"
+unset smoke_token
+
+# Stage 3: dedicated disposable Compose collector and three measured trials.
+project="resilient-benchmark-$(date +%s)-$$"
+host_port="${COLLECTOR_HOST_PORT:-18080}"
+export COLLECTOR_HOST_PORT="$host_port"
+export COLLECTOR_DOMAIN="${COLLECTOR_DOMAIN:-localhost}"
+export COLLECTOR_RATE_CAPACITY="${COLLECTOR_RATE_CAPACITY:-10000}"
+export COLLECTOR_RATE_PER_SECOND="${COLLECTOR_RATE_PER_SECOND:-10000}"
+export COLLECTOR_BEARER_TOKEN
+COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
+
+cleanup_benchmark() {
+  docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
+}
+trap cleanup_benchmark EXIT
+
+docker compose --project-name "$project" up --build -d collector
+healthy=false
+for attempt in $(seq 1 60); do
+  if curl --fail --silent "http://127.0.0.1:$host_port/healthz" >/dev/null; then
+    healthy=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$healthy" != "true" ]]; then
+  docker compose --project-name "$project" logs --no-color collector >&2 || true
+  echo "Benchmark collector did not become healthy within 60 seconds." >&2
+  exit 1
+fi
+
+container_id="$(docker compose --project-name "$project" ps -q collector)"
+[[ -n "$container_id" ]] || { echo "Could not identify benchmark collector." >&2; exit 1; }
+image_id="$(docker inspect --format '{{.Image}}' "$container_id")"
+COLLECTOR_DATABASE_PATH=/data/collector.duckdb \
+COLLECTOR_IMAGE_ID="$image_id" \
+GITHUB_SHA="$candidate_sha" \
+  node scripts/benchmark-collector.mjs \
+    --url="http://127.0.0.1:$host_port/v1/telemetry/batches" \
+    --container="$container_id" \
+    --requests=100 --concurrency=8 --warmup=20 --trials=3 --pause-ms=5000 \
+    > "$evidence_dir/workstation-benchmark.json"
+
+cleanup_benchmark
+trap - EXIT
+echo "Workstation stages 0, 1 and 3 completed. Stage 2 is verified from exact-head CI."
