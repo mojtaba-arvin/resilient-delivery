@@ -105,7 +105,7 @@ async function waitDashboard() {
   let lastError;
   while (Date.now() < deadline) {
     try {
-      const response = await dashboardRequest("/");
+      const response = await dashboardRequest("/", { authenticated: false });
       if (response.status === 200) {
         const html = await response.text();
         if (html.includes("Resilient Delivery / Collector") && html.includes('value="/metrics"')) return;
