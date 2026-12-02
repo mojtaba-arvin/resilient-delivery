@@ -33,7 +33,7 @@ export COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
 COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" node scripts/compose-smoke.mjs > workstation-compose-smoke.json
 ```
 
-The smoke script builds and starts a uniquely named disposable Compose project, verifies health/readiness, loopback-only binding, ingestion/metrics authentication, commit-before-202, idempotent replay/conflict, graceful restart persistence, and SIGKILL abrupt-stop recovery against the same container and volume. It removes only its own disposable project and named volume on exit.
+The smoke script builds and starts a uniquely named disposable Compose project, verifies health/readiness, loopback-only collector and dashboard bindings, the dashboard static page and same-origin `/metrics` proxy (401 without a token, 200 with it), ingestion/metrics authentication, commit-before-202, idempotent replay/conflict, graceful restart persistence, and SIGKILL abrupt-stop recovery against the same collector container and volume. It removes only its own disposable project and named volume on exit.
 
 Keep the JSON receipt; do not capture shell tracing or environment dumps. The test token is ephemeral and must not be added to Git.
 
