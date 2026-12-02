@@ -22,7 +22,18 @@ mkdir -p "$evidence_dir"
 
 # The same absolute checkout path is mounted into the runner. Compose bind mounts
 # then resolve correctly through the host Docker daemon. No host toolchain is used.
-docker pull "$image"
+# Authenticate to the private GHCR package without changing the user's existing
+# Docker credential store. The temporary config is deleted immediately after pull.
+github_user="${GITHUB_USERNAME:-${GITHUB_REPOSITORY%%/*}}"
+docker_config="$(mktemp -d)"
+chmod 0700 "$docker_config"
+cleanup_docker_config() { rm -rf "$docker_config"; }
+trap cleanup_docker_config EXIT
+printf '%s' "$GH_TOKEN" | DOCKER_CONFIG="$docker_config" docker login ghcr.io --username "$github_user" --password-stdin >/dev/null
+DOCKER_CONFIG="$docker_config" docker pull "$image"
+cleanup_docker_config
+trap - EXIT
+
 docker run --rm --init --network host \
   --user 0:0 \
   --volume /var/run/docker.sock:/var/run/docker.sock \
