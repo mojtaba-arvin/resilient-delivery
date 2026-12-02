@@ -1,127 +1,123 @@
-# Release readiness and operator evidence
+# Release readiness — local/self-hosted first
 
-This checklist is the release gate for the current early-development product. A green CI run is necessary but is not proof that a target deployment is safe. Do not create a stable tag or publish a production-readiness claim while any required gate below is unverified.
+Resilient Delivery is an open-source project. Its primary release target is a **zero-cost, local/self-hosted Docker Compose deployment**. A public domain, cloud account, paid host, or external DNS is not required to install or use it locally.
+
+Keep two release claims separate:
+
+- **Local/self-hosted ready:** a developer can build, run, operate, back up, restore, and upgrade the stack on their own machine/server using the documented Compose path.
+- **Externally exposed production ready:** a specific operator deployment has real DNS/TLS, independent backup storage, target-capacity measurements, runtime security review, operational ownership, and a tested rollback.
+
+Passing the local track never implies the external production track passed. Do not describe the collector as shared-process multi-tenant; the supported isolation boundary remains one process, one volume, and one credential per tenant.
 
 ## Release decision
 
-The release owner records one of: **blocked**, **candidate**, or **approved**.
+The release owner records a scoped decision: **blocked**, **candidate**, or **approved**.
 
-- **Blocked**: any required check is missing, failed, stale, or lacks evidence from the target environment.
-- **Candidate**: source and CI gates pass on the exact proposed commit, and deployment/restore/security evidence is being collected.
-- **Approved**: every required gate is complete, reviewed, and attached to the release record.
+- **Blocked:** a required gate for the selected release track is missing, failed, stale, or lacks retrievable evidence.
+- **Candidate:** source and CI gates pass on the exact candidate commit; the remaining scoped acceptance evidence is being collected.
+- **Approved:** every required gate for the stated scope is complete, reviewed, and attached to the release record.
 
-The repository's current status remains early development until the release owner records an approved decision. Never infer approval from a merged PR, a successful build, or a green subset of CI jobs.
+The current repository remains early development until the local/self-hosted track has real acceptance evidence. A merged PR or green subset of CI is not approval.
 
-## Required gates
+## Required local/self-hosted gates
 
 ### 1. Source and CI integrity
 
-- [ ] Record the full candidate commit SHA and verify the release branch/tag points to it.
-- [ ] All required GitHub Actions jobs for that exact SHA completed successfully; no skipped required job, cancelled run, stale run, or missing artifact is treated as a pass.
-- [ ] Web SDK typecheck, tests, and production build pass.
-- [ ] Browser compatibility matrix passes on the supported browser versions.
+- [ ] Record the full candidate source SHA; build/test against that exact checkout.
+- [ ] All required GitHub Actions checks for that SHA completed successfully; no skipped required job, cancelled/stale run, or missing artifact is treated as pass.
+- [ ] Web SDK typecheck, tests, production build, and supported-browser checks pass.
 - [ ] Node SDK and protocol integration tests pass.
-- [ ] Rust formatting, Clippy with warnings denied, full serialized tests, and release build pass.
-- [ ] Security regression checks and dependency audit pass. Any advisory exception must match the narrowly documented exception in the threat model; do not broaden it silently.
-- [ ] Network fault, OTLP, container, TLS-profile, and backup/restore integration jobs pass.
-- [ ] Container integration proves two isolated collector processes reject each other's credentials and retain separate committed observations; multi-token startup fails closed.
-- [ ] Review the exact run and job logs, not just a status badge. Save links to the run and required artifacts.
+- [ ] Rust formatting, Clippy with warnings denied, serialized tests, and release build pass.
+- [ ] Dependency/security audit passes without suppressing yanked-package warnings or broadening advisory exceptions.
+- [ ] Container/Compose, tenant-isolation, backup/restore, abrupt-stop recovery, and network-resilience regression jobs pass.
+- [ ] Review exact job logs and artifacts; retain run links and the image ID/digest associated with the candidate SHA.
 
-### 2. Deployment and TLS
+### 2. Reproducible workstation baseline
 
-- [ ] Deploy the candidate image to a production-like target with a pinned immutable image digest.
-- [ ] Confirm the collector's direct host port is not publicly reachable; public traffic enters only through a trusted TLS ingress.
-- [ ] Verify the real DNS name, certificate chain, renewal path, ingress authorization, and authenticated ingestion from outside the host.
-- [ ] Verify `/healthz`, `/readyz`, authenticated `/metrics`, and one minimized test batch. Confirm the batch is committed before treating HTTP 202 as success.
-- [ ] Confirm collector, adapter, OTLP receiver, and administrative ports are not unintentionally exposed.
-- [ ] Record the deployment configuration with secret values redacted.
+- [ ] Run `node scripts/workstation-baseline.mjs --run --output=workstation-baseline.json` on a clean workstation checkout.
+- [ ] Receipt records OS/architecture, toolchain versions, source SHA, command exit codes/durations, and local collector image ID.
+- [ ] pnpm typecheck/tests/build and Rust fmt/Clippy/tests/release build all pass.
+- [ ] Keep the local image identifier distinct from a registry digest; do not claim an immutable published image from a local image ID.
 
-The local Caddy Compose profile and CI TLS smoke test validate the configuration path; neither substitutes for a certificate and ingress check on the actual target domain.
+### 3. Local Docker Compose operation and recovery
 
-### 3. Single-tenant isolation
+- [ ] From a clean checkout, build and start the documented Compose service without a cloud account or paid dependency.
+- [ ] Confirm health/readiness, loopback-only host binding, authenticated ingestion and metrics, commit-before-202, replay (202), conflict (409), and persistent volume behavior.
+- [ ] Run `scripts/compose-smoke.mjs` locally and retain its JSON receipt.
+- [ ] Verify graceful restart and SIGKILL abrupt-stop recovery against the same disposable container and volume.
+- [ ] Verify secrets are generated locally, not committed, printed, or included in receipts.
 
-The supported deployment boundary is one collector process, one bearer credential, and one local DuckDB volume per tenant. Shared-process multi-tenant storage is not supported.
+### 4. Tenant isolation and local backup/restore
 
-- [ ] For every tenant, verify a distinct process/service, storage volume, bearer credential, ingress authorization policy, and backup destination.
-- [ ] Verify tenant A credentials cannot read, write, or inspect tenant B data, metrics, backups, or administrative surfaces.
-- [ ] Verify a second token configured in one collector causes startup to fail closed.
-- [ ] Verify volume mounts and filesystem permissions prevent cross-service access.
-- [ ] Do not describe per-token quotas or idempotency namespaces as tenant isolation.
+The supported tenant boundary is one collector process, one bearer credential, and one DuckDB volume per tenant. Shared-process multi-tenant storage is not supported.
 
-If these checks cannot be demonstrated in the target topology, the deployment is not approved for multiple tenants.
+- [ ] Review passing container CI evidence for two independent processes, distinct volumes and credentials, bidirectional cross-credential rejection, separate committed observations, and fail-closed multi-token startup.
+- [ ] On the workstation, repeat isolation when practical using disposable data and distinct test-only credentials; retain sanitized evidence.
+- [ ] Stop the collector cleanly before taking a DuckDB backup; never copy a live database.
+- [ ] Verify the backup SHA-256 sidecar and restore into a fresh disposable volume/path as UID/GID `10001:10001`.
+- [ ] Verify readiness, expected observations, idempotency replay (202), and conflicting payload (409) after restore.
+- [ ] Record that a second local directory/volume is only a restore rehearsal, not an independent disaster-recovery backup.
 
-### 4. Backup, restore, and recovery
+### 5. Workstation performance baseline
 
-Use the procedure in [Backup, Restore, and TLS Deployment](backup-restore-tls.md).
+- [ ] Run at least three benchmark trials against a dedicated test collector.
+- [ ] Retain raw JSON and record hardware, OS/kernel, source SHA, image identifier, rate-limit settings, request count, concurrency, warm-up, duration, and database growth.
+- [ ] Interpret only HTTP 202 as committed throughput; report 409/429/503 and transport errors separately.
+- [ ] Capture p50/p95/p99, committed events/sec, CPU, memory, queue pressure/rejections, and database growth.
+- [ ] Label the results as workstation engineering measurements, not universal capacity or an SLO.
 
-- [ ] Take a backup from a cleanly stopped collector; do not copy a live DuckDB database.
-- [ ] Verify the SHA-256 sidecar and store the backup in the approved encrypted, access-controlled destination.
-- [ ] Restore into a clean isolated path using UID/GID `10001:10001` (or explicitly correct ownership).
-- [ ] Start the candidate collector against the restored copy; verify readiness, expected row counts, and a known idempotency receipt.
-- [ ] Verify a conflicting payload under an existing idempotency key returns 409 and does not insert a second observation.
-- [ ] Record elapsed recovery time and any data loss against the service's agreed recovery objectives.
-- [ ] Confirm the backup is retained independently of the source volume and that restore instructions are available to the on-call operator.
+### 6. Local security and operator documentation
 
-A CI restore test is a regression check, not an operational restore drill. A release remains blocked until the target backup destination and restore procedure have been exercised.
+- [ ] Confirm non-root execution, read-only filesystem where supported, dropped capabilities, no-new-privileges, bounded request/body/queue limits, loopback-only default host binding, and one-token startup.
+- [ ] Confirm logs/metrics do not disclose credentials, request bodies, full URLs, IP addresses, or stable device identifiers.
+- [ ] Document token generation/rotation, retention, backup/restore, upgrade compatibility, resource limits, troubleshooting, cleanup/uninstall, and rollback.
+- [ ] Document optional TLS/reverse-proxy setup for LAN or internet exposure and clearly state that the default loopback HTTP endpoint is not internet-ready.
+- [ ] Review the threat model and record unresolved risks and their owners.
 
-### 5. Performance and capacity
+### 7. Local rollback rehearsal
 
-Use [the benchmark and fault-injection lab](observability-and-lab.md).
+- [ ] Retain a previous compatible local image and a verified backup.
+- [ ] Restore into a separate disposable volume; do not overwrite the only database copy.
+- [ ] Verify the previous image supports the restored database schema before rollback.
+- [ ] Start the previous image against the restore, verify readiness, and send a small authenticated idempotent test batch.
+- [ ] Record the operator, image IDs, backup checksum, elapsed recovery time, and deviations.
 
-- [ ] Agree on throughput, p95/p99 latency, error-rate, queue saturation, and recovery objectives before the run. Do not invent SLOs from a single benchmark.
-- [ ] Record hardware/VM size, CPU and memory limits, OS/kernel, container digest, Rust build mode, DuckDB storage location, rate-limit configuration, request count, concurrency, warm-up, and trial duration.
-- [ ] Run multiple trials on an otherwise idle production-like host at expected load and a documented overload level.
-- [ ] Include 202, 409, 429, 503, and transport failures in the result interpretation; a high request rate that mostly measures rate limiting is not a throughput pass.
-- [ ] Capture p50/p95/p99 latency, successful committed events/second, CPU, memory, queue availability/rejections, and database growth.
-- [ ] Run latency, partition, connection-reset, and recovery scenarios; verify service recovers without acknowledging uncommitted batches.
+## Optional external production profile
 
-The checked-in CI benchmark is a small repeatable regression sample, not a capacity certification.
+These checks apply only when an operator chooses to expose a deployment outside the local host. They are **not prerequisites for local/self-hosted use**.
 
-### 6. Security and operations
+- [ ] Pin the deployed image by immutable registry digest and record the exact source SHA.
+- [ ] Verify real DNS, public TLS certificate chain/SAN/renewal, trusted ingress, and authenticated ingestion from outside the host.
+- [ ] Use an encrypted backup destination in an independent failure domain; verify checksum and clean-volume restore as UID/GID `10001:10001`.
+- [ ] Run repeated expected-load and overload trials on the actual target hardware against agreed SLO/RTO/RPO.
+- [ ] Complete runtime security review, secret-manager delivery/rotation, host hardening, storage permissions, on-call ownership, and residual-risk acceptance.
+- [ ] Exercise rollback using the previous compatible image and verified backup.
+- [ ] Record provider, region, resource sizes, budget, FQDN/DNS owner, backup failure domain, operational owner, and decision timestamp.
 
-- [ ] Complete a runtime configuration review and an independent security assessment appropriate to the deployment's exposure.
-- [ ] Verify secret-manager delivery, token rotation, backup encryption, volume permissions, host hardening, image provenance, and dependency review.
-- [ ] Confirm logs and metrics contain no bearer credentials, request bodies, full URLs, IP addresses, or stable device identifiers.
-- [ ] Confirm retention and deduplication windows exceed the maximum supported retry horizon.
-- [ ] Document on-call ownership, alert thresholds, incident contacts, maintenance windows, and escalation.
-- [ ] Review the threat model and record any accepted residual risks with an owner and expiry/review date.
-
-## Rollback and recovery
-
-1. Stop new ingestion at the ingress or route it away from the candidate.
-2. Preserve the candidate's database and logs for diagnosis; do not overwrite the only copy.
-3. Restore the last verified backup into a separate volume and verify its checksum before use.
-4. Roll back the image only if that binary supports the restored database schema. Never downgrade across an unsupported schema migration.
-5. Start the previous known-good image against the verified restore, check readiness, then send a small authenticated idempotent test batch.
-6. Re-enable traffic only after the operator confirms the test batch committed and the ingress/TLS path is healthy.
-7. Record the incident, recovery point, recovery duration, and follow-up actions.
+No cloud resource, paid service, domain, or external pilot may be provisioned without explicit owner approval.
 
 ## Evidence record
 
-Copy this section into the release record and fill every field. Use `not run` or `not applicable` explicitly; do not leave ambiguous blanks.
+Fill every field for the selected release scope. Use `not run` or `not applicable` explicitly.
 
 | Field | Evidence |
 |---|---|
-| Candidate version and tag | |
+| Release scope: local/self-hosted or external production | |
+| Candidate version | |
 | Full source commit SHA | |
-| CI run URL and completion time | |
+| Exact CI run URL and completion time | |
 | Required jobs and artifact links | |
-| Container image digest | |
-| Target environment and deployment time | |
-| TLS certificate/ingress verification | |
-| Tenant isolation topology and test evidence | |
-| Backup identifier and SHA-256 | |
-| Restore test time, result, and recovery point | |
-| Benchmark configuration and result artifact | |
-| Security review and accepted risks | |
-| Rollback image, backup, and operator | |
+| Workstation baseline JSON | |
+| Local Compose smoke JSON | |
+| Tenant-isolation evidence and CI links | |
+| Backup/restore checksum and receipt | |
+| Benchmark JSON (three or more trials) | |
+| Local image ID / external immutable digest | |
+| Security/runbook review | |
+| Rollback image, backup, operator and result | |
 | Decision: blocked / candidate / approved | |
 | Decision owner and timestamp | |
 
-## Target-environment evidence package
-
-The per-deployment evidence register, target execution protocols, current blocked status, and exact external owner actions are maintained in [Target-environment evidence package](target-environment-evidence-package.md). Update that package with immutable artifact links and per-run receipts; do not treat local CI or workstation rehearsals as target-environment PASS.
-
 ## Current project boundary
 
-Until the evidence record is complete and approved, describe Resilient Delivery as early development. The Rust collector is single-tenant per process/volume; OTLP protobuf/gRPC is provided by the optional external OpenTelemetry Collector gateway; local CI TLS and restore tests do not prove target-environment TLS or disaster recovery.
+Until the local/self-hosted evidence record is approved, describe the repository as early development. A local/self-hosted approval does not authorize or certify an internet-facing production deployment. OTLP protobuf/gRPC is provided by the optional external OpenTelemetry Collector gateway, not natively by the Rust collector.
