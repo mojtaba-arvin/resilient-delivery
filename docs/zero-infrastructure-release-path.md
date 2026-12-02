@@ -13,28 +13,28 @@ This plan does not redefine the release gates in [release-readiness.md](release-
 
 ## Stage 0 — Establish the local baseline
 
-The supported workstation path uses a prebuilt Linux runner image in GHCR. It contains Node 22, pnpm 9, Rust 1.89, rustfmt, Clippy, cargo-audit, GitHub CLI, Docker CLI/Compose, and the native build dependencies. These are installed when the image is built and published by GitHub Actions—not on the operator's host.
+The supported workstation path uses a prebuilt, source-pinned Linux runner image in private GHCR. It contains the repository snapshot, Node 22, pnpm 9 and its locked workspace dependencies, Rust 1.89 and prefetched crates, rustfmt, Clippy, cargo-audit, GitHub CLI, Docker CLI/Compose, and native build dependencies. These are installed when the image is built—not on the operator's host.
 
-Host requirements: Linux, Bash, Docker Engine with access to `/var/run/docker.sock`, a clean checkout of this repository, and `GH_TOKEN` (or `GITHUB_TOKEN`) with `contents:write` and `issues:write`. No host Node, pnpm, Rust, Cargo, GitHub CLI, OpenSSL, curl, or package manager is required. The Docker socket grants the runner control over the host Docker daemon; run only the published project image you trust.
+Host requirements: Linux, Bash, curl, Docker Engine with access to `/var/run/docker.sock`, and `GH_TOKEN` (or `GITHUB_TOKEN`) with classic PAT scopes `public_repo` (or `repo`) and `read:packages`. No repository clone, Node, pnpm, Rust, Cargo, GitHub CLI, OpenSSL, or host package manager is required.
 
-After the [workstation-runner image](https://github.com/mojtaba-arvin/resilient-delivery/pkgs/container/resilient-delivery-workstation) is published to the private GHCR package, run:
-
-```bash
-GH_TOKEN="$GH_TOKEN" bash scripts/workstation-readiness.sh
-```
-
-The host script authenticates to GHCR using the token's `read:packages` scope through a temporary Docker config (removed immediately after pull), then starts the prebuilt image. It mounts the current checkout at the same absolute path (needed for Compose bind mounts), passes the GitHub token only into the runner container, and does not install host packages. The package stays private; no irreversible public-visibility change is required. The runner executes Stage 0, Stage 1 and Stage 3, writes JSON receipts under `workstation-evidence/`, creates a **draft prerelease** named `workstation-evidence-<sha>-<timestamp>`, uploads a sanitized archive, and comments on Issue #31 with the link. It never creates or publishes a stable product release.
-
-Use an immutable runner tag when reproducing a specific runner build:
+From any directory, run:
 
 ```bash
-WORKSTATION_RUNNER_IMAGE=ghcr.io/mojtaba-arvin/resilient-delivery-workstation:sha-<image-source-sha> \
-  GH_TOKEN="$GH_TOKEN" bash scripts/workstation-readiness.sh
+export GH_TOKEN='YOUR_GITHUB_PAT'
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'
 ```
 
-Use a GitHub token (prefer a classic PAT for GHCR) with `public_repo` (or `repo`) and `read:packages`; set `GITHUB_USERNAME` only if it differs from the repository owner. The launcher sends the token to `docker login` via stdin and uses a temporary Docker config so it does not overwrite existing credentials. Do not place the PAT in command-line arguments, files, receipts, or shell tracing.
+The launcher authenticates to private GHCR with a temporary Docker config (removed immediately after pull), then starts the source-pinned image. The full source snapshot is already inside the image; no checkout is mounted or cloned. The runner uses the Docker socket to build and run disposable Compose projects, executes Stages 0, 1 and 3, writes sanitized receipts, creates a **draft prerelease** named `workstation-evidence-<sha>-<timestamp>`, uploads a checksum, and comments on Issue #31. It never creates or publishes a stable product release.
 
-**Exit evidence:** `workstation-baseline.json`, `workstation-compose-smoke.json`, `workstation-benchmark.json`, runner image digest, source SHA, and the draft evidence release URL.
+Use an immutable image reference when reproducing a specific build:
+
+```bash
+export WORKSTATION_RUNNER_IMAGE=ghcr.io/mojtaba-arvin/resilient-delivery-workstation:sha-<image-source-sha>
+```
+
+Do not put the PAT in command-line arguments, files, receipts, or shell tracing. The GHCR login uses stdin and a temporary Docker config. The Docker socket grants the runner control over the host Docker daemon; only run the published project image you trust.
+
+**Exit evidence:** `workstation-baseline.json`, `workstation-compose-smoke.json`, `workstation-benchmark.json`, runner image digest, source SHA, and draft evidence release URL. The automatically executed GitHub-hosted preflight is explicitly labeled and does not replace owner-hardware evidence.
 
 ## Stage 1 — Local deployment rehearsal
 
