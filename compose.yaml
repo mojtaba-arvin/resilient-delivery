@@ -53,6 +53,11 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # The upstream Caddy binary carries cap_net_bind_service as a file capability.
+    # Keep that one capability in the bounding set so execve succeeds even though
+    # the sidecar listens on an unprivileged port and drops every other capability.
+    cap_add:
+      - NET_BIND_SERVICE
 
   caddy:
     image: caddy:2.10-alpine
