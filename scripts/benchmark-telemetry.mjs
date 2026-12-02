@@ -32,7 +32,7 @@ export async function readMetricsSnapshot(url, token, fetchImpl = fetch) {
 export async function captureTelemetry({ metricsUrl, token, databasePath, pid, container, fetchImpl = fetch, exec = execFile, statFile = stat, now = () => new Date().toISOString() }) {
   if (!token || token.length < 32) throw new Error("telemetry capture requires a 32+ character collector token");
   if (!databasePath) throw new Error("database metric unavailable: set COLLECTOR_DATABASE_PATH or --database-path");
-  const [metrics, database, process, containerStats, imageId] = await Promise.all([
+  const [metrics, database, processStats, containerStats, imageId] = await Promise.all([
     readMetricsSnapshot(metricsUrl, token, fetchImpl),
     statFile(databasePath).then(value => ({ size_bytes: value.size })).catch(() => { throw new Error(`database metric unavailable: cannot stat ${databasePath}`); }),
     pid ? exec("ps", ["-o", "%cpu=", "-o", "rss=", "-p", String(pid)]).then(result => parseProcessStats(result.stdout)) : Promise.resolve(null),
@@ -40,7 +40,7 @@ export async function captureTelemetry({ metricsUrl, token, databasePath, pid, c
   ]);
   if (!pid && !container) throw new Error("collector resource metric unavailable: supply --pid or --container");
   const host = { platform: os.platform(), release: os.release(), architecture: os.arch(), cpu_count: os.cpus().length, total_memory_bytes: os.totalmem(), free_memory_bytes: os.freemem(), load_average: os.loadavg() };
-  return { captured_at: now(), host, collector: container ? { kind: "container", container, image_id: imageId, ...containerStats } : { kind: "process", pid: Number(pid), ...process, image_id: process.env?.COLLECTOR_IMAGE_ID ?? null }, queue: { capacity: metrics.queue_capacity, available: metrics.queue_available, in_use: metrics.queue_capacity - metrics.queue_available, rejected_total: metrics.queue_rejected_total }, counters: metrics, storage: { path: databasePath, size_bytes: database.size } };
+  return { captured_at: now(), host, collector: container ? { kind: "container", container, image_id: imageId, ...containerStats } : { kind: "process", pid: Number(pid), ...processStats, image_id: process.env.COLLECTOR_IMAGE_ID ?? null }, queue: { capacity: metrics.queue_capacity, available: metrics.queue_available, in_use: metrics.queue_capacity - metrics.queue_available, rejected_total: metrics.queue_rejected_total }, counters: metrics, storage: { path: databasePath, size_bytes: database.size } };
 }
 
 export function telemetryDelta(before, after) {
