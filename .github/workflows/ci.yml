@@ -803,6 +803,7 @@ jobs:
           file: Dockerfile.workstation
           load: true
           tags: resilient-delivery-workstation:pr
+          build-args: SOURCE_COMMIT=${{ github.event.pull_request.head.sha }}
       - name: Verify the workstation runner toolchain is baked into the image
         run: |
           docker run --rm --entrypoint bash resilient-delivery-workstation:pr -euo pipefail -c '
@@ -816,8 +817,16 @@ jobs:
             gh --version
             test -d /opt/workstation-deps/node_modules/.pnpm
             test -d /usr/local/cargo/registry/src
-            bash -n /usr/local/bin/workstation-runner
+            test -f /opt/resilient-delivery/compose.yaml
+            bash -n /opt/resilient-delivery/scripts/workstation-readiness-runner.sh
           '
+      - name: Execute the exact no-checkout user launcher against the built image
+        env:
+          GH_TOKEN: ci-preflight-placeholder
+          WORKSTATION_RUNNER_IMAGE: resilient-delivery-workstation:pr
+          WORKSTATION_SKIP_PULL: "1"
+          WORKSTATION_UPLOAD: "0"
+        run: bash scripts/workstation-readiness.sh
       - name: Run the Compose readiness and idempotency rehearsal for Issue 31
         if: github.event.pull_request.head.ref == 'test/issue-31-workstation-baseline-runner'
         env:
