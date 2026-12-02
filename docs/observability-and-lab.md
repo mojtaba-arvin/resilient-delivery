@@ -4,7 +4,7 @@
 
 The collector exposes \`GET /metrics\` as bearer-authenticated JSON. It reports ingestion request totals, committed batches/events, idempotent duplicates, authentication and validation failures, rate limiting, queue rejections, storage failures, idempotency conflicts, and current queue capacity/availability.
 
-Serve \`dashboard/index.html\` through the same origin as the collector, typically behind a reverse proxy that serves the static file and forwards \`/metrics\` to the collector. The collector does not enable permissive CORS. Enter the collector URL and bearer token in the page. The token is held only in page memory; it is not written to local storage. Do not expose the metrics endpoint publicly without TLS and access controls.
+The default Docker Compose stack serves \`dashboard/index.html\` at \`http://127.0.0.1:8081\` through a loopback-only Caddy sidecar. The sidecar serves the static page and proxies the same-origin \`/metrics\` path to the collector, so the browser does not need permissive CORS. The collector's own port remains loopback-only at \`http://127.0.0.1:8080\`. Enter the bearer token in the dashboard; it is held only in page memory and is not written to local storage. Both host ports are loopback-only by default. Do not expose the metrics endpoint publicly without TLS and access controls.
 
 ## Repeatable benchmark
 
