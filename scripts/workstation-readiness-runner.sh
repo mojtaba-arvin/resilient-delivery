@@ -2,50 +2,36 @@
 set -Eeuo pipefail
 umask 077
 
-workspace="${WORKSPACE:-$PWD}"
-evidence_dir="${WORKSTATION_EVIDENCE_DIR:-$workspace/workstation-evidence}"
+workspace="/opt/resilient-delivery"
+evidence_dir="${WORKSTATION_EVIDENCE_DIR:-/tmp/workstation-evidence}"
 repo="${GITHUB_REPOSITORY:-mojtaba-arvin/resilient-delivery}"
 issue_number="${WORKSTATION_ISSUE_NUMBER:-31}"
 image_ref="${WORKSTATION_RUNNER_IMAGE:-ghcr.io/mojtaba-arvin/resilient-delivery-workstation:latest}"
 if [[ -z "${GH_TOKEN:-}" && -n "${GITHUB_TOKEN:-}" ]]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
 if [[ -z "${GH_TOKEN:-}" ]]; then
-  echo "Set GH_TOKEN or GITHUB_TOKEN with classic PAT scope public_repo (or repo) for this public repository. No credential is stored in the image or evidence. No credential is stored in the image or evidence." >&2
+  echo "The runner requires a GitHub token at runtime; no credential is stored in the image or evidence." >&2
   exit 2
 fi
-if [[ "$(uname -s)" != "Linux" ]]; then
-  echo "This runner requires a Linux host with a local Docker Engine socket." >&2
+if [[ ! -d "$workspace" || ! -f "$workspace/compose.yaml" ]]; then
+  echo "The image does not contain the expected repository snapshot." >&2
   exit 2
 fi
-command -v docker >/dev/null
-docker info >/dev/null
-docker compose version >/dev/null
-git -C "$workspace" rev-parse --is-inside-work-tree >/dev/null
-if [[ "$(git -C "$workspace" remote get-url origin 2>/dev/null || true)" != *"$repo"* ]]; then
-  echo "The mounted checkout origin must identify $repo." >&2
+candidate_sha="${WORKSTATION_SOURCE_COMMIT:-unknown}"
+if [[ ! "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "The image must carry a full 40-character source commit." >&2
   exit 2
 fi
-if [[ -n "$(git -C "$workspace" status --porcelain --untracked-files=normal)" ]]; then
-  echo "Worktree must be clean before collecting candidate evidence." >&2
-  exit 2
-fi
-
-candidate_sha="$(git -C "$workspace" rev-parse HEAD)"
 mkdir -p "$evidence_dir"
 chmod 0700 "$evidence_dir"
 export WORKSTATION_EVIDENCE_DIR="$evidence_dir"
 export WORKSPACE="$workspace"
 export GITHUB_REPOSITORY="$repo"
 project=""
-created_node_modules_link=false
 
 cleanup_benchmark() {
   if [[ -n "$project" ]]; then
     docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
     project=""
-  fi
-  if [[ "$created_node_modules_link" == "true" ]]; then
-    rm -f "$workspace/node_modules"
-    created_node_modules_link=false
   fi
 }
 
@@ -74,7 +60,9 @@ Stage 2 tenant-isolation and backup/restore regression evidence is provided
 by exact-head GitHub Actions CI and must be reviewed separately.
 These are workstation engineering results, not production SLO or capacity claims.
 EOF
-  if compgen -G "$evidence_dir/*.json" >/dev/null; then
+  if [[ "${WORKSTATION_UPLOAD:-1}" == "0" ]]; then
+    echo "Evidence upload disabled for CI preflight; generated files remain inside the disposable runner container."
+  elif compgen -G "$evidence_dir/*.json" >/dev/null; then
     tag="workstation-evidence-${candidate_sha:0:12}-$generated_at"
     archive="/tmp/$tag.tar.gz"
     mapfile -t receipt_files < <(find "$evidence_dir" -maxdepth 1 -type f \( -name "*.json" -o -name "README.txt" \) -printf "%f\n" | sort)
@@ -105,13 +93,6 @@ on_exit() {
   finish "$exit_code"
 }
 trap on_exit EXIT
-
-if [[ -e "$workspace/node_modules" || -L "$workspace/node_modules" ]]; then
-  echo "Remove the checkout's existing node_modules; this runner uses its image-baked dependency tree." >&2
-  exit 2
-fi
-ln -s /opt/workstation-deps/node_modules "$workspace/node_modules"
-created_node_modules_link=true
 
 cd "$workspace"
 printf 'Candidate: %s\nRunner image: %s\n' "$candidate_sha" "$image_ref"
