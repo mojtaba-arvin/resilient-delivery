@@ -9,7 +9,7 @@ issue_number="${WORKSTATION_ISSUE_NUMBER:-31}"
 image_ref="${WORKSTATION_RUNNER_IMAGE:-ghcr.io/mojtaba-arvin/resilient-delivery-workstation:latest}"
 if [[ -z "${GH_TOKEN:-}" && -n "${GITHUB_TOKEN:-}" ]]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
 if [[ -z "${GH_TOKEN:-}" ]]; then
-  echo "Set GH_TOKEN or GITHUB_TOKEN with classic PAT scope `repo` for the public repository. No credential is stored in the image or evidence. No credential is stored in the image or evidence." >&2
+  echo "Set GH_TOKEN or GITHUB_TOKEN with classic PAT scope `public_repo` (or `repo`) for this public repository. No credential is stored in the image or evidence. No credential is stored in the image or evidence." >&2
   exit 2
 fi
 if [[ "$(uname -s)" != "Linux" ]]; then
