@@ -43,6 +43,7 @@ The current repository remains early development until the local/self-hosted tra
 
 - [ ] From a clean checkout, build and start the documented Compose service without a cloud account or paid dependency.
 - [ ] Confirm health/readiness, loopback-only host binding, authenticated ingestion and metrics, commit-before-202, replay (202), conflict (409), and persistent volume behavior.
+- [ ] Confirm the loopback-only dashboard page and same-origin authenticated `/metrics` proxy work without permissive CORS.
 - [ ] Run `scripts/compose-smoke.mjs` locally and retain its JSON receipt.
 - [ ] Verify graceful restart and SIGKILL abrupt-stop recovery against the same disposable container and volume.
 - [ ] Verify secrets are generated locally, not committed, printed, or included in receipts.
