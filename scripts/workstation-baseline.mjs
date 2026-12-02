@@ -76,9 +76,9 @@ async function main() {
       ["pnpm test", "pnpm", ["test"]],
       ["pnpm build", "pnpm", ["build"]],
       ["cargo fmt --manifest-path collector/Cargo.toml -- --check", "cargo", ["fmt", "--manifest-path", "collector/Cargo.toml", "--", "--check"]],
-      ["cargo clippy --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
-      ["cargo test --manifest-path collector/Cargo.toml", "cargo", ["test", "--manifest-path", "collector/Cargo.toml"]],
-      ["cargo build --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--release", "--manifest-path", "collector/Cargo.toml"]],
+      ["cargo clippy --locked --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--locked", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
+      ["cargo test --locked --manifest-path collector/Cargo.toml -- --test-threads=1", "cargo", ["test", "--locked", "--manifest-path", "collector/Cargo.toml", "--", "--test-threads=1"]],
+      ["cargo build --locked --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--locked", "--release", "--manifest-path", "collector/Cargo.toml"]],
       [`docker build -t ${image} .`, "docker", ["build", "-t", image, "."]],
     ];
     for (const [label, command, argv] of commands) {
