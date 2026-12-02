@@ -11,11 +11,12 @@ docker info >/dev/null
 
 if [[ -z "${GH_TOKEN:-}" && -n "${GITHUB_TOKEN:-}" ]]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
 if [[ -z "${GH_TOKEN:-}" ]]; then
-  echo "Set GH_TOKEN (or GITHUB_TOKEN) with contents:write and issues:write." >&2
+  echo "Set GH_TOKEN (or GITHUB_TOKEN) with read:packages, contents:write and issues:write." >&2
   exit 2
 fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repository="${GITHUB_REPOSITORY:-mojtaba-arvin/resilient-delivery}"
 image="${WORKSTATION_RUNNER_IMAGE:-ghcr.io/mojtaba-arvin/resilient-delivery-workstation:latest}"
 evidence_dir="${WORKSTATION_EVIDENCE_DIR:-$root/workstation-evidence}"
 mkdir -p "$evidence_dir"
@@ -24,7 +25,7 @@ mkdir -p "$evidence_dir"
 # then resolve correctly through the host Docker daemon. No host toolchain is used.
 # Authenticate to the private GHCR package without changing the user's existing
 # Docker credential store. The temporary config is deleted immediately after pull.
-github_user="${GITHUB_USERNAME:-${GITHUB_REPOSITORY%%/*}}"
+github_user="${GITHUB_USERNAME:-${repository%%/*}}"
 docker_config="$(mktemp -d)"
 chmod 0700 "$docker_config"
 cleanup_docker_config() { rm -rf "$docker_config"; }
@@ -41,7 +42,7 @@ docker run --rm --init --network host \
   --volume "$evidence_dir:/evidence" \
   --workdir "$root" \
   --env GH_TOKEN \
-  --env GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-mojtaba-arvin/resilient-delivery}" \
+  --env GITHUB_REPOSITORY="$repository" \
   --env WORKSPACE="$root" \
   --env WORKSTATION_EVIDENCE_DIR=/evidence \
   --env WORKSTATION_RUNNER_IMAGE="$image" \
