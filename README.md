@@ -42,6 +42,8 @@ The Axum service accepts versioned telemetry batches at `POST /v1/telemetry/batc
 
 **HTTP 202 is returned only after the complete batch commits in DuckDB.** The DuckDB file is the recovery source of truth. On graceful shutdown, the collector drains the queue and writes an fsynced Parquet snapshot using a temporary file and atomic rename. An abrupt stop can leave the Parquet snapshot stale, but committed DuckDB transactions are used for restart recovery. The protocol is at-least-once by default. When the client supplies `Idempotency-Key`, the collector stores the key and exact request-body digest in the same DuckDB transaction; replaying the same key and bytes returns 202 without a second insert, while reusing the key with different bytes returns 409. This deduplication is bounded by the configured retention window. Requests without the header can create duplicates after an ambiguous network outcome. See [collector/README.md](collector/README.md) for environment variables, delivery semantics, and operational boundaries.
 
+The default Compose stack also serves the read-only dashboard at `http://127.0.0.1:8081`; enter the bearer token in the page to view authenticated metrics through a same-origin proxy. The dashboard and collector ports bind to loopback only. The one-command workstation evidence rehearsal is `bash scripts/workstation-readiness.sh` (Stages 0, 1, and 3); it writes sanitized receipts under `workstation-evidence/` and cleans up its disposable benchmark project on exit.
+
 ## Run locally with Docker Compose
 
 Requirements: Docker Engine with the Compose plugin, and OpenSSL (or another secure way to generate a random token). No cloud account, public domain, or paid service is required.
