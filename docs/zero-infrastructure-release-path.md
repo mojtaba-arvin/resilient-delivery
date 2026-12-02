@@ -62,7 +62,7 @@ Use the telemetry-enabled benchmark and fault-injection tooling after the collec
 COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" COLLECTOR_DATABASE_PATH=/path/to/collector.duckdb node scripts/benchmark-collector.mjs --url=http://127.0.0.1:8080/v1/telemetry/batches --pid="$COLLECTOR_PID" --requests=30 --concurrency=4 --warmup=10 --trials=3 --pause-ms=15000 > workstation-benchmark.json
 ```
 
-The receipt includes authenticated metrics snapshots, per-trial queue/counter deltas, process or container CPU/memory samples, and DuckDB size/growth. A missing metrics endpoint, database file, or resource source is a hard error. Keep the token out of the receipt and do not capture shell tracing.
+The receipt includes authenticated metrics snapshots, per-trial queue/counter deltas, process or container CPU/memory samples, and DuckDB size/growth. It redacts the configured database filesystem path. A missing metrics endpoint, database file, or resource source is a hard error; errors do not echo the configured path. Keep the token out of the receipt and do not capture shell tracing.
 
 1. Record hardware, OS/kernel, container digest, storage path, limits, configuration, warm-up, duration, concurrency, and request count.
 2. Agree provisional expected-load and overload profiles before running; label them as engineering assumptions until the actual target capacity is known.

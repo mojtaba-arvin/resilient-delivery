@@ -38,8 +38,8 @@ export async function captureTelemetry({ metricsUrl, token, databasePath, pid, c
         const size = Number(result.stdout.trim());
         if (!Number.isSafeInteger(size) || size < 0) throw new Error("container database stat returned an invalid size");
         return { size_bytes: size };
-      }).catch(() => { throw new Error(`database metric unavailable: cannot stat ${databasePath} in container ${container}`); })
-    : statFile(databasePath).then(value => ({ size_bytes: value.size })).catch(() => { throw new Error(`database metric unavailable: cannot stat ${databasePath}`); });
+      }).catch(() => { throw new Error("database metric unavailable: cannot stat the configured database file in the collector container"); })
+    : statFile(databasePath).then(value => ({ size_bytes: value.size })).catch(() => { throw new Error("database metric unavailable: cannot stat the configured database file"); });
   const [metrics, database, processStats, containerStats, imageId] = await Promise.all([
     readMetricsSnapshot(metricsUrl, token, fetchImpl),
     databasePromise,
@@ -48,7 +48,7 @@ export async function captureTelemetry({ metricsUrl, token, databasePath, pid, c
     container ? exec("docker", ["inspect", "--format", "{{.Image}}", container]).then(result => result.stdout.trim()) : Promise.resolve(null),
   ]);
   const host = { platform: os.platform(), release: os.release(), architecture: os.arch(), cpu_count: os.cpus().length, total_memory_bytes: os.totalmem(), free_memory_bytes: os.freemem(), load_average: os.loadavg() };
-  return { captured_at: now(), host, collector: container ? { kind: "container", container, image_id: imageId, ...containerStats } : { kind: "process", pid: Number(pid), ...processStats, image_id: process.env.COLLECTOR_IMAGE_ID ?? null }, queue: { capacity: metrics.queue_capacity, available: metrics.queue_available, in_use: metrics.queue_capacity - metrics.queue_available, rejected_total: metrics.queue_rejected_total }, counters: metrics, storage: { path: databasePath, size_bytes: database.size_bytes } };
+  return { captured_at: now(), host, collector: container ? { kind: "container", container, image_id: imageId, ...containerStats } : { kind: "process", pid: Number(pid), ...processStats, image_id: process.env.COLLECTOR_IMAGE_ID ?? null }, queue: { capacity: metrics.queue_capacity, available: metrics.queue_available, in_use: metrics.queue_capacity - metrics.queue_available, rejected_total: metrics.queue_rejected_total }, counters: metrics, storage: { location: "local-filesystem-path-redacted", size_bytes: database.size_bytes } };
 }
 
 export function telemetryDelta(before, after) {
