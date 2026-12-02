@@ -15,11 +15,11 @@ This is the durable evidence index and execution protocol for one future target 
 | Field | Current record |
 |---|---|
 | Repository | `mojtaba-arvin/resilient-delivery` |
-| Latest repository `main` inspected | `a6531113fc35f7c1c7da8a9d2843f1a12370c79a` |
-| Latest main URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/a6531113fc35f7c1c7da8a9d2843f1a12370c79a |
-| Latest-main CI | PASS — [main CI run #46833711738](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46833711738) completed successfully for `a6531113fc35f7c1c7da8a9d2843f1a12370c79a` |
-| Latest-main workflow validation | PASS — [workflow syntax run #46833711704](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46833711704) completed successfully for `a6531113fc35f7c1c7da8a9d2843f1a12370c79a` |
-| CI completion | PASS for GitHub-hosted regression workflows on this SHA; this is not target deployment evidence and does not close E-01–E-07 |
+| Latest repository `main` inspected | `646013daa6ec068a7f9acfb35cef3f286dc7e92d` |
+| Latest main URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/646013daa6ec068a7f9acfb35cef3f286dc7e92d |
+| Latest-main CI | FAIL — [main CI run #46948855994](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46948855994); `security-hardening` failed because `cargo audit --deny warnings` reports locked `pin-project-lite 0.2.18` as yanked. Follow-up [Issue #84](https://github.com/mojtaba-arvin/resilient-delivery/issues/84) tracks a dependency/lockfile correction. The other executed product jobs passed; `required-checks` failed as a consequence. |
+| Latest-main workflow validation | PASS — [workflow syntax run #46948855773](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46948855773) completed successfully for `646013daa6ec068a7f9acfb35cef3f286dc7e92d` |
+| CI completion | NOT PASS — the latest main-push CI is blocked by Issue #84. Successful product jobs are regression evidence only; this is not target deployment evidence and does not close E-01–E-07 |
 | Immutable container image digest | NOT RECORDED — no target candidate image was built/published and pinned as `sha256:...` |
 | Target deployment identity | NOT SELECTED |
 | Configuration revision | NOT RECORDED |
@@ -109,7 +109,7 @@ The following repository evidence is useful regression coverage, but cannot be p
 - [Backup, restore and TLS procedure](backup-restore-tls.md) defines the operational method; it does not demonstrate that an external destination or real domain exists.
 - [Security threat model](security-threat-model.md) records current controls and remaining runtime validation.
 
-As of 2026-12-02, Issue #31 remains open and no owner-workstation execution receipt is available. PRs #62–#67, #69, #71–#73, #74, #76 and #77 are merged, including PR #66's SIGKILL recovery smoke coverage, the evidence-register refreshes, and the workstation-artifact ignore/TLS runbook corrections. Issue #51 is closed after live branch-protection readback confirmed required checks. Current main is `a6531113fc35f7c1c7da8a9d2843f1a12370c79a`; exact-main CI #46833711738 and workflow syntax #46833711704 passed. This improves hosted regression evidence only: it does not execute the owner's workstation rehearsal or satisfy target deployment evidence. No target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill is available to attach. Do not infer completion from scripts, merged PRs or runbooks.
+As of 2026-12-02, Issue #31 remains open and no owner-workstation execution receipt is available. PRs #62–#67, #69, #71–#73, #74, #76 and #77 are merged, including PR #66's SIGKILL recovery smoke coverage, the evidence-register refreshes, and the workstation-artifact ignore/TLS runbook corrections. Issue #51 is closed after live branch-protection readback confirmed required checks. Current main is `646013daa6ec068a7f9acfb35cef3f286dc7e92d`; workflow syntax #46948855773 passed, while exact-main CI #46948855994 failed at the yanked `pin-project-lite 0.2.18` audit warning (Issue #84). This improves hosted regression evidence only: it does not execute the owner's workstation rehearsal or satisfy target deployment evidence. No target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill is available to attach. Do not infer completion from scripts, merged PRs or runbooks.
 
 ## 4. Exact external owner actions required
 
