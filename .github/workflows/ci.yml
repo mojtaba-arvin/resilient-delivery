@@ -144,7 +144,7 @@ jobs:
 
   otlp-integration:
     needs: pr-change-scope
-    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'feat/issue-31-compose-dashboard' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill')) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
+    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill')) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
