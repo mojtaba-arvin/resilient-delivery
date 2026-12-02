@@ -33,8 +33,16 @@ const manifest = {
     "otlp-protobuf-grpc",
     "tls-ingress",
     "container-image",
+    "compose-smoke",
+    "tenant-isolation",
     "physical-compaction",
     "backup-restore",
+  ],
+  operatorEvidence: [
+    "workstation-baseline",
+    "workstation-compose-smoke",
+    "workstation-benchmark",
+    "local-rollback",
   ],
 };
 process.stdout.write(JSON.stringify(manifest, null, 2) + "\n");
