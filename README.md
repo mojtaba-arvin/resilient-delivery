@@ -42,6 +42,39 @@ The Axum service accepts versioned telemetry batches at `POST /v1/telemetry/batc
 
 **HTTP 202 is returned only after the complete batch commits in DuckDB.** The DuckDB file is the recovery source of truth. On graceful shutdown, the collector drains the queue and writes an fsynced Parquet snapshot using a temporary file and atomic rename. An abrupt stop can leave the Parquet snapshot stale, but committed DuckDB transactions are used for restart recovery. The protocol is at-least-once by default. When the client supplies `Idempotency-Key`, the collector stores the key and exact request-body digest in the same DuckDB transaction; replaying the same key and bytes returns 202 without a second insert, while reusing the key with different bytes returns 409. This deduplication is bounded by the configured retention window. Requests without the header can create duplicates after an ambiguous network outcome. See [collector/README.md](collector/README.md) for environment variables, delivery semantics, and operational boundaries.
 
+## Run locally with Docker Compose
+
+Requirements: Docker Engine with the Compose plugin, and OpenSSL (or another secure way to generate a random token). No cloud account, public domain, or paid service is required.
+
+From a clean checkout:
+
+```sh
+export COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
+docker compose up --build -d
+docker compose ps
+curl --fail --silent --show-error http://127.0.0.1:8080/healthz
+curl --fail --silent --show-error http://127.0.0.1:8080/readyz
+curl --fail --silent --show-error \
+  -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" \
+  http://127.0.0.1:8080/metrics
+```
+
+The Compose profile publishes the collector on **127.0.0.1 only**. This is a local-development endpoint, not an internet-facing deployment. Keep the generated token in your shell environment; do not commit it or paste it into logs/issues. The named `collector-data` volume persists across container recreation.
+
+To stop the service while preserving data:
+
+```sh
+docker compose down
+```
+
+To remove the containers **and permanently delete the local database volume** (destructive):
+
+```sh
+docker compose down --volumes
+```
+
+For ingestion examples, backup/restore, optional TLS ingress, and the one-process/one-volume/one-credential tenant boundary, see [collector operations](collector/README.md) and [Backup, Restore, and TLS Deployment](docs/backup-restore-tls.md). Do not expose port 8080 directly to a LAN or the internet; use the documented TLS/reverse-proxy profile and its operator prerequisites.
+
 ## Development
 
 Requirements: Node.js 22+, pnpm 9+; Rust stable for the collector.
