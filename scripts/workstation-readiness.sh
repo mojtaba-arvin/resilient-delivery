@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Host-side launcher: Docker is the only required host dependency.
+# No repository checkout is required. This launcher only needs Bash, curl (to fetch it),
+# Docker Engine, and a GitHub PAT supplied through GH_TOKEN.
 set -Eeuo pipefail
 
 if [[ "$(uname -s)" != "Linux" ]]; then
@@ -11,40 +12,33 @@ docker info >/dev/null
 
 if [[ -z "${GH_TOKEN:-}" && -n "${GITHUB_TOKEN:-}" ]]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
 if [[ -z "${GH_TOKEN:-}" ]]; then
-  echo "Set GH_TOKEN (or GITHUB_TOKEN) with classic PAT scopes public_repo (or repo) and read:packages." >&2
+  echo "Set GH_TOKEN with classic PAT scopes public_repo (or repo) and read:packages." >&2
   exit 2
 fi
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repository="${GITHUB_REPOSITORY:-mojtaba-arvin/resilient-delivery}"
 image="${WORKSTATION_RUNNER_IMAGE:-ghcr.io/mojtaba-arvin/resilient-delivery-workstation:latest}"
-evidence_dir="${WORKSTATION_EVIDENCE_DIR:-$root/workstation-evidence}"
-mkdir -p "$evidence_dir"
-
-# The same absolute checkout path is mounted into the runner. Compose bind mounts
-# then resolve correctly through the host Docker daemon. No host toolchain is used.
-# Authenticate to the private GHCR package without changing the user's existing
-# Docker credential store. The temporary config is deleted immediately after pull.
 github_user="${GITHUB_USERNAME:-${repository%%/*}}"
+
 docker_config="$(mktemp -d)"
 chmod 0700 "$docker_config"
 cleanup_docker_config() { rm -rf "$docker_config"; }
 trap cleanup_docker_config EXIT
+
 printf '%s' "$GH_TOKEN" | DOCKER_CONFIG="$docker_config" docker login ghcr.io --username "$github_user" --password-stdin >/dev/null
-DOCKER_CONFIG="$docker_config" docker pull "$image"
+if [[ "${WORKSTATION_SKIP_PULL:-0}" != "1" ]]; then
+  DOCKER_CONFIG="$docker_config" docker pull "$image"
+else
+  docker image inspect "$image" >/dev/null
+fi
 cleanup_docker_config
 trap - EXIT
 
 docker run --rm --init --network host \
-  --user 0:0 \
   --volume /var/run/docker.sock:/var/run/docker.sock \
-  --volume "$root:$root" \
-  --volume "$evidence_dir:/evidence" \
-  --workdir "$root" \
   --env GH_TOKEN \
   --env GITHUB_REPOSITORY="$repository" \
-  --env WORKSPACE="$root" \
-  --env WORKSTATION_EVIDENCE_DIR=/evidence \
   --env WORKSTATION_RUNNER_IMAGE="$image" \
+  --env WORKSTATION_UPLOAD="${WORKSTATION_UPLOAD:-1}" \
   --env WORKSTATION_ISSUE_NUMBER="${WORKSTATION_ISSUE_NUMBER:-31}" \
   "$image"
