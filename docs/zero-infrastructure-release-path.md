@@ -1,112 +1,105 @@
-# Zero-infrastructure path to release readiness
+# Zero-cost local/self-hosted release path
 
-This plan assumes the project owner currently has **no VPS, cloud account, domain, or independent backup destination**. It deliberately starts with work that can be completed on a developer workstation without purchasing services.
+This plan is designed for an open-source project that must be usable without a VPS, cloud account, public domain, paid subscription, or external DNS. The primary goal is a repeatable Docker Compose deployment on a developer workstation or self-managed server.
 
-This plan does not redefine the release gates in [release-readiness.md](release-readiness.md). Local exercises reduce deployment risk and prepare the evidence package; they do not count as proof of real DNS, public TLS, independent backup, or target-host operations.
+Local acceptance and external production acceptance are separate tracks. Completing Stages 0–4 can establish a local/self-hosted release; it does not prove that a public internet-facing deployment is production-ready.
 
-## Cost and authorization policy
+## Cost and safety policy
 
-- Keep the initial work at **zero additional infrastructure spend**.
-- Do not create paid cloud resources, register a domain, enable a paid subscription, or incur usage charges without explicit approval from the owner.
-- Never put credentials, private keys, access tokens, or unredacted environment files in Git, issue comments, or chat.
-- Do not publish a stable tag or claim production readiness based on local-only evidence.
+- Keep this path at **zero additional infrastructure spend**.
+- Do not provision paid cloud resources, register a domain, enable subscriptions, or incur usage charges for the local path.
+- Generate test credentials locally; never commit secrets, private keys, tokens, or unredacted environment files.
+- Use disposable data for destructive smoke/recovery tests.
+- Do not expose the default loopback-only collector port directly to a LAN or the internet.
 
-## Stage 0 — Establish the local baseline
+## Stage 0 — Reproducible source baseline
 
 Run from a clean checkout of the exact candidate commit:
 
-1. From a clean checkout, run `node scripts/workstation-baseline.mjs` to capture the source SHA, worktree state, host/toolchain versions, and a mode-labelled JSON receipt. This metadata-only mode does not claim that builds or tests ran.
-2. Run `node scripts/workstation-baseline.mjs --run --output=workstation-baseline.json` to execute the documented pnpm install, typecheck, tests, build, Rust format/lint/test/release-build, and local Docker image build. The script records each command's exit code and duration plus the resulting local image ID; it does not store raw command output or credentials in the JSON receipt.
-3. Confirm the worktree is clean before the run and retain the JSON receipt with the exact source SHA. Keep the image ID local; it is not a registry digest and does not prove a published immutable image.
-4. Run the required GitHub Actions workflows for the candidate SHA and retain links to the run and artifacts.
-5. Record failures as actionable issues; do not silently waive skipped or missing required checks.
-
-**Exit evidence:** a reproducible local build/test record and a green required CI run for the same SHA.
-
-## Stage 1 — Local deployment rehearsal
-
-Use the checked-in Docker/Compose deployment profile on the workstation. The repeatable smoke test builds and starts an isolated Compose project, then removes only that project's containers and named volumes on exit:
-
 ```sh
-COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)" node scripts/compose-smoke.mjs
+node scripts/workstation-baseline.mjs --run --output=workstation-baseline.json
 ```
 
-The script checks health and readiness, loopback-only port publication, ingestion and metrics authentication, commit-before-202 behavior, idempotent replay, conflict rejection, graceful restart persistence, and abrupt-stop recovery: it sends SIGKILL only to its uniquely named smoke-test collector container, starts that same container against the same disposable volume, then verifies readiness, idempotent replay (202), and conflicting-payload rejection (409). Its JSON output is safe to retain; do not capture shell tracing or environment dumps that could expose credentials.
+This runs pnpm install/typecheck/tests/build, Rust fmt/Clippy/tests/release build, and a local Docker image build. The JSON receipt records the source SHA, OS/architecture, toolchain versions, command exit codes/durations, and local image ID. It does not retain raw shell output or credentials.
 
-For the full rehearsal:
+**Exit evidence:** successful receipt tied to the exact candidate SHA, with a clean worktree and all commands passing. A local image ID is not a registry digest.
 
-1. Start one collector with a dedicated local data volume and a test-only bearer credential.
-2. Verify health/readiness, authenticated ingestion, commit-before-202 behavior, metrics authentication, and graceful shutdown.
-3. Run the smoke test locally to exercise both graceful restart and SIGKILL abrupt-stop recovery using disposable test data. The hosted CI version is regression coverage only; retain the local JSON receipt as the workstation rehearsal evidence.
-4. Verify the collector's host port remains loopback-only and inspect the effective published ports.
-5. Capture sanitized configuration and command output; redact credentials and local personal paths.
+## Stage 1 — Local Compose deployment and crash recovery
 
-**Exit evidence:** a local deployment record tied to the candidate image digest. This is a rehearsal, not a target-environment deployment.
+From the same clean checkout:
 
-## Stage 2 — Local isolation and recovery rehearsal
+```sh
+export COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
+COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" node scripts/compose-smoke.mjs > workstation-compose-smoke.json
+```
 
-1. Start two independent collector services, each with its own process, data volume, and test credential.
-2. Prove credential A cannot access collector B and vice versa; verify stored observations remain separate.
-3. Verify that configuring multiple tenant tokens in one collector fails closed.
-4. Stop a collector cleanly, create a backup, verify its SHA-256, and restore into a fresh isolated volume with UID/GID `10001:10001`.
-5. Verify readiness, expected records, idempotency replay, and conflicting-payload behavior after restore.
-6. Keep the backup copy outside the source data directory. A second directory on the same workstation is only a rehearsal, not an independent backup destination.
+The smoke script builds and starts a uniquely named disposable Compose project, verifies health/readiness, loopback-only binding, ingestion/metrics authentication, commit-before-202, idempotent replay/conflict, graceful restart persistence, and SIGKILL abrupt-stop recovery against the same container and volume. It removes only its own disposable project and named volume on exit.
 
-**Exit evidence:** repeatable local isolation and restore results, with explicit limitations recorded.
+Keep the JSON receipt; do not capture shell tracing or environment dumps. The test token is ephemeral and must not be added to Git.
+
+**Exit evidence:** JSON result reports passed and lists all checks; candidate SHA and local image ID are recorded alongside it.
+
+## Stage 2 — Tenant isolation and backup/restore
+
+The supported tenant boundary is one collector process, one data volume, and one bearer credential per tenant. It is not shared-process multi-tenancy.
+
+The required regression evidence is the container integration CI job, which starts two real collector containers with distinct volumes and credentials, verifies bidirectional cross-credential rejection and separate committed observations, and proves multi-token startup fails closed. It also exercises backup/restore with SHA-256 verification, UID/GID `10001:10001`, readiness, idempotency replay, and conflict rejection.
+
+For an additional workstation rehearsal, use disposable volumes and test-only tokens:
+1. Start two independent collector containers, each with a separate volume and token.
+2. Submit one unique observation to each; verify each accepts its own token and returns 401 for the other tenant's token.
+3. Verify metrics show only that tenant's own committed observation.
+4. Verify a collector configured with multiple tenant tokens fails startup.
+5. Stop one collector cleanly. Back up its DuckDB file with `scripts/backup-restore.mjs backup`, verify the SHA-256 sidecar, and restore to a clean path as UID/GID `10001:10001`.
+6. Start a collector against the restored database; verify readiness, known idempotency replay (202), and conflicting-payload rejection (409).
+
+A second directory or Docker volume on the same workstation is a restore rehearsal, **not** an independent disaster-recovery backup.
+
+**Exit evidence:** passing container integration CI plus sanitized local receipts if the owner repeats the drill.
 
 ## Stage 3 — Workstation performance baseline
 
-Use the telemetry-enabled benchmark and fault-injection tooling after the collector is running with a dedicated test token and database. For a host-process collector, set `COLLECTOR_DATABASE_PATH` to its DuckDB file and pass its PID with `--pid`; for a containerized collector, pass `--container` and the database path as seen inside that container. Example (replace the database path and ensure the PID identifies only the dedicated test collector):
+Start a dedicated local collector with a test-only token and high enough rate limits to measure storage/processing rather than the default rate limiter. Example using the checked-in Compose stack:
 
 ```sh
-COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" COLLECTOR_DATABASE_PATH=/path/to/collector.duckdb node scripts/benchmark-collector.mjs --url=http://127.0.0.1:8080/v1/telemetry/batches --pid="$COLLECTOR_PID" --requests=30 --concurrency=4 --warmup=10 --trials=3 --pause-ms=15000 > workstation-benchmark.json
+export COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
+export COLLECTOR_HOST_PORT=18080
+export COLLECTOR_RATE_CAPACITY=10000
+export COLLECTOR_RATE_PER_SECOND=10000
+docker compose --project-name resilient-benchmark up --build -d collector
+COLLECTOR_DATABASE_PATH=/data/collector.duckdb node scripts/benchmark-collector.mjs \
+  --url=http://127.0.0.1:18080/v1/telemetry/batches \
+  --container="$(docker compose --project-name resilient-benchmark ps -q collector)" \
+  --requests=100 --concurrency=8 --warmup=20 --trials=3 --pause-ms=5000 \
+  > workstation-benchmark.json
+docker compose --project-name resilient-benchmark down --volumes
 ```
 
-The receipt includes authenticated metrics snapshots, per-trial queue/counter deltas, process or container CPU/memory samples, and DuckDB size/growth. It redacts the configured database filesystem path. A missing metrics endpoint, database file, or resource source is a hard error; errors do not echo the configured path. Keep the token out of the receipt and do not capture shell tracing.
+Run the commands from the repository root. If a command fails, inspect the Compose project and clean up only that named project after preserving the receipt/diagnostics. Do not run this against a collector containing real data.
 
-1. Record hardware, OS/kernel, container digest, storage path, limits, configuration, warm-up, duration, concurrency, and request count.
-2. Agree provisional expected-load and overload profiles before running; label them as engineering assumptions until the actual target capacity is known.
-3. Run multiple trials and retain the raw JSON receipt. Review p50/p95/p99, successfully committed events/sec, HTTP status distribution, CPU, memory, queue pressure/rejections, database growth, and recovery behavior. CPU/memory are point-in-time samples around each trial, not continuous profiling.
-4. Include transport failures and 202/409/429/503 responses in the interpretation.
-5. Do not market workstation results as production capacity or infer an SLO from a single run.
+The benchmark requires authenticated metrics, the container resource source, and the DuckDB path inside the container. It records per-trial latencies/statuses, authenticated queue/counter snapshots, point-in-time CPU/memory, and database growth. It fails if any required measurement source is missing.
 
-**Exit evidence:** repeatable baseline results and a documented target-capacity question list.
+Interpret only HTTP 202 as committed throughput. Report 409, 429, 503, and transport failures separately. Record host hardware, OS/kernel, candidate SHA, local image ID, rate limits, warm-up, concurrency, request count and duration. Run at least three trials. These are workstation engineering measurements, not production capacity or an SLO.
 
-## Stage 4 — Prepare, but do not yet execute, the external deployment
+**Exit evidence:** raw JSON for three or more trials and a short interpretation with environment limitations.
 
-Prepare these artifacts without provisioning anything:
+## Stage 4 — Runbook and local release review
 
-- A minimal target topology: one service, volume, credential, and backup destination per tenant.
-- A deployment runbook with ports, firewall rules, ingress, health checks, and rollback sequence.
-- A secret-management and rotation procedure.
-- A backup/restore and retention procedure.
-- A benchmark plan and agreed SLO, RTO, and RPO.
-- A security review checklist, on-call owner, alert thresholds, and incident contacts.
-- A redacted evidence record based on [release-readiness.md](release-readiness.md).
+Review and execute the relevant sections of:
+- [README local Docker Compose quickstart](../README.md#run-locally-with-docker-compose)
+- [Collector operations](../collector/README.md)
+- [Backup, restore, and TLS deployment](backup-restore-tls.md)
+- [Security threat model](security-threat-model.md)
+- [Release readiness](release-readiness.md)
 
-**Exit evidence:** reviewed, executable runbooks with unresolved owner decisions clearly listed.
+Confirm installation, configuration, secret generation, persistent storage, backup/restore, token rotation, retention, upgrade compatibility, resource limits, logs/privacy, optional TLS ingress, rollback, troubleshooting, and uninstall/cleanup are understandable to a new operator.
 
-## Stage 5 — Smallest external pilot (requires owner approval)
+**Exit evidence:** completed local stages 0–3, exact-head required CI green, all runbooks reviewed, and a scoped local/self-hosted release decision. A local approval is not an external production approval.
 
-Only after Stages 0–4 are complete, choose a low-cost provider and a real domain. Before any purchase, present the owner with the provider, exact resource sizes, region, expected monthly and one-time cost, renewal terms, and teardown procedure for approval.
+## Optional Stage 5 — External production deployment
 
-Then:
+Only if an operator later chooses public/LAN exposure, prepare a separate proposal. Before any purchase, obtain explicit approval for provider, account, region, host/resource sizes, one-time/monthly cost, renewal terms, FQDN/DNS ownership, secret manager, independent encrypted backup destination, SLO/RTO/RPO, operational/on-call owner, and teardown plan.
 
-1. Provision one small target host and a real DNS name.
-2. Configure trusted TLS ingress and verify the certificate chain and renewal path.
-3. Verify authenticated ingestion from a client outside the host.
-4. Prove the single-tenant process/volume/credential boundary in the actual target topology.
-5. Configure an encrypted backup destination independent of the host and perform a clean restore drill.
-6. Run repeated expected-load and overload benchmarks on the target hardware.
-7. Complete runtime security review and rollback rehearsal.
-8. Attach evidence and record the release owner's decision in the release evidence record.
+Then perform real DNS/TLS/ingress verification, independent backup/restore, target-hardware expected/overload benchmarks, runtime security review, and rollback drill. Keep this track separate from the local release record.
 
-If no external resources are approved, stop at Stage 4 and keep the release status **blocked / early development**. Do not substitute local evidence for external gates.
-
-## Owner inputs
-
-No action is required from the owner to complete Stages 0–4 as repository/workstation work, except access to a workstation if commands must be run there. Before Stage 5, the owner must approve the proposed provider and budget. The owner must also provide or approve the production domain and name the operational/on-call owner.
-
-## Current execution status
-
-This document is a plan, not evidence that any stage has been executed. Track actual results, dates, commit SHAs, image digests, and artifact links in the release evidence record. Keep [production evidence issue #24](https://github.com/mojtaba-arvin/resilient-delivery/issues/24) open until every required target-environment gate is satisfied.
+No external infrastructure is required to use or release the local Docker Compose path.
