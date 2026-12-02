@@ -3,16 +3,6 @@ name: Publish workstation runner image
 on:
   push:
     branches: [main]
-    paths:
-      - "Dockerfile.workstation"
-      - "scripts/workstation-readiness-runner.sh"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "sdk-web/package.json"
-      - "collector/Cargo.toml"
-      - "collector/Cargo.lock"
-      - ".github/workflows/workstation-runner-image.yml"
   workflow_dispatch:
 
 permissions:
@@ -43,6 +33,7 @@ jobs:
         with:
           context: .
           file: Dockerfile.workstation
+          build-args: SOURCE_COMMIT=${{ github.sha }}
           push: true
           platforms: linux/amd64,linux/arm64
           tags: |
