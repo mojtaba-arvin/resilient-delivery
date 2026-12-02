@@ -6,6 +6,12 @@ on:
     paths:
       - "Dockerfile.workstation"
       - "scripts/workstation-readiness-runner.sh"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "sdk-web/package.json"
+      - "collector/Cargo.toml"
+      - "collector/Cargo.lock"
       - ".github/workflows/workstation-runner-image.yml"
   workflow_dispatch:
 
