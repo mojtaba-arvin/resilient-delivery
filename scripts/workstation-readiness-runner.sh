@@ -39,7 +39,7 @@ export WORKSPACE="$workspace"
 export GITHUB_REPOSITORY="$repo"
 
 finish() {
-  local exit_code=$?
+  local exit_code="$1"
   trap - EXIT
   local generated_at tag archive release_url status
   generated_at="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -62,7 +62,8 @@ EOF
   if compgen -G "$evidence_dir/*.json" >/dev/null; then
     tag="workstation-evidence-${candidate_sha:0:12}-$generated_at"
     archive="/tmp/$tag.tar.gz"
-    tar -C "$evidence_dir" -czf "$archive" README.txt ./*.json
+    mapfile -t receipt_files < <(find "$evidence_dir" -maxdepth 1 -type f \\( -name "*.json" -o -name "README.txt" \\) -printf "%f\\n" | sort)
+    tar -C "$evidence_dir" -czf "$archive" "${receipt_files[@]}"
     if gh release create "$tag" "$archive#workstation-evidence.tar.gz" \
       --draft --prerelease --target "$candidate_sha" \
       --title "Workstation evidence ${candidate_sha:0:12}" \
@@ -81,7 +82,7 @@ EOF
   fi
   exit "$exit_code"
 }
-trap finish EXIT
+
 
 cd "$workspace"
 printf 'Candidate: %s\nRunner image: %s\n' "$candidate_sha" "$image_ref"
@@ -106,9 +107,18 @@ export COLLECTOR_BEARER_TOKEN
 COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
 
 cleanup_benchmark() {
-  docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  if [[ -n "${project:-}" ]]; then
+    docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
+    project=""
+  fi
 }
-trap cleanup_benchmark EXIT
+
+on_exit() {
+  local exit_code=$?
+  cleanup_benchmark
+  finish "$exit_code"
+}
+trap on_exit EXIT
 
 docker compose --project-name "$project" up --build -d collector
 healthy=false
@@ -138,5 +148,4 @@ GITHUB_SHA="$candidate_sha" \
     > "$evidence_dir/workstation-benchmark.json"
 
 cleanup_benchmark
-trap - EXIT
 echo "Workstation stages 0, 1 and 3 completed. Stage 2 is verified from exact-head CI."
