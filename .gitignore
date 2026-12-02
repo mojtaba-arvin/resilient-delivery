@@ -11,3 +11,4 @@ coverage/
 *.duckdb
 *.duckdb.wal
 *.parquet
+/workstation-baseline.json
