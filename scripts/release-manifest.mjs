@@ -34,6 +34,7 @@ const manifest = {
     "tls-ingress",
     "container-image",
     "compose-smoke",
+    "workstation-runner-image",
     "tenant-isolation",
     "physical-compaction",
     "backup-restore",
