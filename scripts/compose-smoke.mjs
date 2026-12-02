@@ -155,8 +155,15 @@ try {
   if (!publishedDashboard.startsWith("127.0.0.1:")) {
     throw new Error(`dashboard port must be loopback-only; Compose published ${publishedDashboard}`);
   }
-  assertStatus(await dashboardRequest("/metrics", { authenticated: false }), 401, "dashboard metrics authentication");
-  assertStatus(await dashboardRequest("/metrics"), 200, "same-origin authenticated dashboard metrics");
+  const unauthenticatedDashboardMetrics = await dashboardRequest("/metrics", { authenticated: false });
+  assertStatus(unauthenticatedDashboardMetrics, 401, "dashboard metrics authentication");
+  await unauthenticatedDashboardMetrics.arrayBuffer();
+  const dashboardMetricsResponse = await dashboardRequest("/metrics");
+  assertStatus(dashboardMetricsResponse, 200, "same-origin authenticated dashboard metrics");
+  const dashboardMetrics = await dashboardMetricsResponse.json();
+  if (!Number.isInteger(dashboardMetrics.queue_capacity) || !Number.isInteger(dashboardMetrics.queue_available)) {
+    throw new Error("dashboard metrics proxy returned an unexpected metrics document");
+  }
 
   assertStatus(await request("/v1/telemetry/batches", { method: "POST", body: batch, authenticated: false }), 401, "unauthenticated ingestion");
   assertStatus(await request("/metrics", { authenticated: false }), 401, "unauthenticated metrics");
