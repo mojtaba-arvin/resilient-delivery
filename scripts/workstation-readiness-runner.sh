@@ -7,11 +7,9 @@ evidence_dir="${WORKSTATION_EVIDENCE_DIR:-$workspace/workstation-evidence}"
 repo="${GITHUB_REPOSITORY:-mojtaba-arvin/resilient-delivery}"
 issue_number="${WORKSTATION_ISSUE_NUMBER:-31}"
 image_ref="${WORKSTATION_RUNNER_IMAGE:-ghcr.io/mojtaba-arvin/resilient-delivery-workstation:latest}"
-: "${GH_TOKEN:?`GH_TOKEN` (or GITHUB_TOKEN) with contents:write and issues:write is required}"
-
 if [[ -z "${GH_TOKEN:-}" && -n "${GITHUB_TOKEN:-}" ]]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
 if [[ -z "${GH_TOKEN:-}" ]]; then
-  echo "Set GH_TOKEN or GITHUB_TOKEN; no credential is stored in the image or evidence." >&2
+  echo "Set GH_TOKEN or GITHUB_TOKEN with contents:write and issues:write. No credential is stored in the image or evidence." >&2
   exit 2
 fi
 if [[ "$(uname -s)" != "Linux" ]]; then
@@ -37,6 +35,14 @@ chmod 0700 "$evidence_dir"
 export WORKSTATION_EVIDENCE_DIR="$evidence_dir"
 export WORKSPACE="$workspace"
 export GITHUB_REPOSITORY="$repo"
+project=""
+
+cleanup_benchmark() {
+  if [[ -n "$project" ]]; then
+    docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
+    project=""
+  fi
+}
 
 finish() {
   local exit_code="$1"
@@ -62,7 +68,7 @@ EOF
   if compgen -G "$evidence_dir/*.json" >/dev/null; then
     tag="workstation-evidence-${candidate_sha:0:12}-$generated_at"
     archive="/tmp/$tag.tar.gz"
-    mapfile -t receipt_files < <(find "$evidence_dir" -maxdepth 1 -type f \\( -name "*.json" -o -name "README.txt" \\) -printf "%f\\n" | sort)
+    mapfile -t receipt_files < <(find "$evidence_dir" -maxdepth 1 -type f \( -name "*.json" -o -name "README.txt" \) -printf "%f\n" | sort)
     tar -C "$evidence_dir" -czf "$archive" "${receipt_files[@]}"
     if gh release create "$tag" "$archive#workstation-evidence.tar.gz" \
       --draft --prerelease --target "$candidate_sha" \
@@ -83,11 +89,17 @@ EOF
   exit "$exit_code"
 }
 
+on_exit() {
+  local exit_code=$?
+  cleanup_benchmark
+  finish "$exit_code"
+}
+trap on_exit EXIT
 
 cd "$workspace"
 printf 'Candidate: %s\nRunner image: %s\n' "$candidate_sha" "$image_ref"
 
-# Stage 0: SDK, Rust, audit and local collector image baseline.
+# Stage 0: SDK, Rust, dependency audit and local collector image baseline.
 node scripts/workstation-baseline.mjs --run --output="$evidence_dir/workstation-baseline.json"
 
 # Stage 1: isolated Compose smoke, including abrupt-stop recovery.
@@ -105,20 +117,6 @@ export COLLECTOR_RATE_CAPACITY="${COLLECTOR_RATE_CAPACITY:-10000}"
 export COLLECTOR_RATE_PER_SECOND="${COLLECTOR_RATE_PER_SECOND:-10000}"
 export COLLECTOR_BEARER_TOKEN
 COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
-
-cleanup_benchmark() {
-  if [[ -n "${project:-}" ]]; then
-    docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
-    project=""
-  fi
-}
-
-on_exit() {
-  local exit_code=$?
-  cleanup_benchmark
-  finish "$exit_code"
-}
-trap on_exit EXIT
 
 docker compose --project-name "$project" up --build -d collector
 healthy=false
