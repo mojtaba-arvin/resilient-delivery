@@ -52,12 +52,3 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.description=Prebuilt Linux workstation evidence runner for Resilient Delivery
-      - name: Attempt to make the package public for anonymous pulls
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PACKAGE_NAME: resilient-delivery-workstation
-        run: |
-          if ! gh api --method PATCH "/user/packages/container/$PACKAGE_NAME/visibility" -f visibility=public; then
-            echo "::warning::GHCR package visibility could not be changed by GITHUB_TOKEN. Make resilient-delivery-workstation public in the package settings before anonymous docker pull."
-          fi
