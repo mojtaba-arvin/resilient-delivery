@@ -8,6 +8,9 @@ if [[ "$(uname -s)" != "Linux" ]]; then
   exit 2
 fi
 command -v docker >/dev/null 2>&1 || { echo "Docker Engine is required; this script installs nothing." >&2; exit 2; }
+command -v curl >/dev/null 2>&1 || { echo "curl is required only to fetch this launcher; no packages will be installed." >&2; exit 2; }
+test -S /var/run/docker.sock || { echo "A local Docker Engine socket is required at /var/run/docker.sock." >&2; exit 2; }
+export DOCKER_HOST=unix:///var/run/docker.sock
 docker info >/dev/null
 
 if [[ -z "${GH_TOKEN:-}" && -n "${GITHUB_TOKEN:-}" ]]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
