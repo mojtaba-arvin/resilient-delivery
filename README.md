@@ -59,13 +59,16 @@ cargo build --release --manifest-path collector/Cargo.toml
 
 ## Linux workstation evidence runner
 
-A prebuilt GHCR image runs the local baseline, Compose recovery smoke, and three-trial benchmark without installing toolchains on the host. The host needs only Bash and Docker Engine; pass a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`:
+The Linux runner is a prebuilt, source-pinned GHCR image. No repository clone or host-side language toolchain is required. The host needs Bash, curl, Docker Engine, and a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`.
+
+Run from any directory on Linux:
 
 ```bash
-GH_TOKEN="$GH_TOKEN" bash scripts/workstation-readiness.sh
+export GH_TOKEN='YOUR_GITHUB_PAT'
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'
 ```
 
-The private GHCR image contains Node/pnpm and the locked Node dependencies, Rust/Cargo and prefetched crates, cargo-audit, GitHub CLI, Docker CLI/Compose, and native build tools. The launcher authenticates with an ephemeral Docker config, then writes sanitized JSON under `workstation-evidence/`, uploads a draft evidence release, and links it from Issue #31. Linux only; the Docker socket gives the runner host-Docker control. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md) for permissions, immutable image tags, and package visibility.
+The launcher authenticates to private GHCR using an ephemeral Docker config, pulls the immutable runner image, and executes the repository snapshot already baked into it. It does not clone this repository or install host packages. The runner executes Stages 0, 1 and 3, uploads sanitized JSON receipts to a uniquely tagged draft prerelease, and comments on Issue #31. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
 
 ## Offline browser delivery
 
