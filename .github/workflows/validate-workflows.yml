@@ -29,8 +29,8 @@ jobs:
           go-version: "1.24.x"
       - name: Test workstation baseline evidence runner
         run: node --test scripts/workstation-baseline.test.mjs
-      - name: Validate workstation readiness shell runner
-        run: bash -n scripts/workstation-readiness.sh
+      - name: Validate workstation readiness shell runners
+        run: bash -n scripts/workstation-readiness.sh scripts/workstation-readiness-runner.sh
       - name: Test trusted policy workflow security boundary
         run: node --test scripts/trusted-policy-gates.test.mjs
       - name: Parse every GitHub Actions workflow and require jobs
