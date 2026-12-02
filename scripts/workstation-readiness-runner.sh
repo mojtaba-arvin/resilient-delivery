@@ -52,7 +52,7 @@ Runner image: $image_ref
 Runner image ID: $runner_image_id
 Runner repo digest(s): $runner_repo_digests
 Generated at (UTC): $generated_at
-Host: Linux (see workstation-baseline.json for kernel and architecture)
+Execution context: ${WORKSTATION_EXECUTION_CONTEXT:-owner workstation}\nHost: Linux (see workstation-baseline.json for kernel and architecture)
 
 The archive contains sanitized JSON receipts only. It excludes shell traces,
 environment dumps, bearer tokens, GitHub credentials, and command logs.
@@ -74,7 +74,7 @@ EOF
       --notes "Automated local Linux workstation receipts for commit $candidate_sha. This is a draft evidence release, not a product release."; then
       release_url="$(gh release view "$tag" --json url --jq .url)"
       gh api --method POST "repos/$repo/issues/$issue_number/comments" \
-        -f body="Linux workstation evidence **$status** for commit $candidate_sha. Draft evidence release: $release_url. The attached archive contains the JSON receipts and sanitized host metadata. This does not replace exact-head CI evidence or optional external-production gates."
+        -f body="Linux runner evidence **$status** for commit $candidate_sha (execution context: ${WORKSTATION_EXECUTION_CONTEXT:-owner workstation}). Draft evidence release: $release_url. The attached archive contains the JSON receipts and sanitized host metadata. GitHub-hosted preflight is not owner-hardware evidence. This does not replace exact-head CI evidence or optional external-production gates."
       printf '\nEvidence uploaded: %s\n' "$release_url"
     else
       echo "Could not publish evidence. Local JSON receipts remain in: $evidence_dir" >&2
