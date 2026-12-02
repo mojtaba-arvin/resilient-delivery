@@ -36,11 +36,16 @@ export WORKSTATION_EVIDENCE_DIR="$evidence_dir"
 export WORKSPACE="$workspace"
 export GITHUB_REPOSITORY="$repo"
 project=""
+created_node_modules_link=false
 
 cleanup_benchmark() {
   if [[ -n "$project" ]]; then
     docker compose --project-name "$project" down --volumes --remove-orphans >/dev/null 2>&1 || true
     project=""
+  fi
+  if [[ "$created_node_modules_link" == "true" ]]; then
+    rm -f "$workspace/node_modules"
+    created_node_modules_link=false
   fi
 }
 
@@ -99,6 +104,13 @@ on_exit() {
   finish "$exit_code"
 }
 trap on_exit EXIT
+
+if [[ -e "$workspace/node_modules" || -L "$workspace/node_modules" ]]; then
+  echo "Remove the checkout's existing node_modules; this runner uses its image-baked dependency tree." >&2
+  exit 2
+fi
+ln -s /opt/workstation-deps/node_modules "$workspace/node_modules"
+created_node_modules_link=true
 
 cd "$workspace"
 printf 'Candidate: %s\nRunner image: %s\n' "$candidate_sha" "$image_ref"
