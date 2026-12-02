@@ -12,6 +12,8 @@ Local acceptance and external production acceptance are separate tracks. Complet
 - Use disposable data for destructive smoke/recovery tests.
 - Do not expose the default loopback-only collector port directly to a LAN or the internet.
 
+For a complete owner-workstation rehearsal of Stages 0, 1, and 3, the preferred entry point is `bash scripts/workstation-readiness.sh`. It runs the individual procedures below, writes `workstation-baseline.json`, `workstation-compose-smoke.json`, and `workstation-benchmark.json` under the ignored `workstation-evidence/` directory, and removes its dedicated benchmark Compose project/volume on exit. Use the individual commands below when rerunning or diagnosing one stage. Stage 2 is reviewed from exact-head container CI evidence; it is not silently replaced by this script.
+
 ## Stage 0 — Reproducible source baseline
 
 Run from a clean checkout of the exact candidate commit:
