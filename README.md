@@ -59,13 +59,13 @@ cargo build --release --manifest-path collector/Cargo.toml
 
 ## Linux workstation evidence runner
 
-A prebuilt GHCR image runs the local baseline, Compose recovery smoke, and three-trial benchmark without installing toolchains on the host. The host needs only Bash and Docker Engine; pass a GitHub token with `contents:write` and `issues:write`:
+A prebuilt GHCR image runs the local baseline, Compose recovery smoke, and three-trial benchmark without installing toolchains on the host. The host needs only Bash and Docker Engine; pass a GitHub token with `read:packages`, `contents:write` and `issues:write`:
 
 ```bash
 GH_TOKEN="$GH_TOKEN" bash scripts/workstation-readiness.sh
 ```
 
-The runner image contains Node/pnpm, Rust/Cargo, cargo-audit, GitHub CLI, Docker CLI/Compose, and native build tools. It writes sanitized JSON under `workstation-evidence/`, uploads a draft evidence release, and links it from Issue #31. Linux only; the Docker socket gives the runner host-Docker control. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md) for permissions, immutable image tags, and package visibility.
+The private GHCR image contains Node/pnpm and the locked Node dependencies, Rust/Cargo and prefetched crates, cargo-audit, GitHub CLI, Docker CLI/Compose, and native build tools. The launcher authenticates with an ephemeral Docker config, then writes sanitized JSON under `workstation-evidence/`, uploads a draft evidence release, and links it from Issue #31. Linux only; the Docker socket gives the runner host-Docker control. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md) for permissions, immutable image tags, and package visibility.
 
 ## Offline browser delivery
 
