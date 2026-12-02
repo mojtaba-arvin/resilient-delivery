@@ -40,5 +40,6 @@ docker run --rm --init --network host \
   --env GITHUB_REPOSITORY="$repository" \
   --env WORKSTATION_RUNNER_IMAGE="$image" \
   --env WORKSTATION_UPLOAD="${WORKSTATION_UPLOAD:-1}" \
+  --env WORKSTATION_EXECUTION_CONTEXT="${WORKSTATION_EXECUTION_CONTEXT:-owner workstation}" \
   --env WORKSTATION_ISSUE_NUMBER="${WORKSTATION_ISSUE_NUMBER:-31}" \
   "$image"
