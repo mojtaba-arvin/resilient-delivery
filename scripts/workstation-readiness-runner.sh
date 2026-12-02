@@ -55,7 +55,7 @@ finish() {
   local generated_at tag archive release_url status runner_image_id runner_repo_digests
   runner_image_id="$(docker image inspect "$image_ref" --format "{{.Id}}" 2>/dev/null || echo unavailable)"
   runner_repo_digests="$(docker image inspect "$image_ref" --format "{{join .RepoDigests \",\"}}" 2>/dev/null || echo unavailable)"
-  generated_at="$(date -u +%Y%m%dT%H%M%SZ)"
+  generated_at="$(date -u +%Y%m%dT%H%M%S%NZ)"
   status="passed"
   [[ "$exit_code" -eq 0 ]] || status="failed"
   cat > "$evidence_dir/README.txt" <<EOF
@@ -79,7 +79,8 @@ EOF
     archive="/tmp/$tag.tar.gz"
     mapfile -t receipt_files < <(find "$evidence_dir" -maxdepth 1 -type f \( -name "*.json" -o -name "README.txt" \) -printf "%f\n" | sort)
     tar -C "$evidence_dir" -czf "$archive" "${receipt_files[@]}"
-    if gh release create "$tag" "$archive#workstation-evidence.tar.gz" \
+    sha256sum "$archive" > "$archive.sha256"
+    if gh release create "$tag" "$archive#workstation-evidence.tar.gz" "$archive.sha256#workstation-evidence.tar.gz.sha256" \
       --draft --prerelease --target "$candidate_sha" \
       --title "Workstation evidence ${candidate_sha:0:12}" \
       --notes "Automated local Linux workstation receipts for commit $candidate_sha. This is a draft evidence release, not a product release."; then
@@ -91,7 +92,7 @@ EOF
       echo "Could not publish evidence. Local JSON receipts remain in: $evidence_dir" >&2
       exit_code=1
     fi
-    rm -f "$archive"
+    rm -f "$archive" "$archive.sha256"
   else
     echo "No JSON receipts were produced; nothing was uploaded." >&2
   fi
