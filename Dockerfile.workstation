@@ -65,4 +65,3 @@ RUN ln -s /opt/workstation-deps/node_modules /opt/resilient-delivery/node_module
     && chmod 0755 /opt/resilient-delivery/scripts/workstation-readiness-runner.sh
 WORKDIR /opt/resilient-delivery
 ENTRYPOINT ["/opt/resilient-delivery/scripts/workstation-readiness-runner.sh"]
-ENTRYPOINT ["/usr/local/bin/workstation-runner"]
