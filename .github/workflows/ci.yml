@@ -814,6 +814,8 @@ jobs:
             docker --version
             docker compose version
             gh --version
+            test -d /opt/workstation-deps/node_modules/.pnpm
+            test -d /usr/local/cargo/registry/src
             bash -n /usr/local/bin/workstation-runner
           '
       - name: Run the Compose readiness and idempotency rehearsal for Issue 31
