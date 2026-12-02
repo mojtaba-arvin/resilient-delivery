@@ -38,23 +38,11 @@ The package must be public for anonymous `docker pull`. The publishing workflow 
 
 ## Stage 1 — Local deployment rehearsal
 
-Use the checked-in Docker/Compose deployment profile on the workstation. The repeatable smoke test builds and starts an isolated Compose project, then removes only that project's containers and named volumes on exit:
+Stage 1 is executed by `scripts/workstation-readiness.sh` inside the prebuilt runner image. It starts an isolated Compose project and verifies health/readiness, loopback-only publication, dashboard same-origin metrics proxy and authentication, authenticated ingestion, commit-before-202, idempotent replay, conflict rejection, graceful restart persistence, and SIGKILL abrupt-stop recovery. It removes only the disposable smoke project and its volume.
 
-```sh
-COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)" node scripts/compose-smoke.mjs
-```
+The runner does not install host packages. Its container has the Docker CLI/Compose and shares the host Docker socket. The runner is connected to the host network so it can test the loopback-published ports. See [Stage 0](#stage-0--establish-the-local-baseline) for the one-command invocation and token permissions.
 
-The script checks health and readiness, loopback-only port publication, ingestion and metrics authentication, commit-before-202 behavior, idempotent replay, conflict rejection, graceful restart persistence, and abrupt-stop recovery: it sends SIGKILL only to its uniquely named smoke-test collector container, starts that same container against the same disposable volume, then verifies readiness, idempotent replay (202), and conflicting-payload rejection (409). Its JSON output is safe to retain; do not capture shell tracing or environment dumps that could expose credentials.
-
-For the full rehearsal:
-
-1. Start one collector with a dedicated local data volume and a test-only bearer credential.
-2. Verify health/readiness, authenticated ingestion, commit-before-202 behavior, metrics authentication, and graceful shutdown.
-3. Run the smoke test locally to exercise both graceful restart and SIGKILL abrupt-stop recovery using disposable test data. The hosted CI version is regression coverage only; retain the local JSON receipt as the workstation rehearsal evidence.
-4. Verify the collector's host port remains loopback-only and inspect the effective published ports.
-5. Capture sanitized configuration and command output; redact credentials and local personal paths.
-
-**Exit evidence:** a local deployment record tied to the candidate image digest. This is a rehearsal, not a target-environment deployment.
+**Exit evidence:** `workstation-compose-smoke.json` in the workstation evidence archive, tied to the exact source SHA and local collector image ID.
 
 ## Stage 2 — Local isolation and recovery rehearsal
 
@@ -69,21 +57,14 @@ For the full rehearsal:
 
 ## Stage 3 — Workstation performance baseline
 
-Use the telemetry-enabled benchmark and fault-injection tooling after the collector is running with a dedicated test token and database. For a host-process collector, set `COLLECTOR_DATABASE_PATH` to its DuckDB file and pass its PID with `--pid`; for a containerized collector, pass `--container` and the database path as seen inside that container. Example (replace the database path and ensure the PID identifies only the dedicated test collector):
+The prebuilt runner starts a dedicated Compose collector with a disposable volume and test-only credential, then executes three benchmark trials (100 requests, concurrency 8, warm-up 20, 5-second pause). It records the candidate SHA, collector image ID, resource samples, authenticated queue/counter snapshots, status distribution, latency percentiles, committed events/sec, and DuckDB growth. It cleans up only its own benchmark Compose project and volume.
 
-```sh
-COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" COLLECTOR_DATABASE_PATH=/path/to/collector.duckdb node scripts/benchmark-collector.mjs --url=http://127.0.0.1:8080/v1/telemetry/batches --pid="$COLLECTOR_PID" --requests=30 --concurrency=4 --warmup=10 --trials=3 --pause-ms=15000 > workstation-benchmark.json
-```
+Review the generated `workstation-benchmark.json`:
+1. Count only HTTP 202 as committed throughput; report 409/429/503 and transport errors separately.
+2. Review p50/p95/p99, CPU, memory, queue pressure/rejections, and database growth.
+3. Label results as workstation engineering measurements, not target capacity or a production SLO.
 
-The receipt includes authenticated metrics snapshots, per-trial queue/counter deltas, process or container CPU/memory samples, and DuckDB size/growth. It redacts the configured database filesystem path. A missing metrics endpoint, database file, or resource source is a hard error; errors do not echo the configured path. Keep the token out of the receipt and do not capture shell tracing.
-
-1. Record hardware, OS/kernel, container digest, storage path, limits, configuration, warm-up, duration, concurrency, and request count.
-2. Agree provisional expected-load and overload profiles before running; label them as engineering assumptions until the actual target capacity is known.
-3. Run multiple trials and retain the raw JSON receipt. Review p50/p95/p99, successfully committed events/sec, HTTP status distribution, CPU, memory, queue pressure/rejections, database growth, and recovery behavior. CPU/memory are point-in-time samples around each trial, not continuous profiling.
-4. Include transport failures and 202/409/429/503 responses in the interpretation.
-5. Do not market workstation results as production capacity or infer an SLO from a single run.
-
-**Exit evidence:** repeatable baseline results and a documented target-capacity question list.
+**Exit evidence:** `workstation-benchmark.json` in the uploaded draft evidence release, tied to the source SHA and immutable runner image reference.
 
 ## Stage 4 — Prepare, but do not yet execute, the external deployment
 
