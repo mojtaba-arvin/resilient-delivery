@@ -126,7 +126,7 @@ jobs:
 
   performance-lab:
     needs: pr-change-scope
-    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && ((github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks')))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
+    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && ((github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry')))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -476,7 +476,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Start collector for repeatable benchmark
-        if: github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks')
+        if: github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry')
         env:
           COLLECTOR_BEARER_TOKEN: benchmark-token-ci-only-0123456789abcdef
           COLLECTOR_RATE_CAPACITY: "10000"
@@ -493,19 +493,19 @@ jobs:
           cat /tmp/collector-benchmark.log
           exit 1
       - name: Run production-style throughput and latency benchmark
-        if: github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks')
+        if: github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry')
         env:
           COLLECTOR_BEARER_TOKEN: benchmark-token-ci-only-0123456789abcdef
         run: node scripts/benchmark-collector.mjs --requests=1000 --warmup=100 --concurrency=32 --trials=3 --pause-ms=0 > benchmark-results.json
       - name: Upload benchmark result
-        if: always() && (github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks'))
+        if: always() && (github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry'))
         uses: actions/upload-artifact@v4
         with:
           name: collector-benchmark
           path: benchmark-results.json
           if-no-files-found: ignore
       - name: Stop benchmark collector
-        if: always() && (github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks'))
+        if: always() && (github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry'))
         run: if [ -f /tmp/collector-benchmark.pid ]; then kill "$(cat /tmp/collector-benchmark.pid)" || true; fi
 
   network-resilience-lab:
