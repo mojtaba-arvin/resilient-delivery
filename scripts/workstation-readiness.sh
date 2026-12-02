@@ -25,8 +25,8 @@ chmod 0700 "$docker_config"
 cleanup_docker_config() { rm -rf "$docker_config"; }
 trap cleanup_docker_config EXIT
 
-printf '%s' "$GH_TOKEN" | DOCKER_CONFIG="$docker_config" docker login ghcr.io --username "$github_user" --password-stdin >/dev/null
 if [[ "${WORKSTATION_SKIP_PULL:-0}" != "1" ]]; then
+  printf '%s' "$GH_TOKEN" | DOCKER_CONFIG="$docker_config" docker login ghcr.io --username "$github_user" --password-stdin >/dev/null
   DOCKER_CONFIG="$docker_config" docker pull "$image"
 else
   docker image inspect "$image" >/dev/null
