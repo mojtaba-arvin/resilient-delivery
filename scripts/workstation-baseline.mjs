@@ -71,7 +71,6 @@ async function main() {
 
   if (runChecks) {
     const commands = [
-      ["pnpm install --frozen-lockfile", "pnpm", ["install", "--frozen-lockfile"]],
       ["pnpm typecheck", "pnpm", ["typecheck"]],
       ["pnpm test", "pnpm", ["test"]],
       ["pnpm build", "pnpm", ["build"]],
