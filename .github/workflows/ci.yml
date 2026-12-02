@@ -135,6 +135,8 @@ jobs:
           node-version: 22
       - run: node --check scripts/benchmark-collector.mjs
       - run: node --check scripts/benchmark-summary.mjs
+      - run: node --check scripts/benchmark-telemetry.mjs
+      - run: node --test scripts/benchmark-collector.test.mjs scripts/benchmark-telemetry.test.mjs
       - run: node --test scripts/benchmark-collector.test.mjs
       - run: node --check scripts/fault-proxy.mjs
       - run: node --check scripts/benchmark-regression.mjs
@@ -496,7 +498,10 @@ jobs:
         if: github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry')
         env:
           COLLECTOR_BEARER_TOKEN: benchmark-token-ci-only-0123456789abcdef
-        run: node scripts/benchmark-collector.mjs --requests=1000 --warmup=100 --concurrency=32 --trials=3 --pause-ms=0 > benchmark-results.json
+          COLLECTOR_DATABASE_PATH: /tmp/collector-benchmark.duckdb
+          COLLECTOR_RATE_CAPACITY: "10000"
+          COLLECTOR_RATE_PER_SECOND: "10000"
+        run: node scripts/benchmark-collector.mjs --pid="$(cat /tmp/collector-benchmark.pid)" --requests=1000 --warmup=100 --concurrency=32 --trials=3 --pause-ms=0 > benchmark-results.json
       - name: Upload benchmark result
         if: always() && (github.event_name == 'push' || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry'))
         uses: actions/upload-artifact@v4
