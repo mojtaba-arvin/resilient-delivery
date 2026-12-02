@@ -108,7 +108,7 @@ unset smoke_token
 
 # Stage 3: dedicated disposable Compose collector and three measured trials.
 project="resilient-benchmark-$(date +%s)-$$"
-host_port="${COLLECTOR_HOST_PORT:-18080}"
+host_port="${WORKSTATION_BENCHMARK_HOST_PORT:-$(free_port)}"
 export COLLECTOR_HOST_PORT="$host_port"
 export COLLECTOR_DOMAIN="${COLLECTOR_DOMAIN:-localhost}"
 export COLLECTOR_RATE_CAPACITY="${COLLECTOR_RATE_CAPACITY:-10000}"
