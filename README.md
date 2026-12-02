@@ -62,11 +62,11 @@ curl --fail --silent --show-error \
 Send a minimized test batch (HTTP 202 means the batch committed):
 
 ```sh
-curl --silent --show-error --output /dev/null --write-out 'HTTP %{http_code}\\n' \\
-  -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" \\
-  -H 'Content-Type: application/json' \\
-  -H 'Idempotency-Key: local-quickstart-1' \\
-  --data '{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":0,"outcome":"success","durationMs":12,"status":200}]}' \\
+curl --silent --show-error --output /dev/null --write-out 'HTTP %{http_code}\n' \
+  -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: local-quickstart-1' \
+  --data '{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":0,"outcome":"success","durationMs":12,"status":200}]}' \
   http://127.0.0.1:8080/v1/telemetry/batches
 ```
 
