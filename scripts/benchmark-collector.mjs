@@ -95,7 +95,7 @@ result.environment = {
   source_commit: process.env.GITHUB_SHA ?? "not-provided",
   image_identifier: process.env.COLLECTOR_IMAGE_ID ?? (container ? "container-image-id-not-captured" : "not-applicable-binary-run"),
   rate_limit: { capacity: process.env.COLLECTOR_RATE_CAPACITY ?? "30", refill_per_second: process.env.COLLECTOR_RATE_PER_SECOND ?? "2" },
-  database_path: databasePath,
+  database_location: "local-filesystem-path-redacted",
   collector_resource_source: container ? { type: "docker-container", name: container } : { type: "process", pid: Number(pid) },
   limitations: ["Workstation-only engineering evidence; not target capacity or an SLO.", "CPU and memory are point-in-time samples immediately before and after each trial, not continuous profiling.", "Host and container metric semantics differ; compare only like-for-like runs."]
 };
