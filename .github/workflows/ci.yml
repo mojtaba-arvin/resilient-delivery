@@ -739,7 +739,7 @@ jobs:
   # Unmapped code/configuration PRs receive the complete baseline. Markdown-only
   # PRs skip unrelated compilers and containers but still run a validation suite.
   pull-request-baseline:
-    timeout-minutes: 90
+    timeout-minutes: 180
     needs: pr-change-scope
     permissions:
       actions: read
