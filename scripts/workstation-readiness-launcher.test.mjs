@@ -29,11 +29,11 @@ async function withDockerSocket(run) {
   await writeStub("curl", "exit 0");
   await writeStub("docker", `
 printf '%s\\n' "$*" >> "$DOCKER_STUB_LOG"
-if [[ "$1" == "context" && "$2" == "show" ]]; then
-  printf '%s\\n' "${DOCKER_STUB_CONTEXT:-desktop-linux}"
-elif [[ "$1" == "context" && "$2" == "inspect" ]]; then
+if [ "$1" = "context" ] && [ "$2" = "show" ]; then
+  printf '%s\\n' "\${DOCKER_STUB_CONTEXT:-desktop-linux}"
+elif [ "$1" = "context" ] && [ "$2" = "inspect" ]; then
   printf '%s\\n' "$DOCKER_STUB_ENDPOINT"
-elif [[ "$1" == "port" ]]; then
+elif [ "$1" = "port" ]; then
   printf '%s\\n' "127.0.0.1:49152"
 fi
 exit 0
@@ -68,7 +68,7 @@ test("macOS resolves the active Docker Desktop socket and preflights host networ
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const calls = await (await import("node:fs/promises")).readFile(logPath, "utf8");
     assert.match(calls, /context inspect/);
-    assert.match(calls, new RegExp(`--volume ${socketPath.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}:/var/run/docker\\.sock`));
+    assert.ok(calls.includes(`--volume ${socketPath}:/var/run/docker.sock`));
     assert.match(calls, /--env DOCKER_HOST=unix:\/\/var\/run\/docker\.sock/);
     assert.match(calls, /--publish 127\.0\.0\.1::8765/);
     assert.match(calls, /--network host/);
