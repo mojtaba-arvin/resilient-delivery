@@ -58,6 +58,7 @@ exit 0
     WORKSTATION_SKIP_PULL: "1",
     WORKSTATION_UPLOAD: "0",
     WORKSTATION_EXECUTION_CONTEXT: "launcher-unit-test",
+    WORKSTATION_CI_PREFLIGHT: "1",
   };
   try {
     await run({ root, socketPath, logPath, env });
@@ -79,6 +80,7 @@ test("macOS resolves the active Docker Desktop socket and preflights host networ
     assert.match(calls, /--network host/);
     assert.match(calls, /--env WORKSTATION_HOST_OS=Darwin/);
     assert.match(calls, /--env WORKSTATION_HOST_ARCH=x86_64/);
+    assert.match(calls, /--env WORKSTATION_CI_PREFLIGHT=1/);
   });
 });
 
