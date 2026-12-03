@@ -52,7 +52,10 @@ Runner image: $image_ref
 Runner image ID: $runner_image_id
 Runner repo digest(s): $runner_repo_digests
 Generated at (UTC): $generated_at
-Execution context: ${WORKSTATION_EXECUTION_CONTEXT:-owner workstation}\nHost OS: ${WORKSTATION_HOST_OS:-unknown}\nHost architecture: ${WORKSTATION_HOST_ARCH:-unknown}\nRunner environment: Linux container (see workstation-baseline.json for kernel and architecture)
+Execution context: ${WORKSTATION_EXECUTION_CONTEXT:-owner workstation}
+Host OS: ${WORKSTATION_HOST_OS:-unknown}
+Host architecture: ${WORKSTATION_HOST_ARCH:-unknown}
+Runner environment: Linux container (see workstation-baseline.json for kernel and architecture)
 
 The archive contains sanitized JSON receipts only. It excludes shell traces,
 environment dumps, bearer tokens, GitHub credentials, and command logs.
