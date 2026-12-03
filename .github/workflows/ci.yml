@@ -239,6 +239,10 @@ jobs:
             /data/collector.backup.duckdb /data/restored.duckdb
           test "$(stat -c '%u:%g' "$data_dir/restored.duckdb")" = "10001:10001"
           docker rm "$container" >/dev/null
+          docker run --rm --user 10001:10001 -v "$data_dir:/data" \
+            --entrypoint /usr/local/bin/export-parquet \
+            resilient-delivery-collector:local /data/restored.duckdb /data/telemetry.parquet
+          test "$(stat -c '%u:%g' "$data_dir/telemetry.parquet")" = "10001:10001"
           start_collector restored.duckdb
           status="$(curl --silent --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: recovery-proof' --data "$conflicting_payload" http://127.0.0.1:18080/v1/telemetry/batches)"
           test "$status" = 409
