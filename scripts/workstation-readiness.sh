@@ -67,7 +67,7 @@ trap - EXIT
 # Docker Desktop's host-network mode is opt-in and is required because the
 # runner must reach loopback-published Compose ports on the Mac host.
 if [[ "$host_os" == "Darwin" ]]; then
-  probe_name="resilient-delivery-host-network-probe-$"
+  probe_name="resilient-delivery-host-network-probe-$$"
   cleanup_probe() { docker rm -f "$probe_name" >/dev/null 2>&1 || true; }
   trap cleanup_probe EXIT
   if ! docker run -d --name "$probe_name" --publish 127.0.0.1::8765 \
