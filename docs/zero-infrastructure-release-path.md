@@ -19,8 +19,11 @@ The preferred owner-workstation path is a prebuilt, source-pinned Linux runner i
 Run from any directory:
 
 ```bash
+export SOURCE_SHA='FULL_40_CHARACTER_MAIN_COMMIT_SHA'
 export GH_TOKEN='YOUR_GITHUB_PAT'
-bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'
+export WORKSTATION_RUNNER_IMAGE="ghcr.io/mojtaba-arvin/resilient-delivery-workstation:sha-$SOURCE_SHA"
+set -o pipefail
+curl -fsSL "https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/$SOURCE_SHA/scripts/workstation-readiness.sh" | bash
 ```
 
 The launcher authenticates to private GHCR with an ephemeral Docker config, pulls the runner image, and executes the repository snapshot already baked into it. Stages 0, 1, and 3 write sanitized JSON receipts under `workstation-evidence/`; a uniquely tagged **draft prerelease** receives the evidence archive and checksum, and the runner comments on Issue #31. It never publishes a stable product release. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image.
