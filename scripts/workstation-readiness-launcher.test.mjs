@@ -36,9 +36,9 @@ elif [ "$1" = "context" ] && [ "$2" = "inspect" ]; then
   printf '%s\\n' "$DOCKER_STUB_ENDPOINT"
 elif [ "$1" = "port" ]; then
   printf '%s\\n' "127.0.0.1:49152"
+fi
 if [ "\${DOCKER_STUB_FAIL_HOST_NETWORK:-0}" = "1" ]; then
   case " $* " in *" --network host "*) exit 1 ;; esac
-fi
 fi
 exit 0
 `);
