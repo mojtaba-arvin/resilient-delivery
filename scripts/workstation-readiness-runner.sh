@@ -97,6 +97,29 @@ trap on_exit EXIT
 cd "$workspace"
 printf 'Candidate: %s\nRunner image: %s\n' "$candidate_sha" "$image_ref"
 
+
+# CI proves that the public no-checkout launcher can start the source-pinned
+# image and reach the host Docker daemon. Full workstation acceptance remains
+# an explicit operator action; running it inside every PR job duplicates the
+# full toolchain build and benchmark, can starve concurrent PRs, and is not
+# owner-hardware evidence.
+if [[ "${WORKSTATION_CI_PREFLIGHT:-0}" == "1" ]]; then
+  docker info >/dev/null
+  node --version
+  pnpm --version
+  rustc --version
+  cargo --version
+  cargo audit --version
+  docker --version
+  docker compose version
+  gh --version
+  test -d /opt/workstation-deps/node_modules/.pnpm
+  test -d /usr/local/cargo/registry/src
+  test -f "$workspace/compose.yaml"
+  COLLECTOR_DOMAIN=localhost COLLECTOR_BEARER_TOKEN=ci-preflight-placeholder-token-0123456789 docker compose --file "$workspace/compose.yaml" config --quiet
+  echo "Bounded launcher preflight passed; full Stages 0, 1 and 3 remain owner-workstation acceptance."
+  exit 0
+fi
 # Stage 0: SDK, Rust, dependency audit and local collector image baseline.
 node scripts/workstation-baseline.mjs --run --output="$evidence_dir/workstation-baseline.json"
 
