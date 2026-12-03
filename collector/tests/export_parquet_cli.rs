@@ -1,6 +1,6 @@
 use duckdb::Connection;
 use resilient_delivery_collector::{
-    open_store, persist_batch, Observation, Outcome, TelemetryBatch,
+    export_parquet, open_store, persist_batch, Observation, Outcome, TelemetryBatch,
 };
 use std::{
     fs,
@@ -8,6 +8,8 @@ use std::{
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 fn test_directory() -> PathBuf {
     let nonce = SystemTime::now()
@@ -32,6 +34,53 @@ fn parquet_row_count(path: &std::path::Path) -> i64 {
             |row| row.get(0),
         )
         .expect("query Parquet row count")
+}
+
+
+#[cfg(unix)]
+#[test]
+fn export_parquet_cli_preserves_snapshot_when_destination_directory_is_unwritable() {
+    let directory = test_directory();
+    let database_directory = directory.join("database");
+    let parquet_directory = directory.join("parquet");
+    fs::create_dir_all(&database_directory).expect("create database directory");
+    fs::create_dir_all(&parquet_directory).expect("create Parquet directory");
+    let database = database_directory.join("collector.duckdb");
+    let parquet = parquet_directory.join("telemetry.parquet");
+
+    let mut connection = open_store(&database).expect("create collector database");
+    let batch = TelemetryBatch {
+        schema_version: 1,
+        events: vec![Observation {
+            schema_version: 1,
+            route_index: 3,
+            outcome: Outcome::Success,
+            duration_ms: 99,
+            status: Some(204),
+        }],
+    };
+    persist_batch(&mut connection, &batch).expect("persist observation");
+    export_parquet(&connection, &parquet).expect("write previous valid snapshot");
+    drop(connection);
+    let previous_snapshot = fs::read(&parquet).expect("read previous snapshot");
+
+    fs::set_permissions(&parquet_directory, fs::Permissions::from_mode(0o500))
+        .expect("make Parquet directory read-only");
+    let result = Command::new(env!("CARGO_BIN_EXE_export_parquet"))
+        .arg(&database)
+        .arg(&parquet)
+        .output()
+        .expect("run export-parquet utility");
+    fs::set_permissions(&parquet_directory, fs::Permissions::from_mode(0o700))
+        .expect("restore Parquet directory permissions");
+
+    assert!(!result.status.success(), "unwritable destination must fail");
+    assert_eq!(
+        fs::read(&parquet).expect("read preserved snapshot"),
+        previous_snapshot,
+        "failed export must not replace the previous Parquet snapshot"
+    );
+    fs::remove_dir_all(directory).expect("remove test directory");
 }
 
 #[test]
