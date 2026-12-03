@@ -91,7 +91,7 @@ jobs:
 
   web-sdk:
     needs: pr-change-scope
-    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-b-browser-offline' || github.event.pull_request.head.ref == 'work/phase-0-web-sdk-foundation' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'feat/issue-31-one-command-workstation-evidence' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
+    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-b-browser-offline' || github.event.pull_request.head.ref == 'work/phase-0-web-sdk-foundation' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'feat/issue-31-compose-dashboard-rebased' || github.event.pull_request.head.ref == 'feat/issue-31-one-command-workstation-evidence' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'feat/issue-31-one-command-workstation-evidence' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -144,7 +144,7 @@ jobs:
 
   otlp-integration:
     needs: pr-change-scope
-    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill')) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
+    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'fix/issue-84-pin-project-lite-yanked' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill')) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -160,7 +160,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'feat/issue-31-one-command-workstation-evidence' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
+    if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'fix/issue-84-pin-project-lite-yanked' || github.event.pull_request.head.ref == 'feat/issue-31-compose-dashboard-rebased' || github.event.pull_request.head.ref == 'feat/issue-31-one-command-workstation-evidence' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     needs: [web-sdk, rust-collector, pr-change-scope]
     runs-on: ubuntu-latest
     env:
@@ -188,6 +188,7 @@ jobs:
         env:
           COLLECTOR_BEARER_TOKEN: ci-compose-smoke-token-not-a-real-secret-0123456789
           COLLECTOR_HOST_PORT: "18080"
+          DASHBOARD_HOST_PORT: "18081"
           COMPOSE_SMOKE_NO_BUILD: "1"
         run: node scripts/compose-smoke.mjs
       - name: Verify restart and backup restore against the real collector
@@ -440,7 +441,7 @@ jobs:
   # on this job rather than recompiling the same Rust test/build graph.
   rust-collector:
     needs: pr-change-scope
-    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-a-collector-reliability' || github.event.pull_request.head.ref == 'work/group-a-concurrent-idempotency' || github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-h-security-hardening' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact' || github.event.pull_request.head.ref == 'work/phase-0-web-sdk-foundation' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'feat/issue-31-one-command-workstation-evidence' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
+    if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-a-collector-reliability' || github.event.pull_request.head.ref == 'work/group-a-concurrent-idempotency' || github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-h-security-hardening' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact' || github.event.pull_request.head.ref == 'work/phase-0-web-sdk-foundation' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'fix/issue-84-pin-project-lite-yanked' || github.event.pull_request.head.ref == 'feat/issue-31-compose-dashboard-rebased' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2'))) && (github.event_name != 'pull_request' || needs.pr-change-scope.outputs.docs-only != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -468,7 +469,7 @@ jobs:
         run: cargo test --locked --jobs 2 --manifest-path collector/Cargo.toml -- --test-threads=1 --nocapture
       - run: cargo build --locked --jobs 2 --release --manifest-path collector/Cargo.toml
       - name: Upload release collector binary for integration jobs
-        if: github.event_name == 'push' || github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery'
+        if: github.event_name == 'push' || github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'fix/issue-84-pin-project-lite-yanked'
         uses: actions/upload-artifact@v4
         with:
           name: collector-release-binary
@@ -746,7 +747,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       needs.pr-change-scope.outputs.docs-only != 'true' &&
-      !contains(fromJSON('["work/group-a-collector-reliability","work/group-a-concurrent-idempotency","work/group-b-browser-offline","work/group-c-policy-publishing","work/group-d-observability-bench","work/group-d-repeatable-benchmarks","work/group-e-deployment-integrations","work/group-f-network-resilience","work/group-g-protocol-sdk","work/group-h-security-hardening","work/group-i-release-docs","chore/release-gates-and-required-checks","perf/ci-share-rust-build-artifact","work/phase-0-web-sdk-foundation","fix/otlp-protobuf-ci-delivery","work/operational-tenant-isolation-drill","fix/issue-53-bookworm-runtime-current-main-v2"]'), github.event.pull_request.head.ref)
+      !contains(fromJSON('["work/group-a-collector-reliability","work/group-a-concurrent-idempotency","work/group-b-browser-offline","work/group-c-policy-publishing","work/group-d-observability-bench","work/group-d-repeatable-benchmarks","work/group-e-deployment-integrations","work/group-f-network-resilience","work/group-g-protocol-sdk","work/group-h-security-hardening","work/group-i-release-docs","chore/release-gates-and-required-checks","perf/ci-share-rust-build-artifact","work/phase-0-web-sdk-foundation","fix/otlp-protobuf-ci-delivery","fix/issue-84-pin-project-lite-yanked","feat/issue-31-compose-dashboard-rebased","work/operational-tenant-isolation-drill","fix/issue-53-bookworm-runtime-current-main-v2"]'), github.event.pull_request.head.ref)
     runs-on: ubuntu-latest
     env:
       CXXFLAGS: -include cstdint
