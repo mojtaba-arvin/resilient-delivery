@@ -61,7 +61,12 @@ services:
     profiles: ["tls"]
     restart: unless-stopped
     environment:
-      COLLECTOR_DOMAIN: "${COLLECTOR_DOMAIN:?set COLLECTOR_DOMAIN to a public DNS name}"
+      # Keep local Compose operations independent of optional public DNS.
+      # The TLS profile validates that an operator supplied a real domain at startup.
+      COLLECTOR_DOMAIN: "${COLLECTOR_DOMAIN:-}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - 'test -n "$COLLECTOR_DOMAIN" || { echo "TLS profile requires COLLECTOR_DOMAIN to be set to an operator-owned public DNS name" >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
     ports:
       - "80:80"
       - "443:443"
