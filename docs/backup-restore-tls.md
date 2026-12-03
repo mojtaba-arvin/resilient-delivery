@@ -61,11 +61,6 @@ docker run --rm --user 10001:10001 \
   --entrypoint /usr/local/bin/export-parquet \
   resilient-delivery-collector:local \
   /data/collector.duckdb /data/telemetry.parquet
-cleanup() {
-  docker rm -f resilient-restore-check >/dev/null 2>&1 || true
-  docker volume rm resilient-delivery-restore >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
 docker run -d --name resilient-restore-check \
   -e COLLECTOR_BIND=0.0.0.0:8080 \
   -e COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" \
