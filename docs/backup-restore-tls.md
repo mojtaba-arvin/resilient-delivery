@@ -45,6 +45,38 @@ docker run --rm --user 10001:10001 \
 
 Start a disposable collector against that volume and verify readiness, a known replay (202), and a conflicting payload (409) before deleting the test container and volume. Never point a restore rehearsal at the only production volume.
 
+A complete disposable verification example (after building the collector image) is:
+
+```sh
+docker compose build collector
+docker run -d --name resilient-restore-check \
+  -e COLLECTOR_BIND=0.0.0.0:8080 \
+  -e COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" \
+  -e COLLECTOR_DATABASE_PATH=/data/collector.duckdb \
+  -v resilient-delivery-restore:/data \
+  -p 127.0.0.1:18082:8080 resilient-delivery-collector:local
+curl --fail --silent http://127.0.0.1:18082/healthz
+curl --fail --silent http://127.0.0.1:18082/readyz
+payload='{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":1,"outcome":"success","durationMs":1,"status":200}]}'
+curl --fail --silent --output /dev/null --write-out '%{http_code}\\n' \
+  -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: restore-check' \
+  --data "$payload" http://127.0.0.1:18082/v1/telemetry/batches
+curl --fail --silent --output /dev/null --write-out '%{http_code}\\n' \
+  -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: restore-check' \
+  --data "$payload" http://127.0.0.1:18082/v1/telemetry/batches
+conflicting_payload='{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":1,"outcome":"success","durationMs":2,"status":200}]}'
+curl --silent --output /dev/null --write-out '%{http_code}\\n' \
+  -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: restore-check' \
+  --data "$conflicting_payload" http://127.0.0.1:18082/v1/telemetry/batches
+docker rm -f resilient-restore-check
+docker volume rm resilient-delivery-restore
+```
+
+The expected ingestion statuses are `202`, `202`, and `409` respectively. The two health endpoints return `204`. If the collector image is not tagged locally as shown, use the exact image tag produced by the Compose build.
+
 ## Physical compaction
 
 Retention deletes expired rows and checkpoints the WAL, but a checkpoint alone does not guarantee that the DuckDB file shrinks. To reclaim free pages, stop the collector and run the offline rebuild utility against the persistent volume:
