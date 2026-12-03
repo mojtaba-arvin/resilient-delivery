@@ -20,6 +20,7 @@ async function withDockerSocket(run) {
     server.listen(socketPath, resolve);
   });
   const logPath = path.join(root, "docker.log");
+  await writeFile(logPath, "");
   const writeStub = async (name, body) => {
     const file = path.join(bin, name);
     await writeFile(file, `#!/bin/sh\n${body}\n`);
