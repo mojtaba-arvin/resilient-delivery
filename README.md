@@ -57,18 +57,23 @@ cargo test --manifest-path collector/Cargo.toml
 cargo build --release --manifest-path collector/Cargo.toml
 ```
 
-## Linux workstation evidence runner
+## Workstation evidence runner
 
-The Linux runner is a prebuilt, source-pinned GHCR image. No repository clone or host-side language toolchain is required. The host needs Bash, curl, Docker Engine, and a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`.
+Linux is the reference host for the prebuilt, source-pinned GHCR runner. No repository clone or host-side language toolchain is required. The Linux host needs Bash, curl, Docker Engine, and a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`.
 
-Run from any directory on Linux:
+Run from any directory. Use the same full source SHA for the launcher and immutable runner image:
 
 ```bash
+export SOURCE_SHA='FULL_40_CHARACTER_MAIN_COMMIT_SHA'
 export GH_TOKEN='YOUR_GITHUB_PAT'
-bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'
+export WORKSTATION_RUNNER_IMAGE="ghcr.io/mojtaba-arvin/resilient-delivery-workstation:sha-$SOURCE_SHA"
+set -o pipefail
+curl -fsSL "https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/$SOURCE_SHA/scripts/workstation-readiness.sh" | bash
 ```
 
-The launcher authenticates to private GHCR using an ephemeral Docker config, pulls the immutable runner image, and executes the repository snapshot already baked into it. It does not clone this repository or install host packages. The runner executes Stages 0, 1 and 3, uploads sanitized JSON receipts to a uniquely tagged draft prerelease, and comments on Issue #31. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
+The launcher authenticates to private GHCR using an ephemeral Docker config, pulls the runner image, and executes the repository snapshot already baked into it. It does not clone this repository or install host packages. The runner executes Stages 0, 1 and 3, uploads sanitized JSON receipts to a uniquely tagged draft prerelease, and comments on Issue #31. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
+
+macOS Docker Desktop support is experimental and remains unaccepted until Intel and Apple Silicon hardware runs pass. It requires Docker Desktop 4.34+ with host networking enabled; see [the macOS workstation runner guide](docs/macos-workstation-runner.md) and [Issue #93](https://github.com/mojtaba-arvin/resilient-delivery/issues/93).
 
 ## Offline browser delivery
 
