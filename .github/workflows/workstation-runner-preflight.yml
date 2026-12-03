@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   no-checkout-preflight:
+    timeout-minutes: 180
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
