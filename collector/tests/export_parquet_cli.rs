@@ -109,6 +109,7 @@ fn export_parquet_cli_rebuilds_stale_snapshot_from_restored_duckdb() {
     assert_eq!(status, 201);
 
     // An unsupported database must fail before replacing the last good snapshot.
+    let previous_snapshot = fs::read(&parquet).expect("read last good Parquet snapshot");
     let unsupported = directory.join("unsupported.duckdb");
     let unsupported_connection =
         Connection::open(&unsupported).expect("create unsupported database");
@@ -129,6 +130,11 @@ fn export_parquet_cli_rebuilds_stale_snapshot_from_restored_duckdb() {
         .output()
         .expect("run export utility against unsupported database");
     assert!(!result.status.success(), "unsupported schema must fail closed");
+    assert_eq!(
+        fs::read(&parquet).expect("read preserved Parquet snapshot"),
+        previous_snapshot,
+        "failed export must leave the previous Parquet bytes intact"
+    );
     assert_eq!(parquet_row_count(&parquet), 1, "failed export must preserve snapshot");
 
     fs::remove_dir_all(directory).expect("remove test directory");
