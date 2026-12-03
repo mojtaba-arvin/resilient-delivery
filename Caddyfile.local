@@ -1,0 +1,12 @@
+:8080 {
+  encode zstd gzip
+
+  handle /metrics {
+    reverse_proxy collector:8080
+  }
+
+  handle {
+    root * /srv
+    file_server
+  }
+}
