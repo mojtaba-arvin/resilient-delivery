@@ -26,7 +26,7 @@ async function withDockerSocket(run) {
     await writeFile(file, `#!/bin/sh\n${body}\n`);
     await chmod(file, 0o755);
   };
-  await writeStub("uname", 'printf "%s\\n" "${WORKSTATION_TEST_OS:-Linux}"');
+  await writeStub("uname", 'if [ "$1" = "-m" ]; then printf "%s\\n" "${WORKSTATION_TEST_ARCH:-x86_64}"; else printf "%s\\n" "${WORKSTATION_TEST_OS:-Linux}"; fi');
   await writeStub("curl", "exit 0");
   await writeStub("docker", `
 printf '%s\\n' "$*" >> "$DOCKER_STUB_LOG"
@@ -36,6 +36,9 @@ elif [ "$1" = "context" ] && [ "$2" = "inspect" ]; then
   printf '%s\\n' "$DOCKER_STUB_ENDPOINT"
 elif [ "$1" = "port" ]; then
   printf '%s\\n' "127.0.0.1:49152"
+if [ "\${DOCKER_STUB_FAIL_HOST_NETWORK:-0}" = "1" ]; then
+  case " $* " in *" --network host "*) exit 1 ;; esac
+fi
 fi
 exit 0
 `);
@@ -43,6 +46,7 @@ exit 0
     ...process.env,
     PATH: `${bin}:${process.env.PATH}`,
     WORKSTATION_TEST_OS: "Darwin",
+    WORKSTATION_TEST_ARCH: "x86_64",
     DOCKER_STUB_ENDPOINT: `unix://${socketPath}`,
     DOCKER_STUB_CONTEXT: "desktop-linux",
     DOCKER_STUB_LOG: logPath,
@@ -73,6 +77,17 @@ test("macOS resolves the active Docker Desktop socket and preflights host networ
     assert.match(calls, /--env DOCKER_HOST=unix:\/\/var\/run\/docker\.sock/);
     assert.match(calls, /--publish 127\.0\.0\.1::8765/);
     assert.match(calls, /--network host/);
+    assert.match(calls, /--env WORKSTATION_HOST_OS=Darwin/);
+    assert.match(calls, /--env WORKSTATION_HOST_ARCH=x86_64/);
+  });
+});
+
+test("macOS fails closed when Docker Desktop host networking is unavailable", async () => {
+  await withDockerSocket(async ({ env }) => {
+    env.DOCKER_STUB_FAIL_HOST_NETWORK = "1";
+    const result = spawnSync("bash", [launcher], { encoding: "utf8", env });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Docker Desktop host networking is required/);
   });
 });
 
