@@ -92,7 +92,7 @@ fn export_parquet_cli_rebuilds_stale_snapshot_from_restored_duckdb() {
 
     let connection = Connection::open_in_memory().expect("open verification connection");
     let escaped = parquet.to_string_lossy().replace('\'', "''");
-    let (count, route_index, outcome, duration_ms, status): (i64, i64, String, i64, i64) =
+    let (count, route_index, outcome, duration_ms, status): (i64, u8, String, u32, u16) =
         connection
             .query_row(
                 &format!(
