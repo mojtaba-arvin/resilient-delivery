@@ -12,6 +12,23 @@ Local acceptance and external production acceptance are separate tracks. Complet
 - Use disposable data for destructive smoke/recovery tests.
 - Do not expose the default loopback-only collector port directly to a LAN or the internet.
 
+## No-checkout Linux workstation runner
+
+The preferred owner-workstation path is a prebuilt, source-pinned Linux runner image in the private GHCR package. It contains the repository snapshot and the Node/pnpm, Rust/Cargo, audit, Docker CLI/Compose, and benchmark toolchain. The host needs Linux, Bash, curl, Docker Engine with access to `/var/run/docker.sock`, and a classic GitHub PAT with `public_repo` (or `repo`) plus `read:packages`. It does not need a repository clone, Node, pnpm, Rust, Cargo, GitHub CLI, or a host package manager.
+
+Run from any directory:
+
+```bash
+export GH_TOKEN='YOUR_GITHUB_PAT'
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'
+```
+
+The launcher authenticates to private GHCR with an ephemeral Docker config, pulls the runner image, and executes the repository snapshot already baked into it. Stages 0, 1, and 3 write sanitized JSON receipts under `workstation-evidence/`; a uniquely tagged **draft prerelease** receives the evidence archive and checksum, and the runner comments on Issue #31. It never publishes a stable product release. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image.
+
+To reproduce an exact image build, set `WORKSTATION_RUNNER_IMAGE` to its immutable `sha-<source-commit>` tag. The GHCR package is private by default. Never put the PAT in command-line arguments, files, receipts, or shell tracing.
+
+The automatically executed GitHub-hosted preflight validates the no-checkout path but is explicitly not owner-hardware evidence. Stage 2 remains exact-head container CI evidence; this runner does not silently replace tenant-isolation or backup/restore acceptance.
+
 For a complete owner-workstation rehearsal of Stages 0, 1, and 3, the preferred entry point is `bash scripts/workstation-readiness.sh`. It runs the individual procedures below, writes `workstation-baseline.json`, `workstation-compose-smoke.json`, and `workstation-benchmark.json` under the ignored `workstation-evidence/` directory, and removes its dedicated benchmark Compose project/volume on exit. Use the individual commands below when rerunning or diagnosing one stage. Stage 2 is reviewed from exact-head container CI evidence; it is not silently replaced by this script.
 
 ## Stage 0 — Reproducible source baseline
