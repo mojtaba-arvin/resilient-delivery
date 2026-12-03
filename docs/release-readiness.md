@@ -108,6 +108,8 @@ Fill every field for the selected release scope. Use `not run` or `not applicabl
 | Full source commit SHA | |
 | Exact CI run URL and completion time | |
 | Required jobs and artifact links | |
+| Collector image digest | |
+| Workstation runner image digest and source commit | |
 | Workstation baseline JSON | |
 | Local Compose smoke JSON | |
 | Tenant-isolation evidence and CI links | |
@@ -118,6 +120,10 @@ Fill every field for the selected release scope. Use `not run` or `not applicabl
 | Rollback image, backup, operator and result | |
 | Decision: blocked / candidate / approved | |
 | Decision owner and timestamp | |
+
+## Target-environment evidence package
+
+The per-deployment evidence register, target execution protocols, current blocked status, and exact external owner actions are maintained in [Target-environment evidence package](target-environment-evidence-package.md). Update that package with immutable artifact links and per-run receipts; do not treat local CI or workstation rehearsals as target-environment PASS.
 
 ## Current project boundary
 
