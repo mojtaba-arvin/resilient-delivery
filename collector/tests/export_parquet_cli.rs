@@ -2,14 +2,14 @@ use duckdb::Connection;
 use resilient_delivery_collector::{
     export_parquet, open_store, persist_batch, Observation, Outcome, TelemetryBatch,
 };
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::{
     fs,
     path::PathBuf,
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
 
 fn test_directory() -> PathBuf {
     let nonce = SystemTime::now()
@@ -35,7 +35,6 @@ fn parquet_row_count(path: &std::path::Path) -> i64 {
         )
         .expect("query Parquet row count")
 }
-
 
 #[cfg(unix)]
 #[test]
@@ -178,13 +177,20 @@ fn export_parquet_cli_rebuilds_stale_snapshot_from_restored_duckdb() {
         .arg(&parquet)
         .output()
         .expect("run export utility against unsupported database");
-    assert!(!result.status.success(), "unsupported schema must fail closed");
+    assert!(
+        !result.status.success(),
+        "unsupported schema must fail closed"
+    );
     assert_eq!(
         fs::read(&parquet).expect("read preserved Parquet snapshot"),
         previous_snapshot,
         "failed export must leave the previous Parquet bytes intact"
     );
-    assert_eq!(parquet_row_count(&parquet), 1, "failed export must preserve snapshot");
+    assert_eq!(
+        parquet_row_count(&parquet),
+        1,
+        "failed export must preserve snapshot"
+    );
 
     fs::remove_dir_all(directory).expect("remove test directory");
 }
