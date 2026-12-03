@@ -109,6 +109,8 @@ fi
 docker run --rm --init --network host \
   --volume "$docker_socket:/var/run/docker.sock" \
   --env DOCKER_HOST=unix:///var/run/docker.sock \
+  --env WORKSTATION_HOST_OS="$host_os" \
+  --env WORKSTATION_HOST_ARCH="$(uname -m)" \
   --env GH_TOKEN \
   --env GITHUB_REPOSITORY="$repository" \
   --env WORKSTATION_RUNNER_IMAGE="$image" \
