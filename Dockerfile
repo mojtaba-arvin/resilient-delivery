@@ -8,7 +8,7 @@ WORKDIR /app
 COPY collector/Cargo.toml ./collector/Cargo.toml
 COPY collector/Cargo.lock ./collector/Cargo.lock
 COPY collector/src ./collector/src
-RUN cargo build --locked --release --manifest-path collector/Cargo.toml
+RUN cargo build --locked --release --bins --manifest-path collector/Cargo.toml
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
