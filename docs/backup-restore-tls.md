@@ -45,7 +45,9 @@ docker run --rm --user 10001:10001 \
 
 Start a disposable collector against that volume and verify readiness, a known replay (202), and a conflicting payload (409) before deleting the test container and volume. Never point a restore rehearsal at the only production volume.
 
-A complete disposable verification example (after building the collector image and creating the restore volume above) is:
+After restoring DuckDB, regenerate the derived Parquet snapshot before starting the collector. DuckDB is the recovery source of truth; an existing `telemetry.parquet` may describe a different volume state. The offline utility writes a sibling candidate, verifies its row count against DuckDB, and only then atomically replaces the destination. Run it as the collector's UID/GID `10001:10001`.
+
+A complete disposable verification example (after creating the restore volume above) is:
 
 ```sh
 docker compose build collector
@@ -54,6 +56,11 @@ cleanup() {
   docker volume rm resilient-delivery-restore >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+docker run --rm --user 10001:10001 \
+  -v resilient-delivery-restore:/data \
+  --entrypoint /usr/local/bin/export-parquet \
+  resilient-delivery-collector:local \
+  /data/collector.duckdb /data/telemetry.parquet
 docker run -d --name resilient-restore-check \
   -e COLLECTOR_BIND=0.0.0.0:8080 \
   -e COLLECTOR_BEARER_TOKEN="$COLLECTOR_BEARER_TOKEN" \
