@@ -9,7 +9,7 @@ const execFile = promisify(execFileCallback);
 const options = parseArgs(process.argv.slice(2));
 const runChecks = options.runChecks;
 const outputPath = options.outputPath;
-const image = "resilient-delivery-collector:workstation-baseline";
+const image = "resilient-delivery-collector:local";
 
 export function summarizeCommand(command, result) {
   return {
