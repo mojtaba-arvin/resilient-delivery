@@ -107,7 +107,7 @@ free_port() {
 }
 smoke_port="$(free_port)"
 smoke_token="$(openssl rand -hex 32)"
-COLLECTOR_HOST_PORT="$smoke_port" COLLECTOR_BEARER_TOKEN="$smoke_token" \
+COMPOSE_SMOKE_NO_BUILD=1 COLLECTOR_HOST_PORT="$smoke_port" COLLECTOR_BEARER_TOKEN="$smoke_token" \
   node scripts/compose-smoke.mjs > "$evidence_dir/workstation-compose-smoke.json"
 unset smoke_token
 
@@ -121,7 +121,7 @@ export COLLECTOR_RATE_PER_SECOND="${COLLECTOR_RATE_PER_SECOND:-10000}"
 export COLLECTOR_BEARER_TOKEN
 COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
 
-docker compose --project-name "$project" up --build -d collector
+docker compose --project-name "$project" up --no-build -d collector
 healthy=false
 for attempt in $(seq 1 60); do
   if curl --fail --silent "http://127.0.0.1:$host_port/healthz" >/dev/null; then
