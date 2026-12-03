@@ -827,6 +827,7 @@ jobs:
           WORKSTATION_RUNNER_IMAGE: resilient-delivery-workstation:pr
           WORKSTATION_SKIP_PULL: "1"
           WORKSTATION_UPLOAD: "0"
+          WORKSTATION_CI_PREFLIGHT: "1"
         run: |
           set -Eeuo pipefail
           curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${{ github.event.pull_request.head.sha }}/scripts/workstation-readiness.sh" | bash
