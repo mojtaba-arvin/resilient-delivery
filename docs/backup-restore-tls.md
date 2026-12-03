@@ -11,6 +11,40 @@ node scripts/backup-restore.mjs restore /backups/collector.duckdb /data/collecto
 
 Restore verifies the sidecar digest before changing the destination. Always restore into an isolated path first and start the collector against that path for verification. These scripts intentionally do not copy a live database; do not run them while the collector is writing.
 
+### Back up the Compose named volume
+
+The default Compose deployment stores the database in the named `collector-data` volume, not in a host `./data` directory. Stop the writer, use its stopped container as the volume source, and copy the verified backup and sidecar out of a short-lived Node helper container:
+
+```sh
+mkdir -p backups
+docker compose stop collector
+collector_id="$(docker compose ps --all --quiet collector)"
+test -n "$collector_id"
+docker run --name resilient-delivery-backup --volumes-from "$collector_id" \
+  -v "$PWD/scripts:/scripts:ro" node:22-alpine \
+  node /scripts/backup-restore.mjs backup /data/collector.duckdb /tmp/collector.duckdb
+docker cp resilient-delivery-backup:/tmp/collector.duckdb "$PWD/backups/collector.duckdb"
+docker cp resilient-delivery-backup:/tmp/collector.duckdb.sha256 "$PWD/backups/collector.duckdb.sha256"
+docker rm resilient-delivery-backup
+docker compose start collector
+```
+
+The host receives files through `docker cp`, so the backup is owned by the invoking user. Keep the backup directory outside version control and protect it as sensitive operational data.
+
+To rehearse a restore into a fresh disposable volume, initialize its ownership before restoring as the collector's non-root identity:
+
+```sh
+docker volume create resilient-delivery-restore
+docker run --rm --user 0:0 -v resilient-delivery-restore:/data alpine:3.20 chown 10001:10001 /data
+docker run --rm --user 10001:10001 \
+  -v resilient-delivery-restore:/data \
+  -v "$PWD/backups:/backups:ro" \
+  -v "$PWD/scripts:/scripts:ro" node:22-alpine \
+  node /scripts/backup-restore.mjs restore /backups/collector.duckdb /data/collector.duckdb
+```
+
+Start a disposable collector against that volume and verify readiness, a known replay (202), and a conflicting payload (409) before deleting the test container and volume. Never point a restore rehearsal at the only production volume.
+
 ## Physical compaction
 
 Retention deletes expired rows and checkpoints the WAL, but a checkpoint alone does not guarantee that the DuckDB file shrinks. To reclaim free pages, stop the collector and run the offline rebuild utility against the persistent volume:
