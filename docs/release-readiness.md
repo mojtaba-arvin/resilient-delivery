@@ -114,6 +114,7 @@ Fill every field for the selected release scope. Use `not run` or `not applicabl
 | Local Compose smoke JSON | |
 | Tenant-isolation evidence and CI links | |
 | Backup/restore checksum and receipt | |
+| Parquet snapshot regeneration and row-count verification | |
 | Benchmark JSON (three or more trials) | |
 | Local image ID / external immutable digest | |
 | Security/runbook review | |
