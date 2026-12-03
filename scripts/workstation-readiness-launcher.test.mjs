@@ -74,7 +74,7 @@ test("macOS resolves the active Docker Desktop socket and preflights host networ
     const calls = await (await import("node:fs/promises")).readFile(logPath, "utf8");
     assert.match(calls, /context inspect/);
     assert.ok(calls.includes(`--volume ${socketPath}:/var/run/docker.sock`));
-    assert.match(calls, /--env DOCKER_HOST=unix:\/\/var\/run\/docker\.sock/);
+    assert.ok(calls.includes("--env DOCKER_HOST=unix:///var/run/docker.sock"));
     assert.match(calls, /--publish 127\.0\.0\.1::8765/);
     assert.match(calls, /--network host/);
     assert.match(calls, /--env WORKSTATION_HOST_OS=Darwin/);
