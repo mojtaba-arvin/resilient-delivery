@@ -15,6 +15,7 @@ The workstation runner uses a Linux container image to keep Node, pnpm, Rust/Car
 Use an immutable runner image tag built from the same source commit as the launcher. Replace `SOURCE_SHA` with the full 40-character main commit SHA whose image has been published:
 
 ```sh
+export SOURCE_SHA=<full-40-character-main-commit-sha>
 export GH_TOKEN
 export WORKSTATION_RUNNER_IMAGE="ghcr.io/mojtaba-arvin/resilient-delivery-workstation:sha-$SOURCE_SHA"
 export WORKSTATION_ISSUE_NUMBER=93
