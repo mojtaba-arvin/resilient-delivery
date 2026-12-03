@@ -51,3 +51,77 @@ A collector process accepts exactly one bearer token for its one local DuckDB st
 ## Restored database ownership
 
 The production collector runs as UID/GID `10001:10001`. When restoring a database into a bind mount or named volume, run the restore operation as that same identity (or explicitly set ownership to `10001:10001`) so the non-root collector can open the restored file. Do not solve this by running the collector as root or by making the data directory world-writable. Verify the restored database by starting the collector and checking readiness plus a known idempotency receipt before returning traffic.
+
+
+## Local secret generation and rotation
+
+Generate a token outside the repository and keep it in a user-owned, mode-0600 file or an approved secret manager:
+
+```sh
+install -d -m 0700 "$HOME/.config/resilient-delivery"
+umask 077
+openssl rand -hex 32 > "$HOME/.config/resilient-delivery/collector.token"
+chmod 0600 "$HOME/.config/resilient-delivery/collector.token"
+export COLLECTOR_BEARER_TOKEN="$(cat "$HOME/.config/resilient-delivery/collector.token")"
+```
+
+Do not commit the token file, put the token literal in shell history, print it, or attach it to evidence. Compose reads `COLLECTOR_BEARER_TOKEN` from the process environment. Keep the token out of `.env` files tracked by Git.
+
+The collector deliberately accepts one token only; there is no dual-token overlap window. Plan rotation as a short maintenance cutover:
+
+1. Pause senders and allow in-flight batches to finish; retain their idempotency keys for reconciliation.
+2. Generate a new token and update the approved secret store and client configuration.
+3. Stop the collector cleanly, load the new token into `COLLECTOR_BEARER_TOKEN`, and recreate the collector.
+4. Verify readiness and one authenticated test batch, then resume senders. The old token must be rejected.
+5. Record the rotation time without recording either token.
+
+Idempotency receipts are scoped to the token digest. A token change therefore changes the deduplication namespace: drain old-token retries before cutover and do not replay old idempotency keys under the new token unless duplicate insertion is acceptable and explicitly handled.
+
+## Local resource and retention controls
+
+The Compose defaults are intentionally conservative: 64 KiB maximum request body, 100 events per batch, a bounded 256-batch queue, rate-limit burst 30 and refill 2 requests/second, and retention disabled (`COLLECTOR_RETENTION_DAYS=0`). Configure `COLLECTOR_RATE_CAPACITY`, `COLLECTOR_RATE_PER_SECOND`, and `COLLECTOR_RETENTION_DAYS` for the workload; retention also bounds the idempotency-receipt window. Choose a retention period longer than the maximum client retry horizon.
+
+There is no universal CPU, memory, or throughput guarantee. Measure the actual host with `docker stats`, monitor the persistent volume and database growth, and use the three-trial benchmark receipt for workstation engineering evidence only. Do not turn a local measurement into a production SLO or capacity promise.
+
+## Troubleshooting
+
+Start with service state and bounded logs:
+
+```sh
+docker compose ps --all
+docker compose logs --no-color --tail 100 collector dashboard
+curl --fail --silent --output /dev/null --write-out '%{http_code}\\n' http://127.0.0.1:${COLLECTOR_HOST_PORT:-8080}/healthz
+curl --fail --silent --output /dev/null --write-out '%{http_code}\\n' http://127.0.0.1:${COLLECTOR_HOST_PORT:-8080}/readyz
+```
+
+Both health endpoints return HTTP 204 when healthy/ready. A 503 from ingestion indicates bounded-queue or storage backpressure; do not retry indefinitely without backoff. A 401 indicates a missing or mismatched bearer token. A 409 indicates an idempotency key was reused with different request bytes. Inspect container exit state and disk availability before restarting repeatedly. Never paste unredacted environment output, bearer headers, request bodies, or raw diagnostic bundles into an issue.
+
+The dashboard is loopback-only by default at `http://127.0.0.1:${DASHBOARD_HOST_PORT:-8081}`; its `/metrics` proxy still requires the collector bearer token. Do not expose the development dashboard or direct collector HTTP port to a LAN or the public internet.
+
+## Upgrade and rollback procedure
+
+Before an upgrade:
+
+1. Record the source commit and current collector image ID; preserve the previous image under a distinct local tag.
+2. Stop the collector cleanly and take a verified SHA-256 backup.
+3. Build or pull the candidate image by immutable digest where available; do not rely on a mutable `latest` tag for rollback.
+4. Start the candidate and verify `/healthz`, `/readyz`, authenticated ingestion, idempotency replay, and conflict rejection.
+5. Retain the previous image and backup until the candidate has passed the agreed observation period.
+
+If the candidate fails, stop it, restore the verified backup into the collector volume as UID/GID `10001:10001`, restore the previous image tag, and start the previous binary. Verify readiness and a small authenticated test batch before resuming senders. A rollback is valid only if the previous binary supports the restored database schema; a binary must fail closed rather than open a newer unsupported schema. Keep the original backup unchanged until rollback is accepted.
+
+## Uninstall and data-preserving cleanup
+
+To stop and remove the local containers and network while preserving persistent data:
+
+```sh
+docker compose down
+```
+
+This does not remove the named collector and Caddy volumes. Before permanently deleting data, create and verify an independent backup and confirm that the operator explicitly intends to discard the local history. Only then:
+
+```sh
+docker compose down --volumes --remove-orphans
+```
+
+The `--volumes` option destroys the Compose-managed DuckDB, Caddy data, and Caddy configuration volumes. Do not use it as a routine restart or troubleshooting command.
