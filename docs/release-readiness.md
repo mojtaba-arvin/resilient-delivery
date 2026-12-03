@@ -34,17 +34,17 @@ The current repository remains early development until the local/self-hosted tra
 
 ### 2. Reproducible workstation baseline
 
-- [ ] Run `node scripts/workstation-baseline.mjs --run --output=workstation-baseline.json` on a clean workstation checkout.
-- [ ] Receipt records OS/architecture, toolchain versions, source SHA, command exit codes/durations, and local collector image ID.
-- [ ] pnpm typecheck/tests/build and Rust fmt/Clippy/tests/release build all pass.
-- [ ] Keep the local image identifier distinct from a registry digest; do not claim an immutable published image from a local image ID.
+- [ ] Run the no-checkout workstation launcher from a Linux host with Bash, curl, Docker Engine, and an exported classic `GH_TOKEN` (`public_repo` or `repo`, plus `read:packages`): `bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'`.
+- [ ] The runner image carries the exact source SHA and preinstalled Node/pnpm, Rust/Cargo, audit, Docker CLI/Compose, and locked dependency caches; the host installs no language toolchains and does not clone or mount the repository.
+- [ ] Review `workstation-baseline.json`; it records OS/architecture, tool versions, source SHA, command exit codes/durations, and local collector image ID. The runner also produces the Compose-smoke and three-trial benchmark receipts.
+- [ ] Keep the local image identifier distinct from a registry digest; do not claim an immutable published image from a local image ID. GitHub-hosted preflight receipts are not owner-workstation evidence.
 
 ### 3. Local Docker Compose operation and recovery
 
 - [ ] From a clean checkout, build and start the documented Compose service without a cloud account or paid dependency.
 - [ ] Confirm health/readiness, loopback-only host binding, authenticated ingestion and metrics, commit-before-202, replay (202), conflict (409), and persistent volume behavior.
 - [ ] Confirm the loopback-only dashboard page and same-origin authenticated `/metrics` proxy work without permissive CORS.
-- [ ] Run `scripts/compose-smoke.mjs` locally and retain its JSON receipt.
+- [ ] Review the `workstation-compose-smoke.json` receipt produced by the no-checkout runner; it verifies graceful restart and SIGKILL abrupt-stop recovery against the same disposable container and volume.
 - [ ] Verify graceful restart and SIGKILL abrupt-stop recovery against the same disposable container and volume.
 - [ ] Verify secrets are generated locally, not committed, printed, or included in receipts.
 
