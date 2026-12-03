@@ -80,6 +80,7 @@ async function main() {
       ["cargo test --locked --manifest-path collector/Cargo.toml -- --test-threads=1", "cargo", ["test", "--locked", "--manifest-path", "collector/Cargo.toml", "--", "--test-threads=1"]],
       ["cargo build --locked --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--locked", "--release", "--manifest-path", "collector/Cargo.toml"]],
       [`docker build -t ${image} .`, "docker", ["build", "-t", image, "."]],
+      ["docker compose build dashboard", "docker", ["compose", "build", "dashboard"]],
     ];
     for (const [label, command, argv] of commands) {
       process.stderr.write(`\n==> ${label}\n`);
