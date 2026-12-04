@@ -184,6 +184,8 @@ jobs:
           tags: resilient-delivery-collector:local
           cache-from: type=gha,scope=resilient-delivery-prebuilt-image
           cache-to: type=gha,scope=resilient-delivery-prebuilt-image,mode=max
+      - name: Build local dashboard image for the Compose deployment boundary
+        run: docker build --file Dockerfile.dashboard --tag resilient-delivery-dashboard:local .
       - name: Exercise the Compose deployment boundary
         env:
           COLLECTOR_BEARER_TOKEN: ci-compose-smoke-token-not-a-real-secret-0123456789
