@@ -30,6 +30,12 @@ The importer requests public probe results only, follows same-origin pagination,
 retries HTTP 429/503 responses up to three times using bounded Retry-After delays,
 rejects non-canonical pagination URLs, and writes a normalized JSON snapshot. It does not install dependencies.
 
+## Terms of use
+
+RIPE Atlas Service Terms and Conditions permit research use of RIPE Atlas Data, but state that **commercial use requires prior permission from RIPE NCC**. This importer and its CI smoke are limited to ephemeral development/research validation. Do not ship RIPE Atlas results as product data, persist them in customer-facing datasets, redistribute snapshots, or use them for commercial performance claims without first obtaining written permission from RIPE NCC. The workflow does not upload or commit the fetched sample.
+
+Terms: https://www.ripe.net/about-us/legal/ripe-atlas-service-terms-and-conditions/
+
 ## Privacy and interpretation
 
 RIPE result rows can include probe identifiers and IP addresses. The importer
