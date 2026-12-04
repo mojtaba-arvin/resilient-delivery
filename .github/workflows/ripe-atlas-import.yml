@@ -1,0 +1,27 @@
+name: RIPE Atlas importer tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/ripe-atlas-import.mjs"
+      - "scripts/ripe-atlas-import.test.mjs"
+      - "docs/ripe-atlas-import.md"
+      - ".github/workflows/ripe-atlas-import.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ripe-atlas-import-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@1e60f620b9541d1b3c5a6e6f4f0e2d9c2c6e7d8f # v4.0.4
+        with:
+          node-version: "22"
+      - run: node --test scripts/ripe-atlas-import.test.mjs
