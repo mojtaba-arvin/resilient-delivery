@@ -20,7 +20,7 @@ use tokio::sync::{mpsc, oneshot};
 
 pub mod storage;
 pub use storage::{
-    compact_store, export_parquet, open_store, persist_batch, persist_batch_idempotent,
+    compact_store, export_parquet, open_store, persist_batch, persist_batch_idempotent, regenerate_parquet,
     prune_retention, IdempotencyConflict, PersistOutcome, RetentionSummary,
 };
 
