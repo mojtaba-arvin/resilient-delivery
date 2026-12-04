@@ -108,7 +108,7 @@ test("rejects a missing result collection and skips malformed observations", () 
   const report = normalizeResults([
     { timestamp: 150, avg: 12, min: 10, max: 15, sent: 10, rcvd: 10 },
     { timestamp: 151, avg: "invalid", min: 10, max: 15, sent: 10, rcvd: 10 },
-    { timestamp: 152, avg: 12, min: 10, max: 15, sent: 10, rcvd: 10 },
+    { timestamp: 152, avg: null, min: 10, max: 15, sent: 10, rcvd: 10 },
   ], "12345", 100, 200);
   assert.equal(report.rows.length, 1);
   assert.equal(report.rows[0].timestamp, 150);
