@@ -47,8 +47,58 @@ test("fetches public results through canonical API and normalizes response", asy
   });
   assert.equal(requested.origin, "https://atlas.ripe.net");
   assert.equal(requested.searchParams.get("start"), "100");
+  assert.equal(requested.searchParams.get("public_only"), "1");
   assert.equal(report.rows[0].avg_rtt_ms, 12);
   assert.equal(JSON.stringify(report).includes("203.0.113.8"), false);
+});
+
+test("retries bounded RIPE Atlas 429 responses using Retry-After", async () => {
+  let attempts = 0;
+  const delays = [];
+  const report = await fetchMeasurement(
+    "1009",
+    100,
+    200,
+    async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return {
+          ok: false,
+          status: 429,
+          headers: { get: name => name === "retry-after" ? "2" : null },
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [
+          { timestamp: 150, avg: 10, min: 8, max: 12, sent: 4, rcvd: 4 },
+        ],
+      };
+    },
+    async milliseconds => delays.push(milliseconds),
+  );
+  assert.equal(attempts, 2);
+  assert.deepEqual(delays, [2000]);
+  assert.equal(report.rows.length, 1);
+});
+
+test("fails with a bounded diagnostic after repeated RIPE Atlas throttling", async () => {
+  let attempts = 0;
+  await assert.rejects(
+    fetchMeasurement(
+      "1009",
+      100,
+      200,
+      async () => {
+        attempts += 1;
+        return { ok: false, status: 429, headers: { get: () => "1" } };
+      },
+      async () => {},
+    ),
+    /remained rate-limited.*3 attempts/,
+  );
+  assert.equal(attempts, 3);
 });
 
 test("rejects pagination links outside RIPE Atlas origin", async () => {
