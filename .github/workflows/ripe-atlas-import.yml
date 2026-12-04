@@ -27,7 +27,7 @@ jobs:
       - run: node --test scripts/ripe-atlas-import.test.mjs
 
   public-data-smoke:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/issue-102-ripe-atlas-importer')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/issue-102-ripe-atlas-importer' || github.event.pull_request.head.ref == 'feat/issue-102-ripe-atlas-importer-clean')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
