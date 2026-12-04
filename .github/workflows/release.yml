@@ -97,6 +97,22 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse to overwrite an existing GHCR version tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          versions_file="$RUNNER_TEMP/collector-package-versions.json"
+          errors_file="$RUNNER_TEMP/collector-package-errors.txt"
+          if gh api --paginate --slurp "/users/${GITHUB_REPOSITORY_OWNER}/packages/container/resilient-delivery-collector/versions?per_page=100" > "$versions_file" 2> "$errors_file"; then
+            python3 -c 'import json,sys; pages=json.load(open(sys.argv[1])); tags={tag for page in pages for version in page for tag in version.get("metadata",{}).get("container",{}).get("tags",[])}; sys.exit(1 if sys.argv[2] in tags else 0)' "$versions_file" "$VERSION_TAG" || { echo "Refusing to overwrite existing GHCR tag $VERSION_TAG"; exit 1; }
+          elif grep -q 'HTTP 404' "$errors_file"; then
+            echo "GHCR package does not exist yet; first candidate publication is allowed."
+          else
+            cat "$errors_file"
+            exit 1
+          fi
       - name: Publish exact tag commit and capture digest
         id: image
         uses: docker/build-push-action@v6
@@ -156,6 +172,8 @@ jobs:
           done
           recovered="$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$base/v1/telemetry/batches" -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: release-smoke-key' --data "$payload")"
           test "$recovered" = "202"
+          persisted_conflict="$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$base/v1/telemetry/batches" -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: release-smoke-key' --data "$conflict_payload")"
+          test "$persisted_conflict" = "409"
           curl --fail --silent -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" "$base/metrics" >/dev/null
       - name: Stop digest-pinned smoke stack
         if: always()
