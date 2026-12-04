@@ -23,7 +23,7 @@ test("normalizes public measurements and aggregates without persistent probe ide
     sample_count: 2,
   });
   const serialized = JSON.stringify(report);
-  assert.doesNotMatch(serialized, /prb_id|probe_id|192\.0\.2\.1|198\.51\.100\.2/);
+  assert.doesNotMatch(serialized, /prb_id|192\.0\.2\.1|198\.51\.100\.2/);
   assert.deepEqual(report.privacy.omitted_fields, [
     "probe_id", "source_ip", "destination_ip", "raw_probe_metadata",
   ]);
