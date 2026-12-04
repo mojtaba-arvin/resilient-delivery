@@ -265,7 +265,7 @@ pub fn export_parquet(
     }
 
     let result = (|| {
-        let escaped = temporary.to_string_lossy().replace('\\'', "''");
+        let escaped = temporary.to_string_lossy().replace('\'', "''");
         let sql = format!(
             "COPY (SELECT schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
         );
@@ -630,7 +630,7 @@ mod tests {
         assert_eq!(rows, 1);
 
         let connection = Connection::open(&restored_database).unwrap();
-        let parquet_sql_path = parquet.to_string_lossy().replace('\\'', "''");
+        let parquet_sql_path = parquet.to_string_lossy().replace('\'', "''");
         let count: i64 = connection
             .query_row(
                 &format!("SELECT COUNT(*) FROM read_parquet('{parquet_sql_path}')"),
