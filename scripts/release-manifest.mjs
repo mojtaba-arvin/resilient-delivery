@@ -60,7 +60,14 @@ const manifest = {
     "web-sdk", "browser-matrix", "collector", "schema-migration",
     "security-audit", "network-resilience", "otlp-gateway",
     "otlp-protobuf-grpc", "tls-ingress", "container-image",
+    "compose-smoke", "workstation-runner-image", "tenant-isolation",
     "physical-compaction", "backup-restore",
+  ],
+  operatorEvidence: [
+    "workstation-baseline",
+    "workstation-compose-smoke",
+    "workstation-benchmark",
+    "local-rollback",
   ],
 };
 process.stdout.write(JSON.stringify(manifest, null, 2) + "\n");

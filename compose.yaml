@@ -32,15 +32,15 @@ services:
       start_period: 30s
 
   dashboard:
-    image: caddy:2.10-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    image: resilient-delivery-dashboard:local
     restart: unless-stopped
     user: "1000:1000"
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
     ports:
       - "127.0.0.1:${DASHBOARD_HOST_PORT:-8081}:8080"
-    volumes:
-      - ./Caddyfile.local:/etc/caddy/Caddyfile:ro
-      - ./dashboard:/srv:ro
     depends_on:
       collector:
         condition: service_healthy
@@ -53,9 +53,6 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    # The upstream Caddy binary carries cap_net_bind_service as a file capability.
-    # Keep that one capability in the bounding set so execve succeeds even though
-    # the sidecar listens on an unprivileged port and drops every other capability.
     cap_add:
       - NET_BIND_SERVICE
 
@@ -64,7 +61,12 @@ services:
     profiles: ["tls"]
     restart: unless-stopped
     environment:
-      COLLECTOR_DOMAIN: "${COLLECTOR_DOMAIN:?set COLLECTOR_DOMAIN to a public DNS name}"
+      # Keep local Compose operations independent of optional public DNS.
+      # The TLS profile validates that an operator supplied a real domain at startup.
+      COLLECTOR_DOMAIN: "${COLLECTOR_DOMAIN:-}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - 'test -n "$COLLECTOR_DOMAIN" || { echo "TLS profile requires COLLECTOR_DOMAIN to be set to an operator-owned public DNS name" >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
     ports:
       - "80:80"
       - "443:443"

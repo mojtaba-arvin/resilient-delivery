@@ -90,6 +90,21 @@ docker compose down --volumes
 
 For ingestion examples, backup/restore, optional TLS ingress, and the one-process/one-volume/one-credential tenant boundary, see [collector operations](collector/README.md) and [Backup, Restore, and TLS Deployment](docs/backup-restore-tls.md). Do not expose port 8080 directly to a LAN or the internet; use the documented TLS/reverse-proxy profile and its operator prerequisites.
 
+## Linux workstation evidence runner
+
+
+The Linux runner is a prebuilt, source-pinned GHCR image. No repository clone or host-side language toolchain is required. The host needs Bash, curl, Docker Engine, and a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`.
+
+Run from any directory on Linux:
+
+```bash
+export GH_TOKEN='YOUR_GITHUB_PAT'
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'
+```
+
+The launcher authenticates to private GHCR using an ephemeral Docker config, pulls the immutable runner image, and executes the repository snapshot already baked into it. It does not clone this repository or install host packages. The runner executes Stages 0, 1 and 3, uploads sanitized JSON receipts to a uniquely tagged draft prerelease, and comments on Issue #31. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
+
+
 ## Development
 
 Requirements: Node.js 22+, pnpm 9+; Rust stable for the collector.

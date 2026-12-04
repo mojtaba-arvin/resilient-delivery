@@ -1,0 +1,38 @@
+name: Validate no-checkout workstation runner and upload preflight evidence
+
+on:
+  workflow_run:
+    workflows: ["Publish workstation runner image"]
+    types: [completed]
+
+permissions:
+  contents: write
+  packages: read
+  issues: write
+
+concurrency:
+  group: workstation-runner-preflight-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  no-checkout-preflight:
+    timeout-minutes: 180
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and syntax-check the exact published launcher (without checkout)
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -Eeuo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SOURCE_SHA}/scripts/workstation-readiness.sh" -o /tmp/workstation-readiness.sh
+          bash -n /tmp/workstation-readiness.sh
+      - name: Execute the operator's no-checkout command and upload preflight receipts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKSTATION_RUNNER_IMAGE: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:sha-${{ github.event.workflow_run.head_sha }}
+          WORKSTATION_EXECUTION_CONTEXT: github-hosted-preflight-not-owner-hardware
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -Eeuo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${{ github.event.workflow_run.head_sha }}/scripts/workstation-readiness.sh" | bash
