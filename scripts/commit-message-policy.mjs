@@ -37,7 +37,7 @@ export function validateCommitMessage(message) {
   return errors;
 }
 
-export function validatePullRequest(title, commits) {
+export function validatePullRequest(title, commits, headRef = undefined) {
   const errors = [];
   const titleErrors = validateCommitMessage(title);
   for (const error of titleErrors) errors.push(`PR title: ${error}`);
@@ -54,8 +54,23 @@ export function validatePullRequest(title, commits) {
       errors.push(`${sha}: missing commit message`);
       return;
     }
-    for (const error of validateCommitMessage(message)) {
-      errors.push(`${sha}: ${error}`);
+    const parents = item?.parents;
+    const parentShas = Array.isArray(parents)
+      ? parents.map((parent) => parent?.sha)
+      : [];
+    const verifiedMainSync = (
+      typeof headRef === "string"
+      && message.split(/\r?\n/, 1)[0] === `Merge main into ${headRef}`
+      && parentShas.length === 2
+      && parentShas.every((parentSha) => (
+        typeof parentSha === "string" && /^[0-9a-f]{40}$/.test(parentSha)
+      ))
+      && new Set(parentShas).size === 2
+    );
+    if (!verifiedMainSync) {
+      for (const error of validateCommitMessage(message)) {
+        errors.push(`${sha}: ${error}`);
+      }
     }
   });
   return errors;
