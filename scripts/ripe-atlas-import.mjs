@@ -78,10 +78,17 @@ export function buildResultsUrl(measurementId, start, stop) {
   url.searchParams.set("start", String(start));
   url.searchParams.set("stop", String(stop));
   url.searchParams.set("format", "json");
+  url.searchParams.set("public_only", "1");
   return url;
 }
 
-export async function fetchMeasurement(measurementId, start, stop, fetcher = fetch) {
+export async function fetchMeasurement(
+  measurementId,
+  start,
+  stop,
+  fetcher = fetch,
+  sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)),
+) {
   const firstUrl = buildResultsUrl(measurementId, start, stop);
   const allResults = [];
   let nextUrl = firstUrl;
@@ -89,7 +96,19 @@ export async function fetchMeasurement(measurementId, start, stop, fetcher = fet
     if (nextUrl.origin !== API_ORIGIN) {
       throw new Error("RIPE Atlas pagination URL escaped the canonical API origin");
     }
-    const response = await fetcher(nextUrl);
+    let response;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      response = await fetcher(nextUrl);
+      if (response.status !== 429 && response.status !== 503) break;
+      if (attempt === 2) {
+        throw new Error(`RIPE Atlas API remained rate-limited (HTTP ${response.status}) after 3 attempts`);
+      }
+      const retryAfter = Number(response.headers?.get?.("retry-after"));
+      const delaySeconds = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(5, retryAfter)
+        : 1;
+      await sleep(delaySeconds * 1000);
+    }
     if (!response.ok) {
       throw new Error(`RIPE Atlas API failed: HTTP ${response.status}`);
     }
