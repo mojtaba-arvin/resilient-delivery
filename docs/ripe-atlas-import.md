@@ -20,14 +20,15 @@ offline queue, or local Docker acceptance path.
 
 ## Run
 
-Choose an explicitly public ping measurement and a bounded Unix-time window:
+Use the built-in public IPv4 ping measurement **1009** (`a.root-servers.net`) as a reproducible starting point, or choose another explicitly public ping measurement. The official built-in-measurements catalog lists ID 1009 and its target. The example below covers 2026-12-03 through 2026-12-04; replace the bounded Unix-time window for later runs:
 
 ```sh
-node scripts/ripe-atlas-import.mjs 12345678 1796000000 1796086400 /tmp/ripe-atlas.json
+node scripts/ripe-atlas-import.mjs 1009 1796277600 1796364000 /tmp/ripe-atlas.json
 ```
 
-The importer follows same-origin pagination, rejects non-canonical pagination
-URLs, and writes a normalized JSON snapshot. It does not install dependencies.
+The importer requests public probe results only, follows same-origin pagination,
+retries HTTP 429/503 responses up to three times using bounded Retry-After delays,
+rejects non-canonical pagination URLs, and writes a normalized JSON snapshot. It does not install dependencies.
 
 ## Privacy and interpretation
 
