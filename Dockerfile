@@ -19,6 +19,7 @@ RUN apt-get update \
     && chown collector:collector /data
 COPY --from=builder /app/target/release/resilient-delivery-collector /usr/local/bin/collector
 COPY --from=builder /app/target/release/compact /usr/local/bin/compact
+COPY --from=builder /app/target/release/regenerate-parquet /usr/local/bin/regenerate-parquet
 USER 10001:10001
 ENV COLLECTOR_BIND=0.0.0.0:8080 \
     COLLECTOR_DATABASE_PATH=/data/collector.duckdb \
