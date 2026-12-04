@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const script = "scripts/release-manifest.mjs";
 const validDigest = `sha256:${"a".repeat(64)}`;
@@ -76,4 +77,19 @@ test("release manifest rejects a mismatched release tag", () => {
   const result = run({ RELEASE_TAG: "v9.9.9" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /does not match version/);
+});
+
+test("release workflow passes the Buildx digest through without double-prefixing", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    workflow,
+    /RELEASE_IMAGE_DIGEST:\s*\$\{\{\s*steps\.image\.outputs\.digest\s*\}\}/,
+  );
+  assert.doesNotMatch(
+    workflow,
+    /RELEASE_IMAGE_DIGEST:\s*sha256:\s*\$\{\{\s*steps\.image\.outputs\.digest\s*\}\}/,
+  );
 });
