@@ -75,8 +75,8 @@ export function buildResultsUrl(measurementId, start, stop) {
     throw new TypeError("start/stop must be valid increasing Unix epoch seconds");
   }
   const url = new URL(`/api/v2/measurements/${measurementId}/results/`, API_ORIGIN);
-  url.searchParams.set("start", String(start));
-  url.searchParams.set("stop", String(stop));
+  url.searchParams.set("start", new Date(start * 1000).toISOString());
+  url.searchParams.set("stop", new Date(stop * 1000).toISOString());
   url.searchParams.set("format", "json");
   url.searchParams.set("public_only", "1");
   return url;
@@ -120,7 +120,7 @@ export async function fetchMeasurement(
       if (!Array.isArray(payload.results)) {
         throw new TypeError("RIPE Atlas response did not contain a results array");
       }
-      allResults.push(...payload.results);
+      for (const result of payload.results) allResults.push(result);
       nextUrl = payload.next ? new URL(payload.next, API_ORIGIN) : null;
     }
   }
