@@ -7,10 +7,10 @@ const cargoVersion = cargoToml.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
 const version = process.env.RELEASE_VERSION ?? packageJson.version;
 const commit = process.env.GITHUB_SHA ?? "local";
 const refName = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_NAME : undefined;
-const tag = process.env.RELEASE_TAG ?? (refName?.startsWith("v") ? refName : \`v\${version}\`);
+const tag = process.env.RELEASE_TAG ?? (refName?.startsWith("v") ? refName : "v" + version);
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error("Release version must be valid SemVer");
-if (packageJson.version !== cargoVersion) throw new Error(\`Version mismatch: package.json=\${packageJson.version}, Cargo.toml=\${cargoVersion}\`);
-if (tag !== \`v\${version}\`) throw new Error(\`Tag \${tag} does not match version v\${version}\`);
+if (packageJson.version !== cargoVersion) throw new Error("Version mismatch: package.json=" + packageJson.version + ", Cargo.toml=" + cargoVersion);
+if (tag !== "v" + version) throw new Error("Tag " + tag + " does not match version v" + version);
 
 const imageRepository = process.env.RELEASE_IMAGE_REPOSITORY;
 const imageDigest = process.env.RELEASE_IMAGE_DIGEST;
@@ -50,7 +50,7 @@ const manifest = {
     image: {
       repository: imageRepository,
       digest: imageDigest,
-      reference: \`\${imageRepository}@\${imageDigest}\`,
+      reference: imageRepository + "@" + imageDigest,
       tag,
       sourceCommit: commit,
       provenance,
