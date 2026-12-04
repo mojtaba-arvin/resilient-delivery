@@ -114,7 +114,7 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
           RELEASE_IMAGE_REPOSITORY: ghcr.io/mojtaba-arvin/resilient-delivery-collector
           RELEASE_IMAGE_DIGEST: sha256:${{ steps.image.outputs.digest }}
-          RELEASE_IMAGE_PROVENANCE: https://github.com/${{ github.repository }}/attestations
+          RELEASE_IMAGE_PROVENANCE: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           export RELEASE_VERSION="${GITHUB_REF_NAME#v}"
           node scripts/release-manifest.mjs > release-manifest.json
