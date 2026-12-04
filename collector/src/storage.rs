@@ -303,8 +303,7 @@ pub fn regenerate_parquet(
     }
     // Reject empty/invalid backups before open_store can initialize a new schema.
     let validation = Connection::open(database_path)?;
-    let _: i64 =
-        validation.query_row("SELECT COUNT(*) FROM observations", [], |row| row.get(0))?;
+    let _: i64 = validation.query_row("SELECT COUNT(*) FROM observations", [], |row| row.get(0))?;
     drop(validation);
 
     // Reuse the collector's normal migration and forward-schema guard.
@@ -681,7 +680,10 @@ mod tests {
         persist_batch(&mut connection, &sample_batch()).unwrap();
         export_parquet(&connection, &parquet).unwrap();
         connection
-            .execute("INSERT INTO collector_schema_migrations (version) VALUES (2)", [])
+            .execute(
+                "INSERT INTO collector_schema_migrations (version) VALUES (2)",
+                [],
+            )
             .unwrap();
         drop(connection);
         let previous = fs::read(&parquet).unwrap();
@@ -690,5 +692,4 @@ mod tests {
         assert_eq!(fs::read(&parquet).unwrap(), previous);
         fs::remove_dir_all(directory).unwrap();
     }
-
 }
