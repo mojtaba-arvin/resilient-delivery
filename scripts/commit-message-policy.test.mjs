@@ -117,3 +117,54 @@ test("fails closed when the API repeats a pagination URL", async () => {
     /repeated a URL/,
   );
 });
+
+test("accepts main-sync merge commits only for the exact PR head and two valid parents", () => {
+  const branch = "feat/issue-100-immutable-candidate-digests";
+  const title = "ci(policy): verify main-sync merge commit identity";
+  const commit = {
+    sha: "a".repeat(40),
+    commit: { message: `Merge main into ${branch}` },
+    parents: [
+      { sha: "b".repeat(40) },
+      { sha: "c".repeat(40) },
+    ],
+  };
+
+  assert.deepEqual(validatePullRequest(title, [commit], branch), []);
+  assert.ok(validatePullRequest(title, [commit], `${branch}-other`).length);
+  assert.ok(
+    validatePullRequest(title, [{
+      ...commit,
+      parents: [{ sha: "b".repeat(40) }],
+    }], branch).length,
+  );
+  assert.ok(
+    validatePullRequest(title, [{
+      ...commit,
+      parents: [
+        { sha: "b".repeat(40) },
+        { sha: "c".repeat(40) },
+        { sha: "d".repeat(40) },
+      ],
+    }], branch).length,
+  );
+  assert.ok(
+    validatePullRequest(title, [{
+      ...commit,
+      parents: [{ sha: "not-a-commit" }, { sha: "c".repeat(40) }],
+    }], branch).length,
+  );
+});
+
+test("does not allow a main-sync merge subject without verified PR head context", () => {
+  const branch = "feat/issue-100-immutable-candidate-digests";
+  const commit = {
+    sha: "a".repeat(40),
+    commit: { message: `Merge main into ${branch}` },
+    parents: [{ sha: "b".repeat(40) }, { sha: "c".repeat(40) }],
+  };
+  assert.ok(validatePullRequest(
+    "ci(policy): verify main-sync merge commit identity",
+    [commit],
+  ).length);
+});
