@@ -301,7 +301,14 @@ pub fn regenerate_parquet(
         )
         .into());
     }
-    let connection = Connection::open(database_path)?;
+    // Reject empty/invalid backups before open_store can initialize a new schema.
+    let validation = Connection::open(database_path)?;
+    let _: i64 =
+        validation.query_row("SELECT COUNT(*) FROM observations", [], |row| row.get(0))?;
+    drop(validation);
+
+    // Reuse the collector's normal migration and forward-schema guard.
+    let connection = open_store(database_path)?;
     let row_count: i64 =
         connection.query_row("SELECT COUNT(*) FROM observations", [], |row| row.get(0))?;
     export_parquet(&connection, destination)?;
@@ -665,4 +672,23 @@ mod tests {
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
+    #[test]
+    fn regenerate_parquet_rejects_newer_schema_without_replacing_snapshot() {
+        let directory = test_dir();
+        let database = directory.join("future-schema.duckdb");
+        let parquet = directory.join("telemetry.parquet");
+        let mut connection = open_store(&database).unwrap();
+        persist_batch(&mut connection, &sample_batch()).unwrap();
+        export_parquet(&connection, &parquet).unwrap();
+        connection
+            .execute("INSERT INTO collector_schema_migrations (version) VALUES (2)", [])
+            .unwrap();
+        drop(connection);
+        let previous = fs::read(&parquet).unwrap();
+
+        assert!(regenerate_parquet(&database, &parquet).is_err());
+        assert_eq!(fs::read(&parquet).unwrap(), previous);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
 }
