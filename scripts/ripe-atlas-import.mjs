@@ -12,6 +12,9 @@ export function normalizeResults(results, measurementId, start, stop) {
   const buckets = new Map();
   for (const result of results) {
     const timestamp = Number(result.timestamp);
+    if ([result.avg, result.min, result.max].some(
+      value => value === null || value === undefined || value === "",
+    )) continue;
     const avg = Number(result.avg);
     const min = Number(result.min);
     const max = Number(result.max);
