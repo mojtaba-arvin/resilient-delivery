@@ -7,9 +7,11 @@ DuckDB is the durable recovery source of truth. Stop the collector cleanly befor
 ```sh
 node scripts/backup-restore.mjs backup /data/collector.duckdb /backups/collector.duckdb
 node scripts/backup-restore.mjs restore /backups/collector.duckdb /data/collector.duckdb
+# Run inside the stopped collector image, as UID/GID 10001:
+docker compose run --rm --no-deps --entrypoint /usr/local/bin/regenerate-parquet collector /data/collector.duckdb /data/telemetry.parquet
 ```
 
-Restore verifies the sidecar digest before changing the destination. Always restore into an isolated path first and start the collector against that path for verification. These scripts intentionally do not copy a live database; do not run them while the collector is writing.
+Restore verifies the sidecar digest before changing the destination. Always restore into an isolated path first. Before starting the collector, regenerate the Parquet snapshot from the restored DuckDB file using the offline command below. Verify the reported row count and inspect the snapshot with DuckDB before returning traffic. These scripts intentionally do not copy a live database; do not run them while the collector is writing.
 
 ## Physical compaction
 
