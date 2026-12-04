@@ -23,7 +23,7 @@ The collector is a privacy-minimized ingestion service backed by a durable DuckD
 - The database is opened and initialized before the listener accepts traffic. Each batch is inserted in a single transaction; a failed row rolls back the complete batch.
 - DuckDB is the recovery source of truth. Its transaction log/database is reopened on restart, so committed batches survive process restarts.
 - On graceful shutdown, the worker drains accepted batches and exports a full Parquet snapshot to a sibling temporary file, fsyncs it, and atomically renames it into place.
-- An ungraceful termination can leave the Parquet snapshot behind the database. Restart from the DuckDB file and perform a graceful shutdown to regenerate it.
+- An ungraceful termination or restore can leave the Parquet snapshot behind the database. After restoring DuckDB and before starting the collector, run the offline `/usr/local/bin/regenerate-parquet /data/collector.duckdb /data/telemetry.parquet` utility from the collector image. It validates the restored observations table, reports the regenerated row count, and atomically replaces the stale snapshot. A graceful shutdown also publishes a fresh snapshot.
 - When `Idempotency-Key` is supplied, the collector stores its key and request-body SHA-256 digest atomically with the batch. Repeating the same key and exact payload returns 202 without inserting observations again; reusing the key with different bytes returns 409. Requests without the header retain at-least-once behavior.
 - Idempotency receipts survive a process restart because they are stored in DuckDB. When retention is enabled, receipts are pruned with observations; therefore the configured retention period is also the deduplication guarantee window. Choose a period longer than the maximum client retry horizon.
 - `COLLECTOR_RETENTION_DAYS` accepts 0 (disabled) through 36500. When enabled, pruning runs at startup, approximately hourly while batches are being processed, and during graceful shutdown. It deletes old rows and receipts transactionally and issues a DuckDB `CHECKPOINT` to consolidate the write-ahead log. This is not a guaranteed physical database-file shrink; reclaiming free pages requires the offline rebuild described in the "Offline physical compaction" section below.
@@ -60,6 +60,17 @@ docker compose start collector
 ```
 
 The command rebuilds the database in a sibling file and atomically replaces the original. Do not run it while any process has the database open.
+
+## Restore Parquet snapshot
+
+After restoring a verified DuckDB backup, regenerate the derived Parquet snapshot before starting the collector:
+
+```sh
+docker compose run --rm --no-deps --entrypoint /usr/local/bin/regenerate-parquet collector \
+  /data/collector.duckdb /data/telemetry.parquet
+```
+
+The command runs as the image's non-root collector user (`10001:10001`). It reads the restored DuckDB file, verifies the `observations` table, writes a sibling temporary Parquet file, fsyncs it, and atomically replaces the old snapshot. DuckDB remains the recovery source of truth. If export fails before replacement, the previous Parquet file remains intact. Do not start the collector until the command succeeds.
 
 ## OTLP JSON adapter
 
