@@ -9,7 +9,7 @@ const execFile = promisify(execFileCallback);
 const options = parseArgs(process.argv.slice(2));
 const runChecks = options.runChecks;
 const outputPath = options.outputPath;
-const image = "resilient-delivery-collector:workstation-baseline";
+const image = "resilient-delivery-collector:local";
 
 export function summarizeCommand(command, result) {
   return {
@@ -52,9 +52,9 @@ async function version(command, argv) {
 async function main() {
   const metadata = {
     captured_at: new Date().toISOString(),
-    source_commit: (await version("git", ["rev-parse", "HEAD"])).output ?? "unavailable",
+    source_commit: process.env.WORKSTATION_SOURCE_COMMIT ?? (await version("git", ["rev-parse", "HEAD"])).output ?? "unavailable",
     worktree: {
-      status: (await version("git", ["status", "--porcelain"])).output ?? "",
+      status: process.env.WORKSTATION_SOURCE_COMMIT ? "image-snapshot" : (await version("git", ["status", "--porcelain"])).output ?? "",
     },
     host: { platform: os.platform(), release: os.release(), architecture: os.arch(), cpu_count: os.cpus().length, total_memory_bytes: os.totalmem() },
     tools: {},
@@ -71,15 +71,16 @@ async function main() {
 
   if (runChecks) {
     const commands = [
-      ["pnpm install --frozen-lockfile", "pnpm", ["install", "--frozen-lockfile"]],
       ["pnpm typecheck", "pnpm", ["typecheck"]],
       ["pnpm test", "pnpm", ["test"]],
       ["pnpm build", "pnpm", ["build"]],
+      ["cargo audit --file collector/Cargo.lock --deny warnings --ignore RUSTSEC-2026-0543", "cargo", ["audit", "--file", "collector/Cargo.lock", "--deny", "warnings", "--ignore", "RUSTSEC-2026-0543"]],
       ["cargo fmt --manifest-path collector/Cargo.toml -- --check", "cargo", ["fmt", "--manifest-path", "collector/Cargo.toml", "--", "--check"]],
-      ["cargo clippy --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
-      ["cargo test --manifest-path collector/Cargo.toml", "cargo", ["test", "--manifest-path", "collector/Cargo.toml"]],
-      ["cargo build --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--release", "--manifest-path", "collector/Cargo.toml"]],
+      ["cargo clippy --locked --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--locked", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
+      ["cargo test --locked --manifest-path collector/Cargo.toml -- --test-threads=1", "cargo", ["test", "--locked", "--manifest-path", "collector/Cargo.toml", "--", "--test-threads=1"]],
+      ["cargo build --locked --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--locked", "--release", "--manifest-path", "collector/Cargo.toml"]],
       [`docker build -t ${image} .`, "docker", ["build", "-t", image, "."]],
+      ["docker compose build dashboard", "docker", ["compose", "build", "dashboard"]],
     ];
     for (const [label, command, argv] of commands) {
       process.stderr.write(`\n==> ${label}\n`);
@@ -91,7 +92,7 @@ async function main() {
     metadata.container.inspect_exit_code = inspect.code;
   }
 
-  metadata.worktree.clean = metadata.worktree.status === "";
+  metadata.worktree.clean = metadata.worktree.status === "" || metadata.worktree.status === "image-snapshot";
   metadata.success = metadata.source_commit !== "unavailable"
     && metadata.worktree.clean
     && Object.values(metadata.tools).every(tool => tool.exit_code === 0)

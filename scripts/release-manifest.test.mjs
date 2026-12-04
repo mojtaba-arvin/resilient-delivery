@@ -32,6 +32,13 @@ test("release manifest validates component version parity", () => {
   assert.equal(manifest.version, "0.1.0");
   assert.equal(manifest.components.collector, manifest.components.webSdk);
   assert.ok(manifest.releaseChecks.includes("backup-restore"));
+  assert.ok(manifest.releaseChecks.includes("compose-smoke"));
+  assert.ok(manifest.releaseChecks.includes("workstation-runner-image"));
+  assert.ok(manifest.releaseChecks.includes("tenant-isolation"));
+  assert.ok(manifest.operatorEvidence.includes("workstation-baseline"));
+  assert.ok(manifest.operatorEvidence.includes("workstation-compose-smoke"));
+  assert.ok(manifest.operatorEvidence.includes("workstation-benchmark"));
+  assert.ok(manifest.operatorEvidence.includes("local-rollback"));
   assert.ok(manifest.releaseChecks.includes("schema-migration"));
   assert.ok(manifest.releaseChecks.includes("tls-ingress"));
   assert.ok(manifest.releaseChecks.includes("otlp-protobuf-grpc"));

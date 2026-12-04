@@ -76,6 +76,15 @@ jobs:
           tags: resilient-delivery-collector:validation
           cache-from: type=gha,scope=resilient-delivery-collector
           cache-to: type=gha,scope=resilient-delivery-collector,mode=max
+      - name: Tag candidate image for Compose smoke
+        run: docker tag resilient-delivery-collector:validation resilient-delivery-collector:local
+      - name: Exercise local Compose and SIGKILL recovery
+        env:
+          COLLECTOR_BEARER_TOKEN: release-smoke-not-a-real-secret-0123456789
+          COLLECTOR_HOST_PORT: "18080"
+          DASHBOARD_HOST_PORT: "18081"
+          COMPOSE_SMOKE_NO_BUILD: "1"
+        run: node scripts/compose-smoke.mjs
 
   publish:
     needs: validate

@@ -4,6 +4,12 @@
 
 The root package and Rust collector versions must match. Releases use annotated tags named `vMAJOR.MINOR.PATCH`. The release manifest records the tag, commit, and component versions.
 
+## Linux workstation evidence runner
+
+The `workstation-runner-image.yml` workflow publishes a multi-architecture Linux runner to GHCR from `Dockerfile.workstation`. The image contains a source-pinned repository snapshot and the complete test toolchain. The operator does not clone or mount the repository; the host needs Bash, curl, Docker Engine and a GitHub PAT. The launcher fetches one Bash entrypoint, authenticates to private GHCR using an ephemeral Docker config, and runs the image with the Docker socket. It executes Stages 0, 1 and 3, then uploads sanitized JSON receipts to a uniquely tagged **draft prerelease** and comments on Issue #31. A post-publish GitHub-hosted preflight runs the same no-checkout command and validates the upload path, but is not owner-hardware evidence. This evidence release is not a product release and does not bypass the normal stable-release gates.
+
+The GHCR package remains private by default. The workstation launcher authenticates with a classic PAT carrying `read:packages` using a temporary Docker config; no public package-visibility change is required. Record the immutable `sha-<source-commit>` image tag or its digest when reproducing a run. The runner needs a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`; never store it in the image, repository, or evidence archive.
+
 ## Local/self-hosted release gates
 
 A local/self-hosted release does not require a public domain, cloud account, paid host, public TLS ingress, or independent off-host backup. Before creating a stable tag or publishing a local/self-hosted release:
