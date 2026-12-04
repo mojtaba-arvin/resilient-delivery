@@ -38,7 +38,7 @@ jobs:
       - name: Fetch a bounded anonymous public RIPE Atlas measurement
         run: |
           stop="$(date -u +%s)"
-          start="$((stop - 3600))"
+          start="$((stop - 900))"
           node scripts/ripe-atlas-import.mjs 1009 "$start" "$stop" /tmp/ripe-atlas-1009.json
           node --input-type=module -e '
             import { readFileSync } from "node:fs";
