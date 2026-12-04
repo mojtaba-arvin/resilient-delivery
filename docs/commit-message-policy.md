@@ -30,7 +30,8 @@ BREAKING CHANGE: clients must read the replacement field
 - The complete subject is at most 100 characters and must not end with a period.
 - Generic subjects such as `updates`, `work`, `misc`, `fix stuff`, and `WIP` are rejected.
 - Use `!` immediately before the colon for a breaking change. A breaking marker requires a non-empty `BREAKING CHANGE:` footer on a later line explaining the incompatibility. A non-empty footer may also document a breaking change without the marker, but the preferred form uses both.
-- The exact GitHub-generated merge subject `Merge pull request #N from owner/branch` is exempt because GitHub generates it. Other messages beginning with `Merge` are not blanket-exempt.
+- The exact GitHub-generated merge subject `Merge pull request #N from owner/branch` is exempt because GitHub generates it.
+- A branch-sync subject `Merge main into <exact PR head ref>` is accepted only when the trusted GitHub PR-commits API record contains exactly two distinct, valid 40-character parent SHAs. The trusted workflow supplies the PR's actual head ref; one-parent, malformed, mismatched-branch, and arbitrary merge subjects remain rejected.
 - The repository's historical root `Initial commit` is a one-time legacy exception; it is not an allowed subject for new PR commits.
 
 Imperative wording and whether a description is sufficiently meaningful remain editorial review responsibilities; the validator does not pretend to infer either reliably.
