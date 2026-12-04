@@ -8,7 +8,7 @@ WORKDIR /app
 COPY collector/Cargo.toml ./collector/Cargo.toml
 COPY collector/Cargo.lock ./collector/Cargo.lock
 COPY collector/src ./collector/src
-RUN cargo build --locked --release --manifest-path collector/Cargo.toml
+RUN cargo build --locked --release --bins --manifest-path collector/Cargo.toml
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
@@ -19,6 +19,7 @@ RUN apt-get update \
     && chown collector:collector /data
 COPY --from=builder /app/target/release/resilient-delivery-collector /usr/local/bin/collector
 COPY --from=builder /app/target/release/compact /usr/local/bin/compact
+COPY --from=builder /app/target/release/export_parquet /usr/local/bin/export-parquet
 USER 10001:10001
 ENV COLLECTOR_BIND=0.0.0.0:8080 \
     COLLECTOR_DATABASE_PATH=/data/collector.duckdb \

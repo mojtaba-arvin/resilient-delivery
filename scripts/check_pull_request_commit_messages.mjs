@@ -27,7 +27,7 @@ if (!response.ok) {
 
 const pullRequest = await response.json();
 const commits = await fetchAllPullRequestCommits(apiUrl, repository, pullNumber, token);
-const errors = validatePullRequest(pullRequest.title, commits);
+const errors = validatePullRequest(pullRequest.title, commits, pullRequest.head?.ref);
 
 if (errors.length > 0) {
   for (const error of errors) console.error(error);
