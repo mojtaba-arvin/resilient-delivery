@@ -114,7 +114,7 @@ export async function fetchMeasurement(
     }
     const payload = await response.json();
     if (Array.isArray(payload)) {
-      allResults.push(...payload);
+      for (const result of payload) allResults.push(result);
       nextUrl = null;
     } else {
       if (!Array.isArray(payload.results)) {
