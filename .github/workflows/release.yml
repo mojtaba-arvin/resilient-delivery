@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           base=http://127.0.0.1:18080
-          for attempt in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl --fail --silent "$base/healthz" >/dev/null; then break; fi
             sleep 2
           done
@@ -166,7 +166,7 @@ jobs:
           conflict="$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$base/v1/telemetry/batches" -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: release-smoke-key' --data "$conflict_payload")"
           test "$conflict" = "409"
           docker compose -p release-digest-smoke -f compose.release-smoke.yaml restart collector
-          for attempt in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl --fail --silent "$base/readyz" >/dev/null; then break; fi
             sleep 2
           done
