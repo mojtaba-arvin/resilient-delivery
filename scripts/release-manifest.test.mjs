@@ -1,9 +1,32 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const script = "scripts/release-manifest.mjs";
+const validDigest = `sha256:${"a".repeat(64)}`;
+const validRepository = "ghcr.io/mojtaba-arvin/resilient-delivery-collector";
+const validCommit = "0123456789abcdef0123456789abcdef01234567";
+const validProvenance = "https://github.com/mojtaba-arvin/resilient-delivery/attestations";
+
+function run(extra = {}) {
+  return spawnSync(process.execPath, [script], {
+    encoding: "utf8",
+    env: { ...process.env, ...extra },
+  });
+}
+function imageEvidence(extra = {}) {
+  return {
+    GITHUB_SHA: validCommit,
+    RELEASE_IMAGE_REPOSITORY: validRepository,
+    RELEASE_IMAGE_DIGEST: validDigest,
+    RELEASE_IMAGE_PROVENANCE: validProvenance,
+    ...extra,
+  };
+}
 
 test("release manifest validates component version parity", () => {
-  const result = spawnSync(process.execPath, ["scripts/release-manifest.mjs"], { encoding: "utf8" });
+  const result = run();
   assert.equal(result.status, 0, result.stderr);
   const manifest = JSON.parse(result.stdout);
   assert.equal(manifest.version, "0.1.0");
@@ -12,13 +35,61 @@ test("release manifest validates component version parity", () => {
   assert.ok(manifest.releaseChecks.includes("schema-migration"));
   assert.ok(manifest.releaseChecks.includes("tls-ingress"));
   assert.ok(manifest.releaseChecks.includes("otlp-protobuf-grpc"));
+  assert.equal(manifest.image, undefined);
+});
+
+test("release manifest records immutable image digest and full source SHA", () => {
+  const result = run(imageEvidence());
+  assert.equal(result.status, 0, result.stderr);
+  const manifest = JSON.parse(result.stdout);
+  assert.deepEqual(manifest.image, {
+    repository: validRepository,
+    digest: validDigest,
+    reference: `${validRepository}@${validDigest}`,
+    tag: "v0.1.0",
+    sourceCommit: validCommit,
+    provenance: validProvenance,
+  });
+});
+
+test("release manifest rejects missing or invalid image digest", () => {
+  const missing = run(imageEvidence({ RELEASE_IMAGE_DIGEST: "" }));
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /requires repository, immutable digest, and provenance/);
+  const invalid = run(imageEvidence({ RELEASE_IMAGE_DIGEST: "latest" }));
+  assert.notEqual(invalid.status, 0);
+  assert.match(invalid.stderr, /immutable sha256 digest/);
+});
+
+test("release manifest rejects source SHA mismatch", () => {
+  const result = run(imageEvidence({ GITHUB_SHA: "not-the-tag-commit" }));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /full 40-character source commit SHA/);
+});
+
+test("release manifest rejects mutable image references", () => {
+  const result = run(imageEvidence({ RELEASE_IMAGE_REPOSITORY: "ghcr.io/mojtaba-arvin/collector:latest" }));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /lowercase OCI repository path/);
 });
 
 test("release manifest rejects a mismatched release tag", () => {
-  const result = spawnSync(process.execPath, ["scripts/release-manifest.mjs"], {
-    encoding: "utf8",
-    env: { ...process.env, RELEASE_TAG: "v9.9.9" },
-  });
+  const result = run({ RELEASE_TAG: "v9.9.9" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /does not match version/);
+});
+
+test("release workflow passes the Buildx digest through without double-prefixing", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    workflow,
+    /RELEASE_IMAGE_DIGEST:\s*\$\{\{\s*steps\.image\.outputs\.digest\s*\}\}/,
+  );
+  assert.doesNotMatch(
+    workflow,
+    /RELEASE_IMAGE_DIGEST:\s*sha256:\s*\$\{\{\s*steps\.image\.outputs\.digest\s*\}\}/,
+  );
 });
