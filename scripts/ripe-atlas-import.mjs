@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+/**
+ * Fetch and privacy-minimize public RIPE Atlas ping results.
+ * Usage: node scripts/ripe-atlas-import.mjs <measurement-id> <start-epoch> <stop-epoch> [output.json]
+ */
+
+const API_ORIGIN = "https://atlas.ripe.net";
+const MAX_PAGES = 100;
+
+export function normalizeResults(results, measurementId, start, stop) {
+  if (!Array.isArray(results)) throw new TypeError("RIPE Atlas results must be an array");
+  const buckets = new Map();
+  for (const result of results) {
+    const timestamp = Number(result.timestamp);
+    const avg = Number(result.avg);
+    const min = Number(result.min);
+    const max = Number(result.max);
+    const sent = Number(result.sent);
+    const received = Number(result.rcvd);
+    if (!Number.isInteger(timestamp) || timestamp < start || timestamp > stop) continue;
+    if (![avg, min, max].every(value => Number.isFinite(value) && value >= 0)) continue;
+    const lossRate = Number.isFinite(sent) && sent > 0 && Number.isFinite(received)
+      ? Math.min(1, Math.max(0, (sent - received) / sent))
+      : null;
+    const bucket = buckets.get(timestamp) ?? {
+      timestamp,
+      avgRttTotal: 0,
+      minRtt: Number.POSITIVE_INFINITY,
+      maxRtt: 0,
+      lossTotal: 0,
+      lossSamples: 0,
+      sampleCount: 0,
+    };
+    bucket.avgRttTotal += avg;
+    bucket.minRtt = Math.min(bucket.minRtt, min);
+    bucket.maxRtt = Math.max(bucket.maxRtt, max);
+    if (lossRate !== null) {
+      bucket.lossTotal += lossRate;
+      bucket.lossSamples += 1;
+    }
+    bucket.sampleCount += 1;
+    buckets.set(timestamp, bucket);
+  }
+
+  return {
+    schema_version: 1,
+    source: "RIPE Atlas public measurement results",
+    source_url: `${API_ORIGIN}/api/v2/measurements/${measurementId}/results/`,
+    measurement_id: measurementId,
+    window: { start_epoch: start, stop_epoch: stop },
+    privacy: {
+      aggregation: "per timestamp across returned probes",
+      omitted_fields: ["probe_id", "source_ip", "destination_ip", "raw_probe_metadata"],
+    },
+    rows: [...buckets.values()]
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map(bucket => ({
+        timestamp: bucket.timestamp,
+        avg_rtt_ms: bucket.avgRttTotal / bucket.sampleCount,
+        min_rtt_ms: bucket.minRtt,
+        max_rtt_ms: bucket.maxRtt,
+        packet_loss_rate: bucket.lossSamples
+          ? bucket.lossTotal / bucket.lossSamples
+          : null,
+        sample_count: bucket.sampleCount,
+      })),
+  };
+}
+
+export function buildResultsUrl(measurementId, start, stop) {
+  if (!/^\d+$/.test(String(measurementId))) {
+    throw new TypeError("measurement ID must be a positive integer");
+  }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(stop) || start < 0 || stop <= start) {
+    throw new TypeError("start/stop must be valid increasing Unix epoch seconds");
+  }
+  const url = new URL(`/api/v2/measurements/${measurementId}/results/`, API_ORIGIN);
+  url.searchParams.set("start", String(start));
+  url.searchParams.set("stop", String(stop));
+  url.searchParams.set("format", "json");
+  return url;
+}
+
+export async function fetchMeasurement(measurementId, start, stop, fetcher = fetch) {
+  const firstUrl = buildResultsUrl(measurementId, start, stop);
+  const allResults = [];
+  let nextUrl = firstUrl;
+  for (let page = 0; nextUrl && page < MAX_PAGES; page += 1) {
+    if (nextUrl.origin !== API_ORIGIN) {
+      throw new Error("RIPE Atlas pagination URL escaped the canonical API origin");
+    }
+    const response = await fetcher(nextUrl);
+    if (!response.ok) {
+      throw new Error(`RIPE Atlas API failed: HTTP ${response.status}`);
+    }
+    const payload = await response.json();
+    if (Array.isArray(payload)) {
+      allResults.push(...payload);
+      nextUrl = null;
+    } else {
+      if (!Array.isArray(payload.results)) {
+        throw new TypeError("RIPE Atlas response did not contain a results array");
+      }
+      allResults.push(...payload.results);
+      nextUrl = payload.next ? new URL(payload.next, API_ORIGIN) : null;
+    }
+  }
+  if (nextUrl) throw new Error(`RIPE Atlas pagination exceeded ${MAX_PAGES} pages`);
+  return normalizeResults(allResults, String(measurementId), start, stop);
+}
+
+async function main(args) {
+  const [measurementId, startText, stopText, outputPath] = args;
+  const start = Number(startText);
+  const stop = Number(stopText);
+  const report = await fetchMeasurement(measurementId, start, stop);
+  const serialized = JSON.stringify(report, null, 2) + "\n";
+  if (outputPath) {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(outputPath, serialized, { mode: 0o600 });
+  } else {
+    process.stdout.write(serialized);
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  if (process.argv.length < 5 || process.argv.length > 6) {
+    process.stderr.write(
+      "Usage: node scripts/ripe-atlas-import.mjs <measurement-id> <start-epoch> <stop-epoch> [output.json]\n",
+    );
+    process.exitCode = 2;
+  } else {
+    main(process.argv.slice(2)).catch(error => {
+      process.stderr.write(`${error.message}\n`);
+      process.exitCode = 1;
+    });
+  }
+}
