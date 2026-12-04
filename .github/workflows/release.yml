@@ -113,6 +113,23 @@ jobs:
             cat "$errors_file"
             exit 1
           fi
+      - name: Refuse to overwrite an existing GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          release_file="$RUNNER_TEMP/existing-release.json"
+          errors_file="$RUNNER_TEMP/release-lookup-errors.txt"
+          if gh api "/repos/${GITHUB_REPOSITORY}/releases/tags/${VERSION_TAG}" > "$release_file" 2> "$errors_file"; then
+            echo "Refusing to overwrite an existing GitHub release for $VERSION_TAG"
+            exit 1
+          elif grep -q 'HTTP 404' "$errors_file"; then
+            echo "No release exists for $VERSION_TAG; draft creation may proceed after validation."
+          else
+            cat "$errors_file"
+            exit 1
+          fi
       - name: Publish exact tag commit and capture digest
         id: image
         uses: docker/build-push-action@v6
