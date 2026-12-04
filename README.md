@@ -2,7 +2,7 @@
 
 A privacy-first delivery SDK for applications that need reliable requests across explicitly configured origins.
 
-**Status: early development; not a stable production release.** The repository now includes a TypeScript Web SDK, bounded IndexedDB offline queue, Ed25519 policy verification and publisher, a Rust/Axum collector with transactional DuckDB storage, read-only metrics dashboard, benchmark and network-fault tooling, a Node.js SDK, and an optional OpenTelemetry Collector gateway. OTLP protobuf/gRPC is gateway-based, not native Rust collector support. Production readiness still requires verified deployment TLS, backup/restore drills, single-tenant deployment boundaries, sustained benchmarks, and complete current-SHA CI gates.
+**Status: early development; local/self-hosted acceptance is in progress.** The repository includes a TypeScript Web SDK, bounded IndexedDB offline queue, Ed25519 policy verification and publisher, a Rust/Axum collector with transactional DuckDB storage, read-only metrics dashboard, benchmark and network-fault tooling, a Node.js SDK, and an optional OpenTelemetry Collector gateway. OTLP protobuf/gRPC is gateway-based, not native Rust collector support. A local/self-hosted release requires exact-SHA CI, reproducible workstation builds, Docker Compose smoke/recovery, tenant-isolation and backup/restore evidence, and a three-trial workstation benchmark. Internet-facing production deployment is a separate optional profile that additionally requires real DNS/TLS, independent backup storage, target-hardware capacity validation, runtime security review, and operational ownership.
 
 ## Principles
 
@@ -42,6 +42,69 @@ The Axum service accepts versioned telemetry batches at `POST /v1/telemetry/batc
 
 **HTTP 202 is returned only after the complete batch commits in DuckDB.** The DuckDB file is the recovery source of truth. On graceful shutdown, the collector drains the queue and writes an fsynced Parquet snapshot using a temporary file and atomic rename. An abrupt stop can leave the Parquet snapshot stale, but committed DuckDB transactions are used for restart recovery. The protocol is at-least-once by default. When the client supplies `Idempotency-Key`, the collector stores the key and exact request-body digest in the same DuckDB transaction; replaying the same key and bytes returns 202 without a second insert, while reusing the key with different bytes returns 409. This deduplication is bounded by the configured retention window. Requests without the header can create duplicates after an ambiguous network outcome. See [collector/README.md](collector/README.md) for environment variables, delivery semantics, and operational boundaries.
 
+The default Compose stack also serves the read-only dashboard at `http://127.0.0.1:8081`; enter the bearer token in the page to view authenticated metrics through a same-origin proxy. The dashboard and collector ports bind to loopback only. The one-command workstation evidence rehearsal is `bash scripts/workstation-readiness.sh` (Stages 0, 1, and 3); it writes sanitized receipts under `workstation-evidence/` and cleans up its disposable benchmark project on exit.
+
+## Run locally with Docker Compose
+
+Requirements: Docker Engine with the Compose plugin, and OpenSSL (or another secure way to generate a random token). No cloud account, public domain, or paid service is required.
+
+From a clean checkout:
+
+```sh
+export COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)"
+docker compose up --build -d
+docker compose ps
+curl --fail --silent --show-error http://127.0.0.1:8080/healthz
+curl --fail --silent --show-error http://127.0.0.1:8080/readyz
+curl --fail --silent --show-error \
+  -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" \
+  http://127.0.0.1:8080/metrics
+```
+
+Send a minimized test batch (HTTP 202 means the batch committed):
+
+```sh
+curl --silent --show-error --output /dev/null --write-out 'HTTP %{http_code}\n' \
+  -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: local-quickstart-1' \
+  --data '{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":0,"outcome":"success","durationMs":12,"status":200}]}' \
+  http://127.0.0.1:8080/v1/telemetry/batches
+```
+
+Follow logs with `docker compose logs -f collector`. Stop with `docker compose down` when finished.
+
+The Compose profile publishes the collector on **127.0.0.1 only**. This is a local-development endpoint, not an internet-facing deployment. Keep the generated token in your shell environment; do not commit it or paste it into logs/issues. The named `collector-data` volume persists across container recreation.
+
+To stop the service while preserving data:
+
+```sh
+docker compose down
+```
+
+To remove the containers **and permanently delete the local database volume** (destructive):
+
+```sh
+docker compose down --volumes
+```
+
+For ingestion examples, backup/restore, optional TLS ingress, and the one-process/one-volume/one-credential tenant boundary, see [collector operations](collector/README.md) and [Backup, Restore, and TLS Deployment](docs/backup-restore-tls.md). Do not expose port 8080 directly to a LAN or the internet; use the documented TLS/reverse-proxy profile and its operator prerequisites.
+
+## Linux workstation evidence runner
+
+
+The Linux runner is a prebuilt, source-pinned GHCR image. No repository clone or host-side language toolchain is required. The host needs Bash, curl, Docker Engine, and a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`.
+
+Run from any directory on Linux:
+
+```bash
+export GH_TOKEN='YOUR_GITHUB_PAT'
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'
+```
+
+The launcher authenticates to private GHCR using an ephemeral Docker config, pulls the immutable runner image, and executes the repository snapshot already baked into it. It does not clone this repository or install host packages. The runner executes Stages 0, 1 and 3, uploads sanitized JSON receipts to a uniquely tagged draft prerelease, and comments on Issue #31. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
+
+
 ## Development
 
 Requirements: Node.js 22+, pnpm 9+; Rust stable for the collector.
@@ -56,19 +119,6 @@ cargo clippy --manifest-path collector/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path collector/Cargo.toml
 cargo build --release --manifest-path collector/Cargo.toml
 ```
-
-## Linux workstation evidence runner
-
-The Linux runner is a prebuilt, source-pinned GHCR image. No repository clone or host-side language toolchain is required. The host needs Bash, curl, Docker Engine, and a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`.
-
-Run from any directory on Linux:
-
-```bash
-export GH_TOKEN='YOUR_GITHUB_PAT'
-bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'
-```
-
-The launcher authenticates to private GHCR using an ephemeral Docker config, pulls the immutable runner image, and executes the repository snapshot already baked into it. It does not clone this repository or install host packages. The runner executes Stages 0, 1 and 3, uploads sanitized JSON receipts to a uniquely tagged draft prerelease, and comments on Issue #31. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
 
 ## Offline browser delivery
 
