@@ -1,0 +1,30 @@
+services:
+  collector:
+    image: ${RELEASE_IMAGE:?set RELEASE_IMAGE to repository@sha256:digest}
+    restart: unless-stopped
+    environment:
+      COLLECTOR_BIND: "0.0.0.0:8080"
+      COLLECTOR_DATABASE_PATH: "/data/collector.duckdb"
+      COLLECTOR_PARQUET_PATH: "/data/telemetry.parquet"
+      COLLECTOR_BEARER_TOKEN: ${COLLECTOR_BEARER_TOKEN:?set a test-only bearer token}
+      COLLECTOR_RATE_CAPACITY: "100"
+      COLLECTOR_RATE_PER_SECOND: "100"
+    volumes:
+      - collector-release-smoke-data:/data
+    ports:
+      - "127.0.0.1:18080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+volumes:
+  collector-release-smoke-data:
