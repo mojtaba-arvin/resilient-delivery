@@ -46,7 +46,7 @@ test("fetches public results through canonical API and normalizes response", asy
     };
   });
   assert.equal(requested.origin, "https://atlas.ripe.net");
-  assert.equal(requested.searchParams.get("start"), "100");
+  assert.equal(requested.searchParams.get("start"), new Date(100_000).toISOString());
   assert.equal(requested.searchParams.get("public_only"), "1");
   assert.equal(report.rows[0].avg_rtt_ms, 12);
   assert.equal(JSON.stringify(report).includes("203.0.113.8"), false);
