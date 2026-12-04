@@ -11,6 +11,8 @@ test("normalizes public measurements and aggregates without persistent probe ide
     { timestamp: 100, avg: 20, min: 10, max: 30, sent: 10, rcvd: 8, prb_id: 123, from: "192.0.2.1" },
     { timestamp: 100, avg: 40, min: 30, max: 50, sent: 10, rcvd: 10, prb_id: 456, from: "198.51.100.2" },
     { timestamp: 101, avg: 15, min: 10, max: 20, sent: 10, rcvd: 10 },
+    { timestamp: 99, avg: 12, min: 10, max: 15, sent: 10, rcvd: 10 },
+    { timestamp: 150, avg: null, min: 10, max: 15, sent: 10, rcvd: 10 },
   ], "12345", 100, 101);
 
   assert.equal(report.rows.length, 2);
@@ -99,6 +101,70 @@ test("fails with a bounded diagnostic after repeated RIPE Atlas throttling", asy
     /remained rate-limited.*3 attempts/,
   );
   assert.equal(attempts, 3);
+});
+
+test("rejects a missing result collection and skips malformed observations", () => {
+  assert.throws(() => normalizeResults(null, "12345", 100, 200), /must be an array/);
+  const report = normalizeResults([
+    { timestamp: 150, avg: 12, min: 10, max: 15, sent: 10, rcvd: 10 },
+    { timestamp: 151, avg: "invalid", min: 10, max: 15, sent: 10, rcvd: 10 },
+    { timestamp: 152, avg: 12, min: 10, max: 15, sent: 10, rcvd: 10 },
+  ], "12345", 100, 200);
+  assert.equal(report.rows.length, 1);
+  assert.equal(report.rows[0].timestamp, 150);
+});
+
+test("follows same-origin pagination and aggregates subsequent pages", async () => {
+  let page = 0;
+  const report = await fetchMeasurement("1009", 100, 200, async url => {
+    page += 1;
+    if (page === 1) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          results: [{ timestamp: 150, avg: 10, min: 8, max: 12, sent: 4, rcvd: 4 }],
+          next: "/api/v2/measurements/1009/results/?page=2",
+        }),
+      };
+    }
+    assert.equal(url.origin, "https://atlas.ripe.net");
+    return {
+      ok: true,
+      status: 200,
+      json: async () => [
+        { timestamp: 150, avg: 20, min: 18, max: 22, sent: 4, rcvd: 3 },
+      ],
+    };
+  });
+  assert.equal(page, 2);
+  assert.equal(report.rows[0].avg_rtt_ms, 15);
+  assert.equal(report.rows[0].sample_count, 2);
+});
+
+test("retries bounded RIPE Atlas 503 responses", async () => {
+  let attempts = 0;
+  const report = await fetchMeasurement(
+    "1009",
+    100,
+    200,
+    async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return { ok: false, status: 503, headers: { get: () => null } };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [
+          { timestamp: 150, avg: 10, min: 8, max: 12, sent: 4, rcvd: 4 },
+        ],
+      };
+    },
+    async () => {},
+  );
+  assert.equal(attempts, 2);
+  assert.equal(report.rows.length, 1);
 });
 
 test("rejects pagination links outside RIPE Atlas origin", async () => {
