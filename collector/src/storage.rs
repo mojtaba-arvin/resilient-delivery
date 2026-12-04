@@ -264,20 +264,48 @@ pub fn export_parquet(
         fs::remove_file(&temporary)?;
     }
 
-    let escaped = temporary.to_string_lossy().replace('\'', "''");
-    let sql = format!(
-        "COPY (SELECT schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
-    );
-    connection.execute_batch(&sql)?;
-    File::open(&temporary)?.sync_all()?;
-    fs::rename(&temporary, destination)?;
-    if let Some(parent) = destination
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        File::open(parent)?.sync_all()?;
+    let result = (|| {
+        let escaped = temporary.to_string_lossy().replace('\\'', "''");
+        let sql = format!(
+            "COPY (SELECT schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+        );
+        connection.execute_batch(&sql)?;
+        File::open(&temporary)?.sync_all()?;
+        fs::rename(&temporary, destination)?;
+        if let Some(parent) = destination
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            File::open(parent)?.sync_all()?;
+        }
+        Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+    })();
+
+    if result.is_err() && temporary.exists() {
+        let _ = fs::remove_file(&temporary);
     }
-    Ok(())
+    result
+}
+
+/// Rebuilds the Parquet snapshot from a restored DuckDB source of truth.
+/// The collector must be stopped and all other database connections closed.
+pub fn regenerate_parquet(
+    database_path: impl AsRef<Path>,
+    destination: impl AsRef<Path>,
+) -> Result<u64, Box<dyn std::error::Error + Send + Sync>> {
+    let database_path = database_path.as_ref();
+    if !database_path.is_file() {
+        return Err(format!(
+            "restored DuckDB database does not exist: {}",
+            database_path.display()
+        )
+        .into());
+    }
+    let connection = Connection::open(database_path)?;
+    let row_count: i64 =
+        connection.query_row("SELECT COUNT(*) FROM observations", [], |row| row.get(0))?;
+    export_parquet(&connection, destination)?;
+    Ok(row_count as u64)
 }
 
 fn temporary_path(destination: &Path) -> PathBuf {
@@ -579,4 +607,63 @@ mod tests {
         assert_eq!(count, 0);
         fs::remove_dir_all(directory).unwrap();
     }
+    #[test]
+    fn regenerate_parquet_rebuilds_snapshot_from_restored_database() {
+        let directory = test_dir();
+        let stale_database = directory.join("stale.duckdb");
+        let restored_database = directory.join("restored.duckdb");
+        let parquet = directory.join("telemetry.parquet");
+
+        {
+            let mut connection = open_store(&stale_database).unwrap();
+            persist_batch(&mut connection, &sample_batch()).unwrap();
+            persist_batch(&mut connection, &sample_batch()).unwrap();
+            export_parquet(&connection, &parquet).unwrap();
+        }
+        {
+            let mut connection = open_store(&restored_database).unwrap();
+            persist_batch(&mut connection, &sample_batch()).unwrap();
+            connection.execute_batch("CHECKPOINT;").unwrap();
+        }
+
+        let rows = regenerate_parquet(&restored_database, &parquet).unwrap();
+        assert_eq!(rows, 1);
+
+        let connection = Connection::open(&restored_database).unwrap();
+        let parquet_sql_path = parquet.to_string_lossy().replace('\\'', "''");
+        let count: i64 = connection
+            .query_row(
+                &format!("SELECT COUNT(*) FROM read_parquet('{parquet_sql_path}')"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let duration: u32 = connection
+            .query_row(
+                &format!("SELECT duration_ms FROM read_parquet('{parquet_sql_path}')"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(duration, 42);
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn failed_parquet_export_preserves_previous_snapshot() {
+        let directory = test_dir();
+        let database = directory.join("missing-observations.duckdb");
+        let parquet = directory.join("telemetry.parquet");
+        fs::write(&parquet, b"previous-valid-snapshot").unwrap();
+        let connection = Connection::open(&database).unwrap();
+
+        assert!(export_parquet(&connection, &parquet).is_err());
+        assert_eq!(fs::read(&parquet).unwrap(), b"previous-valid-snapshot");
+        assert!(!temporary_path(&parquet).exists());
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
 }
