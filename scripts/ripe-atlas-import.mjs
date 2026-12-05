@@ -10,6 +10,7 @@ const MAX_PAGES = 100;
 export function normalizeResults(results, measurementId, start, stop) {
   if (!Array.isArray(results)) throw new TypeError("RIPE Atlas results must be an array");
   const buckets = new Map();
+  const seenProbeObservations = new Map();
   for (const result of results) {
     const timestamp = Number(result.timestamp);
     if ([result.avg, result.min, result.max].some(
@@ -25,6 +26,23 @@ export function normalizeResults(results, measurementId, start, stop) {
     const lossRate = Number.isFinite(sent) && sent > 0 && Number.isFinite(received)
       ? Math.min(1, Math.max(0, (sent - received) / sent))
       : null;
+    const probeId = result.prb_id;
+    if (probeId !== undefined && probeId !== null && String(probeId) !== "") {
+      const observationKey = `${timestamp}:${String(probeId)}`;
+      const fingerprint = JSON.stringify([
+        avg, min, max,
+        Number.isFinite(sent) ? sent : null,
+        Number.isFinite(received) ? received : null,
+      ]);
+      const previous = seenProbeObservations.get(observationKey);
+      if (previous !== undefined) {
+        if (previous !== fingerprint) {
+          throw new Error("RIPE Atlas returned conflicting observations for one probe and timestamp");
+        }
+        continue;
+      }
+      seenProbeObservations.set(observationKey, fingerprint);
+    }
     const bucket = buckets.get(timestamp) ?? {
       timestamp,
       avgRttTotal: 0,
@@ -125,6 +143,18 @@ export async function fetchMeasurement(
       }
       for (const result of payload.results) allResults.push(result);
       nextUrl = payload.next ? new URL(payload.next, API_ORIGIN) : null;
+      if (nextUrl && nextUrl.origin === API_ORIGIN) {
+        const requiredParams = ["start", "stop", "format", "public_only"];
+        const canonical = nextUrl.pathname === firstUrl.pathname
+          && !nextUrl.username && !nextUrl.password && !nextUrl.hash
+          && requiredParams.every(name => (
+            nextUrl.searchParams.getAll(name).length === 1
+            && nextUrl.searchParams.get(name) === firstUrl.searchParams.get(name)
+          ));
+        if (!canonical) {
+          throw new Error("RIPE Atlas pagination URL is not canonical for the requested measurement");
+        }
+      }
     }
   }
   if (nextUrl) throw new Error(`RIPE Atlas pagination exceeded ${MAX_PAGES} pages`);
