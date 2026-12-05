@@ -16,7 +16,7 @@ From any directory, dispatch the multi-architecture image workflow against this 
 
 ```sh
 gh workflow run workstation-runner-image.yml \
-  --repo mojtaba-arvin/resilient-delivery \\
+  --repo mojtaba-arvin/resilient-delivery \
   --ref feat/issue-93-macos-workstation-runner-current-main
 ```
 
