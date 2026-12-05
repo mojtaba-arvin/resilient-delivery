@@ -44,6 +44,10 @@ The Axum service accepts versioned telemetry batches at `POST /v1/telemetry/batc
 
 The default Compose stack also serves the read-only dashboard at `http://127.0.0.1:8081`; enter the bearer token in the page to view authenticated metrics through a same-origin proxy. The dashboard and collector ports bind to loopback only. The one-command workstation evidence rehearsal is `bash scripts/workstation-readiness.sh` (Stages 0, 1, and 3); it writes sanitized receipts under `workstation-evidence/` and cleans up its disposable benchmark project on exit.
 
+### Experimental macOS workstation runner
+
+A no-checkout Docker Desktop launcher is available for Intel and Apple Silicon Macs. It requires Docker Desktop 4.34+ with host networking enabled and records the host architecture in the evidence. This path remains experimental until the exact immutable-image command has been exercised on both Intel and Apple Silicon owner workstations. See [the macOS workstation runner guide](docs/macos-workstation-runner.md).
+
 ## Run locally with Docker Compose
 
 Requirements: Docker Engine with the Compose plugin, and OpenSSL (or another secure way to generate a random token). No cloud account, public domain, or paid service is required.

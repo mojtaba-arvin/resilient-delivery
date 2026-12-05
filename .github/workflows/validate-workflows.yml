@@ -29,6 +29,8 @@ jobs:
           go-version: "1.24.x"
       - name: Test workstation baseline evidence runner
         run: node --test scripts/workstation-baseline.test.mjs
+      - name: Test experimental macOS workstation launcher with mocked Docker Desktop
+        run: node --test scripts/workstation-readiness-launcher.test.mjs
       - name: Validate workstation readiness shell runners
         run: bash -n scripts/workstation-readiness.sh scripts/workstation-readiness-runner.sh
       - name: Test trusted policy workflow security boundary
