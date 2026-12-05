@@ -15,7 +15,7 @@ The workstation runner uses a Linux container image to keep Node, pnpm, Rust/Car
 From any directory, dispatch the multi-architecture image workflow against this PR branch:
 
 ```sh
-gh workflow run workstation-runner-image.yml \\
+gh workflow run workstation-runner-image.yml \
   --repo mojtaba-arvin/resilient-delivery \\
   --ref feat/issue-93-macos-workstation-runner-current-main
 ```
