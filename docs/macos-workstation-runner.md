@@ -27,7 +27,7 @@ Wait for that run to succeed, then use its exact `head_sha` as `SOURCE_SHA` belo
 Use an immutable runner image tag built from the same source commit as the launcher. For this draft PR, first dispatch the image workflow from the PR branch; non-main dispatches publish only `sha-<commit>` and never move `latest`:
 
 ```sh
-export SOURCE_SHA="REPLACE_WITH_FULL_40_CHARACTER_MAIN_SHA"
+export SOURCE_SHA="REPLACE_WITH_EXACT_40_CHARACTER_WORKFLOW_HEAD_SHA"
 export GH_TOKEN
 export WORKSTATION_RUNNER_IMAGE="ghcr.io/mojtaba-arvin/resilient-delivery-workstation:sha-$SOURCE_SHA"
 export WORKSTATION_ISSUE_NUMBER=93
