@@ -1,0 +1,54 @@
+name: RIPE Atlas importer tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/ripe-atlas-import.mjs"
+      - "scripts/ripe-atlas-import.test.mjs"
+      - "docs/ripe-atlas-import.md"
+      - ".github/workflows/ripe-atlas-import.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ripe-atlas-import-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test scripts/ripe-atlas-import.test.mjs
+
+  public-data-smoke:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/issue-102-ripe-atlas-importer' || github.event.pull_request.head.ref == 'feat/issue-102-ripe-atlas-importer-clean')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Fetch a bounded anonymous public RIPE Atlas measurement
+        run: |
+          stop="$(date -u +%s)"
+          start="$((stop - 900))"
+          node scripts/ripe-atlas-import.mjs 1009 "$start" "$stop" /tmp/ripe-atlas-1009.json
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const report = JSON.parse(readFileSync("/tmp/ripe-atlas-1009.json", "utf8"));
+            if (report.measurement_id !== "1009" || report.rows.length === 0) {
+              throw new Error("Expected non-empty public results for built-in measurement 1009");
+            }
+            if (report.rows.some(row => !Number.isFinite(row.avg_rtt_ms) || row.sample_count < 1)) {
+              throw new Error("Public measurement contains invalid normalized rows");
+            }
+            console.log(JSON.stringify({ measurement_id: report.measurement_id, rows: report.rows.length, sample_count: report.rows.reduce((sum, row) => sum + row.sample_count, 0) }));
+          '
+          sha256sum /tmp/ripe-atlas-1009.json

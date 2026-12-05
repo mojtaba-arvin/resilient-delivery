@@ -1,0 +1,77 @@
+# Prebuilt Linux workstation runner. All tool installation happens at image build time.
+FROM docker:27-cli AS docker-cli
+
+FROM node:22-bookworm-slim
+ARG RUST_VERSION=1.89.0
+ARG TARGETARCH
+ENV CARGO_HOME=/usr/local/cargo \
+    RUSTUP_HOME=/usr/local/rustup \
+    PATH=/usr/local/cargo/bin:/usr/local/bin:$PATH \
+    CXXFLAGS="-include cstdint" \
+    CARGO_BUILD_JOBS=2 \
+    CMAKE_BUILD_PARALLEL_LEVEL=2 \
+    CARGO_TARGET_DIR=/tmp/workstation-cargo-target \
+    COREPACK_HOME=/usr/local/share/corepack
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+      bash ca-certificates curl git openssl python3 build-essential cmake clang \
+      pkg-config libssl-dev libclang-dev jq tar gzip coreutils util-linux procps \
+    && install -d -m 0755 /etc/apt/keyrings \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+      -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends gh \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+RUN install -d -m 0755 /usr/libexec/docker/cli-plugins \
+    && case "${TARGETARCH}" in \
+      amd64) compose_arch=x86_64 ;; \
+      arm64) compose_arch=aarch64 ;; \
+      *) echo "Unsupported workstation image architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl --proto '=https' --tlsv1.2 -fsSL \
+      "https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-${compose_arch}" \
+      -o /usr/libexec/docker/cli-plugins/docker-compose \
+    && chmod 0755 /usr/libexec/docker/cli-plugins/docker-compose
+
+RUN corepack enable \
+    && corepack prepare pnpm@9.15.9 --activate
+
+# Pre-install the locked Node workspace dependencies into the image.
+WORKDIR /opt/workstation-deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY sdk-web/package.json ./sdk-web/package.json
+RUN pnpm install --frozen-lockfile
+
+# Pre-fetch every locked Rust crate into the image's Cargo cache.
+COPY collector/Cargo.toml collector/Cargo.lock ./collector/
+# Cargo requires at least one package target even when only fetching the lockfile.
+# The real source tree is copied into /opt/resilient-delivery later in this image.
+RUN mkdir -p collector/src && printf 'fn main() {}\n' > collector/src/main.rs
+RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain ${RUST_VERSION} --component rustfmt --component clippy \
+    && cargo install cargo-audit --locked \
+    && cargo fetch --locked --manifest-path collector/Cargo.toml \
+    && node --version \
+    && pnpm --version \
+    && rustc --version \
+    && cargo --version \
+    && cargo audit --version \
+    && docker --version \
+    && docker compose version
+
+ENV CARGO_NET_OFFLINE=true
+
+ARG SOURCE_COMMIT=unknown
+ENV WORKSTATION_SOURCE_COMMIT=${SOURCE_COMMIT}
+LABEL org.opencontainers.image.revision=${SOURCE_COMMIT}
+COPY . /opt/resilient-delivery
+RUN ln -s /opt/workstation-deps/node_modules /opt/resilient-delivery/node_modules \
+    && chmod 0755 /opt/resilient-delivery/scripts/workstation-readiness-runner.sh
+WORKDIR /opt/resilient-delivery
+ENTRYPOINT ["/opt/resilient-delivery/scripts/workstation-readiness-runner.sh"]
