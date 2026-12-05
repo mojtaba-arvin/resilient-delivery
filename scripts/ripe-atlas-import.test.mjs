@@ -36,6 +36,30 @@ test("rejects malformed measurement IDs and time windows", () => {
   assert.throws(() => buildResultsUrl("123", 200, 100), /increasing/);
 });
 
+test("deduplicates repeated probe observations without retaining probe identifiers", () => {
+  const report = normalizeResults([
+    { timestamp: 100, avg: 20, min: 10, max: 30, sent: 10, rcvd: 8, prb_id: 123 },
+    { timestamp: 100, avg: 20, min: 10, max: 30, sent: 10, rcvd: 8, prb_id: 123 },
+    { timestamp: 100, avg: 40, min: 30, max: 50, sent: 10, rcvd: 10, prb_id: 456 },
+  ], "1009", 100, 100);
+  assert.deepEqual(report.rows[0], {
+    timestamp: 100,
+    avg_rtt_ms: 30,
+    min_rtt_ms: 10,
+    max_rtt_ms: 50,
+    packet_loss_rate: 0.1,
+    sample_count: 2,
+  });
+  assert.doesNotMatch(JSON.stringify(report), /prb_id|123|456/);
+});
+
+test("rejects conflicting duplicate probe observations", () => {
+  assert.throws(() => normalizeResults([
+    { timestamp: 100, avg: 20, min: 10, max: 30, sent: 10, rcvd: 8, prb_id: 123 },
+    { timestamp: 100, avg: 21, min: 10, max: 30, sent: 10, rcvd: 8, prb_id: 123 },
+  ], "1009", 100, 100), /conflicting observations/);
+});
+
 test("fetches public results through canonical API and normalizes response", async () => {
   let requested;
   const report = await fetchMeasurement("12345", 100, 200, async url => {
@@ -119,12 +143,14 @@ test("follows same-origin pagination and aggregates subsequent pages", async () 
   const report = await fetchMeasurement("1009", 100, 200, async url => {
     page += 1;
     if (page === 1) {
+      const next = new URL(url);
+      next.searchParams.set("page", "2");
       return {
         ok: true,
         status: 200,
         json: async () => ({
           results: [{ timestamp: 150, avg: 10, min: 8, max: 12, sent: 4, rcvd: 4 }],
-          next: "/api/v2/measurements/1009/results/?page=2",
+          next: next.toString(),
         }),
       };
     }
@@ -165,6 +191,27 @@ test("retries bounded RIPE Atlas 503 responses", async () => {
   );
   assert.equal(attempts, 2);
   assert.equal(report.rows.length, 1);
+});
+
+test("rejects same-origin pagination links that change the measurement endpoint or window", async () => {
+  await assert.rejects(
+    fetchMeasurement("1009", 100, 200, async url => {
+      const next = new URL(url);
+      next.pathname = "/api/v2/measurements/9999/results/";
+      next.searchParams.set("page", "2");
+      return { ok: true, json: async () => ({ results: [], next: next.toString() }) };
+    }),
+    /pagination URL is not canonical/,
+  );
+  await assert.rejects(
+    fetchMeasurement("1009", 100, 200, async url => {
+      const next = new URL(url);
+      next.searchParams.set("start", new Date(101_000).toISOString());
+      next.searchParams.set("page", "2");
+      return { ok: true, json: async () => ({ results: [], next: next.toString() }) };
+    }),
+    /pagination URL is not canonical/,
+  );
 });
 
 test("rejects pagination links outside RIPE Atlas origin", async () => {
