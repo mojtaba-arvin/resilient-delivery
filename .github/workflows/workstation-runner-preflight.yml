@@ -1,4 +1,4 @@
-name: Validate no-checkout workstation runner and upload preflight evidence
+name: Validate no-checkout workstation runner (bounded CI preflight)
 
 on:
   workflow_run:
@@ -6,9 +6,8 @@ on:
     types: [completed]
 
 permissions:
-  contents: write
+  contents: read
   packages: read
-  issues: write
 
 concurrency:
   group: workstation-runner-preflight-${{ github.event.workflow_run.head_sha }}
@@ -16,9 +15,12 @@ concurrency:
 
 jobs:
   no-checkout-preflight:
-    timeout-minutes: 180
+    timeout-minutes: 30
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
+    env:
+      WORKSTATION_CI_PREFLIGHT: "1"
+      WORKSTATION_UPLOAD: "0"
     steps:
       - name: Fetch and syntax-check the exact published launcher (without checkout)
         env:
@@ -27,7 +29,7 @@ jobs:
           set -Eeuo pipefail
           curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SOURCE_SHA}/scripts/workstation-readiness.sh" -o /tmp/workstation-readiness.sh
           bash -n /tmp/workstation-readiness.sh
-      - name: Execute the operator's no-checkout command and upload preflight receipts
+      - name: Run bounded CI preflight (no owner receipts or release upload)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKSTATION_RUNNER_IMAGE: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:sha-${{ github.event.workflow_run.head_sha }}
@@ -36,3 +38,19 @@ jobs:
         run: |
           set -Eeuo pipefail
           curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${{ github.event.workflow_run.head_sha }}/scripts/workstation-readiness.sh" | bash
+
+      - name: Summarize hosted preflight boundary
+        if: always()
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          {
+            echo "## Workstation runner preflight"
+            echo ""
+            echo "- Context: GitHub-hosted bounded CI preflight"
+            echo "- Source SHA: \`$SOURCE_SHA\`"
+            echo "- Docker daemon, source-pinned runner image, baked toolchain and Compose configuration: preflight only"
+            echo "- Owner-workstation Stages 0, 1 and 3: **not run**"
+            echo "- Owner-workstation receipts: **not collected**"
+            echo "- Draft evidence release upload: **disabled**"
+          } >> "$GITHUB_STEP_SUMMARY"
