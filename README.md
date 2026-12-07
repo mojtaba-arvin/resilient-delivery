@@ -171,3 +171,8 @@ The adapter reads and conditionally advances the version in one IndexedDB `readw
 See [the release-readiness checklist](docs/release-readiness.md) before any production deployment or release. The [zero-infrastructure release path](docs/zero-infrastructure-release-path.md) describes the no-spend work that can be completed before provisioning a target environment. Also see [GOVERNANCE.md](GOVERNANCE.md), [SECURITY.md](SECURITY.md), and [docs/architecture.md](docs/architecture.md).
 
 
+
+
+## Data enablement roadmap
+
+This repository's BYOD, self-hosted data intake, qualification, provenance, and evaluation decisions are recorded in the [data enablement adoption roadmap](docs/data-enablement-roadmap.md). The shared architecture principles are maintained in [commands](https://github.com/mojtaba-arvin/commands/blob/main/docs/data-enablement-architecture.md); implementation remains repository-owned.
