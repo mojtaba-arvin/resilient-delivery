@@ -14,7 +14,8 @@ The input must contain exactly these fields (unknown fields are rejected):
     "measurement_method": "icmp_ping",
     "provenance": {
       "kind": "operator_supplied",
-      "label": "office-baseline"
+      "label": "baseline-01",
+      "vantage": "office"
     }
   },
   "collection_window": {
@@ -24,6 +25,7 @@ The input must contain exactly these fields (unknown fields are rejected):
   "timestamp_unit": "unix_ms",
   "rtt_unit": "ms",
   "packet_loss_unit": "ratio",
+  "target_identity_policy": "aggregate_only_no_target_identifiers",
   "rows": [
     {
       "timestamp_ms": 1700000000000,
@@ -40,7 +42,9 @@ The input must contain exactly these fields (unknown fields are rejected):
 - Timestamps are Unix epoch milliseconds and must be strictly increasing and inside the declared collection window.
 - RTT values are finite, non-negative milliseconds and must satisfy min ≤ average ≤ max.
 - Packet loss is a ratio in [0, 1]; sample counts are positive integers.
-- The method is a short lowercase identifier. The provenance label is a non-identifying lowercase slug.
+- The method is a short lowercase identifier. The provenance label must use the non-identifying `baseline-<slug>` form; it cannot contain a hostname, address, URL, credential or customer identifier.
+- Vantage is a coarse operator-declared category: `home`, `office`, `lab`, `cloud_region`, `campus` or `other`. It is not independently verified.
+- `target_identity_policy` must be `aggregate_only_no_target_identifiers`; target and route identifiers are excluded from the package and report.
 - The file is limited to 4 MiB and 100,000 rows. The package must contain at least one row.
 - The importer adds SHA-256 integrity metadata for the canonical rows and normalized package. If input integrity metadata is supplied, every digest and byte count is verified before output.
 
@@ -55,10 +59,10 @@ node scripts/network-measurement-package.mjs import ./measurements.json ./measur
 node scripts/network-measurement-package.mjs validate ./measurements.normalized.json
 ```
 
-Import writes a normalized, content-addressed package to the explicit output path with owner-only permissions. Publication refuses to replace an existing file and uses a same-directory temporary file plus atomic no-overwrite linking. Keep the input and normalized output in a private local directory. The CLI prints only a summary and digests, not source rows or file paths.
+Import writes a normalized, content-addressed package to the explicit output path with owner-only permissions. Publication refuses to replace an existing file and uses a same-directory temporary file plus atomic no-overwrite linking. Keep the input and normalized output in a private local directory. The CLI prints only a summary and digests, not source rows or file paths; filesystem failures use content-free messages and do not echo local paths.
 
 ## Qualification boundary
 
-A valid package is qualified for **descriptive baseline analysis only**, within its declared measurement method and collection window. It does not prove SDK failover, retry correctness, idempotency, offline delivery, collector durability, production availability, SLOs, capacity, or representative route coverage. Those require controlled Toxiproxy/netem experiments and the separate SDK/collector acceptance evidence.
+A valid package is qualified for **descriptive baseline analysis only**, within its declared measurement method, coarse vantage category and collection window. The report identifies the source classification, operator-declared method/vantage, and target-identity exclusion policy. Target and route identifiers are not retained, so route/target coverage cannot be inferred. Method and vantage are operator-declared, not independently verified. It does not prove SDK failover, retry correctness, idempotency, offline delivery, collector durability, production availability, SLOs, capacity, or representative route coverage. Those require controlled Toxiproxy/netem experiments and the separate SDK/collector acceptance evidence.
 
 The package is never sent to `/v1/telemetry/batches`. It remains distinct from customer telemetry, collector benchmark receipts, controlled fault-injection outputs, and RIPE Atlas observations. RIPE Atlas terms and its existing ephemeral/research-only handling are unchanged.
