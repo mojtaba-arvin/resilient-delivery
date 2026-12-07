@@ -160,7 +160,7 @@ test("rejects invalid RTT ordering, loss ratios, sample counts, units, and prove
 
   const missingProvenance = validPackage();
   delete missingProvenance.source.provenance;
-  assert.throws(() => validateMeasurementPackage(missingProvenance), /missing required field/);
+  assert.throws(() => validateMeasurementPackage(missingProvenance), /source\.provenance must be an object/);
 
   const missingVantage = validPackage();
   delete missingVantage.source.provenance.vantage;
