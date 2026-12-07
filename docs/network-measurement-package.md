@@ -4,7 +4,7 @@ Resilient Delivery can import an operator-owned JSON file containing **already a
 
 ## Supported package v1
 
-The input must contain exactly these fields (unknown fields are rejected):
+The input must contain these required fields; `integrity` is optional, and unknown fields are rejected:
 
 ```json
 {
