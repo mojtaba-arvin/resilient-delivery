@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -21,12 +21,13 @@ function validPackage() {
     source: {
       classification: "user_owned_aggregate",
       measurement_method: "icmp_ping",
-      provenance: { kind: "operator_supplied", label: "office-baseline" },
+      provenance: { kind: "operator_supplied", label: "baseline-01", vantage: "office" },
     },
     collection_window: { start_epoch_ms: 1_700_000_000_000, stop_epoch_ms: 1_700_000_060_000 },
     timestamp_unit: "unix_ms",
     rtt_unit: "ms",
     packet_loss_unit: "ratio",
+    target_identity_policy: "aggregate_only_no_target_identifiers",
     rows: [
       {
         timestamp_ms: 1_700_000_000_000,
@@ -70,20 +71,40 @@ test("imports an offline package deterministically and validates its content dig
     assert.equal(firstSummary.package_sha256, validation.package_sha256);
     assert.equal(normalized.integrity.algorithm, "sha256");
     assert.equal(normalized.integrity.rows_size_bytes, Buffer.byteLength(JSON.stringify(normalized.rows)));
+    assert.equal(normalized.source.provenance.vantage, "office");
+    assert.equal(normalized.source.provenance.label, "baseline-01");
+    assert.equal(normalized.target_identity_policy, "aggregate_only_no_target_identifiers");
+    assert.equal(firstSummary.source.measurement_method_source, "operator_declared");
+    assert.equal(firstSummary.source.provenance.vantage, "office");
+    assert.equal(firstSummary.target_identity_policy, "aggregate_only_no_target_identifiers");
+    assert.ok(firstSummary.limitations.some(item => item.includes("route/target coverage cannot be inferred")));
     assert.equal((await stat(first)).mode & 0o777, 0o600);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("rejects unknown identifier and payload fields rather than exporting them", () => {
-  const withProbeId = validPackage();
-  withProbeId.rows[0].probe_id = 1234;
-  assert.throws(() => validateMeasurementPackage(withProbeId), /unknown field.*probe_id/);
-
-  const withAddress = validPackage();
-  withAddress.source.source_ip = "192.0.2.10";
-  assert.throws(() => validateMeasurementPackage(withAddress), /unknown field.*source_ip/);
+test("rejects identifier, endpoint, credential, and arbitrary payload fields without echoing their names", () => {
+  const cases = [
+    ["row", "probe_id", 1234],
+    ["source", "source_ip", "192.0.2.10"],
+    ["source", "private_hostname", "db.internal"],
+    ["source", "target_url", "https://private.example"],
+    ["source", "api_key", "secret-value"],
+    ["row", "payload", { customer_id: "private" }],
+  ];
+  for (const [location, key, value] of cases) {
+    const candidate = validPackage();
+    if (location === "row") candidate.rows[0][key] = value;
+    else candidate.source[key] = value;
+    assert.throws(
+      () => validateMeasurementPackage(candidate),
+      error => error instanceof TypeError
+        && /unknown field/.test(error.message)
+        && !error.message.includes(key)
+        && !error.message.includes(String(value)),
+    );
+  }
 });
 
 test("rejects malformed, duplicate, non-monotonic, and out-of-window timestamps", () => {
@@ -118,8 +139,20 @@ test("rejects invalid RTT ordering, loss ratios, sample counts, units, and prove
   assert.throws(() => validateMeasurementPackage(badUnit), /rtt_unit must be ms/);
 
   const badLabel = validPackage();
-  badLabel.source.provenance.label = "192-0-2-10";
-  assert.throws(() => validateMeasurementPackage(badLabel), /non-identifying lowercase slug/);
+  badLabel.source.provenance.label = "prod-db-01";
+  assert.throws(() => validateMeasurementPackage(badLabel), /non-identifying baseline slug/);
+
+  const badVantage = validPackage();
+  badVantage.source.provenance.vantage = "prod-db-01";
+  assert.throws(() => validateMeasurementPackage(badVantage), /coarse supported category/);
+
+  const badTargetPolicy = validPackage();
+  badTargetPolicy.target_identity_policy = "include-target-identifiers";
+  assert.throws(() => validateMeasurementPackage(badTargetPolicy), /target_identity_policy must equal/);
+
+  const missingTargetPolicy = validPackage();
+  delete missingTargetPolicy.target_identity_policy;
+  assert.throws(() => validateMeasurementPackage(missingTargetPolicy), /missing required field/);
 });
 
 test("rejects missing or mismatched integrity during package validation", async () => {
@@ -159,6 +192,49 @@ test("rejects oversized package files before parsing", async () => {
     const input = path.join(directory, "oversized.json");
     await writeFile(input, Buffer.alloc(MAX_PACKAGE_BYTES + 1, 0x20));
     await assert.rejects(importMeasurementPackage(input, path.join(directory, "out.json")), /package limit/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("rejects symlink input files", async () => {
+  const directory = await temporaryDirectory();
+  try {
+    const target = path.join(directory, "real.json");
+    const linkPath = path.join(directory, "linked.json");
+    await writeFile(target, JSON.stringify(validPackage()));
+    await symlink(target, linkPath);
+    await assert.rejects(validateMeasurementPackageFile(linkPath), /regular, non-symlink file/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("CLI filesystem failures never echo private input or output paths", async () => {
+  const directory = await temporaryDirectory();
+  try {
+    const privateDirectory = path.join(directory, "private-hostname-secret");
+    const missingInput = path.join(privateDirectory, "missing.json");
+    const missingResult = spawnSync(
+      process.execPath,
+      [script, "import", missingInput, path.join(privateDirectory, "result.json")],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(missingResult.status, 0);
+    assert.equal(missingResult.stderr.includes(directory), false);
+    assert.equal(missingResult.stderr.includes("private-hostname-secret"), false);
+    assert.equal(missingResult.stderr.includes("missing.json"), false);
+
+    const input = path.join(directory, "valid.json");
+    await writeFile(input, JSON.stringify(validPackage()));
+    const outputResult = spawnSync(
+      process.execPath,
+      [script, "import", input, path.join(privateDirectory, "result.json")],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(outputResult.status, 0);
+    assert.equal(outputResult.stderr.includes(directory), false);
+    assert.equal(outputResult.stderr.includes("private-hostname-secret"), false);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
