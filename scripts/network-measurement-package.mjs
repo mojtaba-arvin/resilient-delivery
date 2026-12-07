@@ -3,7 +3,7 @@
  * Offline importer for operator-owned, already aggregated network measurements.
  * This module never fetches remote data and never sends package contents anywhere.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { link, lstat, open, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -52,7 +52,6 @@ function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-import { createHash } from "node:crypto";
 
 export function normalizeMeasurementPackage(input) {
   exactKeys(input, ROOT_REQUIRED, ROOT_ALLOWED, "package");
@@ -209,20 +208,22 @@ async function writeNoReplace(outputPath, content) {
   const target = path.resolve(outputPath);
   const directory = path.dirname(target);
   const temporary = path.join(directory, `.${path.basename(target)}.${randomUUID()}.tmp`);
-  const handle = await open(temporary, "wx", 0o600);
   try {
-    await handle.writeFile(content, "utf8");
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-  try {
-    await link(temporary, target);
-  } catch (error) {
-    if (error && error.code === "EEXIST") {
-      throw new Error("output already exists; refusing to overwrite");
+    const handle = await open(temporary, "wx", 0o600);
+    try {
+      await handle.writeFile(content, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
     }
-    throw error;
+    try {
+      await link(temporary, target);
+    } catch (error) {
+      if (error && error.code === "EEXIST") {
+        throw new Error("output already exists; refusing to overwrite");
+      }
+      throw error;
+    }
   } finally {
     await unlink(temporary).catch(() => {});
   }
