@@ -126,6 +126,14 @@ test("rejects invalid RTT ordering, loss ratios, sample counts, units, and prove
   badRtt.rows[0].min_rtt_ms = 20;
   assert.throws(() => validateMeasurementPackage(badRtt), /min_rtt_ms <= avg_rtt_ms/);
 
+  const negativeRtt = validPackage();
+  negativeRtt.rows[0].min_rtt_ms = -1;
+  assert.throws(() => validateMeasurementPackage(negativeRtt), /finite number/);
+
+  const nonFiniteRtt = validPackage();
+  nonFiniteRtt.rows[0].avg_rtt_ms = Number.POSITIVE_INFINITY;
+  assert.throws(() => validateMeasurementPackage(nonFiniteRtt), /finite number/);
+
   const badLoss = validPackage();
   badLoss.rows[0].packet_loss_rate = 1.1;
   assert.throws(() => validateMeasurementPackage(badLoss), /packet_loss_rate/);
@@ -134,6 +142,10 @@ test("rejects invalid RTT ordering, loss ratios, sample counts, units, and prove
   badCount.rows[0].sample_count = 0;
   assert.throws(() => validateMeasurementPackage(badCount), /sample_count/);
 
+  const fractionalCount = validPackage();
+  fractionalCount.rows[0].sample_count = 1.5;
+  assert.throws(() => validateMeasurementPackage(fractionalCount), /sample_count/);
+
   const badUnit = validPackage();
   badUnit.rtt_unit = "seconds";
   assert.throws(() => validateMeasurementPackage(badUnit), /rtt_unit must be ms/);
@@ -141,6 +153,18 @@ test("rejects invalid RTT ordering, loss ratios, sample counts, units, and prove
   const badLabel = validPackage();
   badLabel.source.provenance.label = "prod-db-01";
   assert.throws(() => validateMeasurementPackage(badLabel), /non-identifying baseline slug/);
+
+  const addressLabel = validPackage();
+  addressLabel.source.provenance.label = "192.0.2.10";
+  assert.throws(() => validateMeasurementPackage(addressLabel), /non-identifying baseline slug/);
+
+  const missingProvenance = validPackage();
+  delete missingProvenance.source.provenance;
+  assert.throws(() => validateMeasurementPackage(missingProvenance), /missing required field/);
+
+  const missingVantage = validPackage();
+  delete missingVantage.source.provenance.vantage;
+  assert.throws(() => validateMeasurementPackage(missingVantage), /missing required field/);
 
   const badVantage = validPackage();
   badVantage.source.provenance.vantage = "prod-db-01";
@@ -192,6 +216,25 @@ test("rejects oversized package files before parsing", async () => {
     const input = path.join(directory, "oversized.json");
     await writeFile(input, Buffer.alloc(MAX_PACKAGE_BYTES + 1, 0x20));
     await assert.rejects(importMeasurementPackage(input, path.join(directory, "out.json")), /package limit/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("rejects malformed JSON without echoing the local input path", async () => {
+  const directory = await temporaryDirectory();
+  try {
+    const input = path.join(directory, "private-hostname-secret.json");
+    await writeFile(input, "{");
+    const result = spawnSync(
+      process.execPath,
+      [script, "validate", input],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /input is not valid JSON/);
+    assert.equal(result.stderr.includes(directory), false);
+    assert.equal(result.stderr.includes("private-hostname-secret"), false);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
