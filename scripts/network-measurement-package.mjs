@@ -12,9 +12,11 @@ import { fileURLToPath } from "node:url";
 export const MAX_PACKAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_ROWS = 100_000;
 
+const TARGET_IDENTITY_POLICY = "aggregate_only_no_target_identifiers";
+const ALLOWED_VANTAGES = new Set(["home", "office", "lab", "cloud_region", "campus", "other"]);
 const ROOT_REQUIRED = [
   "schema_version", "source", "collection_window", "timestamp_unit",
-  "rtt_unit", "packet_loss_unit", "rows",
+  "rtt_unit", "packet_loss_unit", "target_identity_policy", "rows",
 ];
 const ROOT_ALLOWED = [...ROOT_REQUIRED, "integrity"];
 const ROW_KEYS = [
@@ -30,7 +32,7 @@ function exactKeys(value, required, allowed, label) {
   if (!isRecord(value)) throw new TypeError(`${label} must be an object`);
   const unknown = Object.keys(value).filter(key => !allowed.includes(key));
   const missing = required.filter(key => !Object.hasOwn(value, key));
-  if (unknown.length) throw new TypeError(`${label} contains unknown field(s): ${unknown.join(", ")}`);
+  if (unknown.length) throw new TypeError(`${label} contains unknown field(s)`);
   if (missing.length) throw new TypeError(`${label} is missing required field(s): ${missing.join(", ")}`);
 }
 
@@ -59,6 +61,9 @@ export function normalizeMeasurementPackage(input) {
   if (input.timestamp_unit !== "unix_ms") throw new TypeError("timestamp_unit must be unix_ms");
   if (input.rtt_unit !== "ms") throw new TypeError("rtt_unit must be ms");
   if (input.packet_loss_unit !== "ratio") throw new TypeError("packet_loss_unit must be ratio");
+  if (input.target_identity_policy !== TARGET_IDENTITY_POLICY) {
+    throw new TypeError(`target_identity_policy must equal ${TARGET_IDENTITY_POLICY}`);
+  }
 
   exactKeys(
     input.source,
@@ -75,17 +80,22 @@ export function normalizeMeasurementPackage(input) {
   ) {
     throw new TypeError("source.measurement_method must be a short lowercase method identifier");
   }
-  exactKeys(input.source.provenance, ["kind", "label"], ["kind", "label"], "source.provenance");
+  exactKeys(
+    input.source.provenance,
+    ["kind", "label", "vantage"],
+    ["kind", "label", "vantage"],
+    "source.provenance",
+  );
   if (input.source.provenance.kind !== "operator_supplied") {
     throw new TypeError("source.provenance.kind must be operator_supplied");
   }
   const label = input.source.provenance.label;
-  if (
-    typeof label !== "string"
-    || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(label)
-    || /^\d{1,3}(?:-\d{1,3}){3}$/.test(label)
-  ) {
-    throw new TypeError("source.provenance.label must be a non-identifying lowercase slug");
+  if (typeof label !== "string" || !/^baseline-[a-z0-9]{1,16}$/.test(label)) {
+    throw new TypeError("source.provenance.label must be a non-identifying baseline slug");
+  }
+  const vantage = input.source.provenance.vantage;
+  if (!ALLOWED_VANTAGES.has(vantage)) {
+    throw new TypeError("source.provenance.vantage must be a coarse supported category");
   }
 
   exactKeys(
@@ -134,12 +144,13 @@ export function normalizeMeasurementPackage(input) {
     source: {
       classification: "user_owned_aggregate",
       measurement_method: input.source.measurement_method,
-      provenance: { kind: "operator_supplied", label },
+      provenance: { kind: "operator_supplied", label, vantage },
     },
     collection_window: { start_epoch_ms: start, stop_epoch_ms: stop },
     timestamp_unit: "unix_ms",
     rtt_unit: "ms",
     packet_loss_unit: "ratio",
+    target_identity_policy: TARGET_IDENTITY_POLICY,
     rows,
   };
 }
@@ -176,7 +187,12 @@ export function validateMeasurementPackage(input, { requireIntegrity = false } =
 }
 
 async function readJsonFile(inputPath) {
-  const info = await lstat(inputPath);
+  let info;
+  try {
+    info = await lstat(inputPath);
+  } catch {
+    throw new Error("input file is unavailable");
+  }
   if (info.isSymbolicLink() || !info.isFile()) {
     throw new TypeError("input must be a regular, non-symlink file");
   }
@@ -184,13 +200,28 @@ async function readJsonFile(inputPath) {
     throw new RangeError(`input exceeds the ${MAX_PACKAGE_BYTES}-byte package limit`);
   }
   const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
-  const handle = await open(inputPath, flags);
+  let handle;
   try {
-    const current = await handle.stat();
+    handle = await open(inputPath, flags);
+  } catch {
+    throw new Error("input file is unavailable");
+  }
+  try {
+    let current;
+    try {
+      current = await handle.stat();
+    } catch {
+      throw new Error("input file could not be inspected");
+    }
     if (!current.isFile() || current.size > MAX_PACKAGE_BYTES) {
       throw new RangeError("input changed or exceeds the package size limit");
     }
-    const text = await handle.readFile({ encoding: "utf8" });
+    let text;
+    try {
+      text = await handle.readFile({ encoding: "utf8" });
+    } catch {
+      throw new Error("input file could not be read");
+    }
     if (Buffer.byteLength(text) > MAX_PACKAGE_BYTES) {
       throw new RangeError("input exceeds the package size limit");
     }
@@ -200,7 +231,7 @@ async function readJsonFile(inputPath) {
       throw new TypeError("input is not valid JSON");
     }
   } finally {
-    await handle.close();
+    await handle.close().catch(() => {});
   }
 }
 
@@ -209,12 +240,21 @@ async function writeNoReplace(outputPath, content) {
   const directory = path.dirname(target);
   const temporary = path.join(directory, `.${path.basename(target)}.${randomUUID()}.tmp`);
   try {
-    const handle = await open(temporary, "wx", 0o600);
+    let handle;
     try {
-      await handle.writeFile(content, "utf8");
-      await handle.sync();
+      handle = await open(temporary, "wx", 0o600);
+    } catch {
+      throw new Error("unable to create private staging file");
+    }
+    try {
+      try {
+        await handle.writeFile(content, "utf8");
+        await handle.sync();
+      } catch {
+        throw new Error("unable to write private staging file");
+      }
     } finally {
-      await handle.close();
+      await handle.close().catch(() => {});
     }
     try {
       await link(temporary, target);
@@ -222,7 +262,7 @@ async function writeNoReplace(outputPath, content) {
       if (error && error.code === "EEXIST") {
         throw new Error("output already exists; refusing to overwrite");
       }
-      throw error;
+      throw new Error("unable to publish output package");
     }
   } finally {
     await unlink(temporary).catch(() => {});
@@ -233,13 +273,22 @@ function summaryOf(packageValue) {
   return {
     qualification: "descriptive_only",
     schema_version: packageValue.schema_version,
+    source: {
+      classification: packageValue.source.classification,
+      measurement_method: packageValue.source.measurement_method,
+      measurement_method_source: "operator_declared",
+      provenance: packageValue.source.provenance,
+    },
     measurement_method: packageValue.source.measurement_method,
+    target_identity_policy: packageValue.target_identity_policy,
     row_count: packageValue.rows.length,
     collection_window: packageValue.collection_window,
     rows_sha256: packageValue.integrity.rows_sha256,
     package_sha256: packageValue.integrity.package_sha256,
     limitations: [
       "Describes only the supplied aggregate observations and declared collection window/method.",
+      "Vantage and measurement method are operator-declared coarse metadata, not independently verified.",
+      "Target and route identifiers are excluded; route/target coverage cannot be inferred.",
       "Does not prove SDK failover, retry correctness, idempotency, offline delivery, or collector durability.",
       "Does not establish production SLOs, availability, capacity, or representative network coverage.",
     ],
@@ -247,7 +296,9 @@ function summaryOf(packageValue) {
 }
 
 export async function importMeasurementPackage(inputPath, outputPath) {
-  if (!outputPath) throw new TypeError("an explicit output path is required");
+  if (typeof outputPath !== "string" || outputPath.length === 0) {
+    throw new TypeError("an explicit output path is required");
+  }
   const input = await readJsonFile(inputPath);
   const normalized = validateMeasurementPackage(input);
   const serialized = `${JSON.stringify(normalized, null, 2)}\n`;
