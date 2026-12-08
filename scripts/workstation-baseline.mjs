@@ -25,6 +25,10 @@ export function parseArgs(values) {
   return { runChecks: values.includes("--run"), outputPath: output?.slice(9) || "workstation-baseline.json" };
 }
 
+export function isCleanWorktree(result) {
+  return result.code === 0 && (result.stdout ?? "").trim() === "";
+}
+
 async function execute(command, argv = [], { capture = true } = {}) {
   const started = Date.now();
   try {
@@ -50,11 +54,15 @@ async function version(command, argv) {
 }
 
 async function main() {
+  const imageSnapshot = Boolean(process.env.WORKSTATION_SOURCE_COMMIT);
+  const sourceResult = imageSnapshot ? null : await execute("git", ["rev-parse", "HEAD"]);
+  const worktreeResult = imageSnapshot ? null : await execute("git", ["status", "--porcelain"]);
   const metadata = {
     captured_at: new Date().toISOString(),
-    source_commit: process.env.WORKSTATION_SOURCE_COMMIT ?? (await version("git", ["rev-parse", "HEAD"])).output ?? "unavailable",
+    source_commit: process.env.WORKSTATION_SOURCE_COMMIT ?? (sourceResult?.code === 0 ? sourceResult.stdout.trim() : "unavailable"),
     worktree: {
-      status: process.env.WORKSTATION_SOURCE_COMMIT ? "image-snapshot" : (await version("git", ["status", "--porcelain"])).output ?? "",
+      status: imageSnapshot ? "image-snapshot" : (worktreeResult?.stdout ?? "").trim(),
+      status_exit_code: imageSnapshot ? 0 : (worktreeResult?.code ?? 1),
     },
     host: { platform: os.platform(), release: os.release(), architecture: os.arch(), cpu_count: os.cpus().length, total_memory_bytes: os.totalmem() },
     tools: {},
@@ -92,7 +100,7 @@ async function main() {
     metadata.container.inspect_exit_code = inspect.code;
   }
 
-  metadata.worktree.clean = metadata.worktree.status === "" || metadata.worktree.status === "image-snapshot";
+  metadata.worktree.clean = imageSnapshot || isCleanWorktree(worktreeResult ?? { code: 1, stdout: "" });
   metadata.success = metadata.source_commit !== "unavailable"
     && metadata.worktree.clean
     && Object.values(metadata.tools).every(tool => tool.exit_code === 0)
