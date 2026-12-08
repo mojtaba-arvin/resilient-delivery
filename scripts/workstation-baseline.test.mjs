@@ -17,13 +17,13 @@ test("summarizes command results without retaining raw error output", () => {
 });
 
 test("bounds captured version output", () => {
-  const summary = summarizeCommand("node --version", { code: 0, stdout: "v22.1.0\\n", duration_ms: 4 });
+  const summary = summarizeCommand("node --version", { code: 0, stdout: "v22.1.0\n", duration_ms: 4 });
   assert.equal(summary.output, "v22.1.0");
 });
 
 test("marks a worktree clean only when git status succeeds and reports no changes", () => {
   assert.equal(isCleanWorktree({ code: 0, stdout: "" }), true);
-  assert.equal(isCleanWorktree({ code: 0, stdout: "\\n" }), true);
-  assert.equal(isCleanWorktree({ code: 0, stdout: " M README.md\\n" }), false);
+  assert.equal(isCleanWorktree({ code: 0, stdout: "\n" }), true);
+  assert.equal(isCleanWorktree({ code: 0, stdout: " M README.md\n" }), false);
   assert.equal(isCleanWorktree({ code: 128, stdout: "" }), false);
 });
