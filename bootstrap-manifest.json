@@ -104,7 +104,9 @@
             "conclusion": "success"
           }
         ]
-      }
+      },
+      "tracking_issue": 134,
+      "verification_pr": 135
     }
   },
   "template_provenance": {
