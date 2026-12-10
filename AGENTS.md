@@ -48,3 +48,11 @@ node --test scripts/validate-branch-name.test.mjs
 ```
 
 The executable validator and [canonical policy](docs/governance/branch-naming.md) are authoritative. CI validates PR head names after branch creation; it is not a ref-creation hook. Preserve legacy refs and open PR heads unless a separate lossless migration is explicitly authorized. See the [baseline legacy audit](docs/governance/branch-naming-legacy-audit.md).
+
+<!-- github-repository-bootstrap:skill-catalog:start -->
+## Bootstrap Agent Skills
+
+The public Bootstrap Agent Skills catalog is at `.agents/skills/README.md`. Load only Skills whose explicit triggers match the current task. This catalog is additive guidance: repository-local instructions, security requirements, privacy rules, and stronger governance always take precedence. Shared Bootstrap updates arrive through reviewed pull requests; never overwrite local customizations.
+
+GitHub operation routing is documented in `.github/agent-capabilities.md`. Keep the complete Gateway routing contract there rather than duplicating it in this file.
+<!-- github-repository-bootstrap:skill-catalog:end -->
