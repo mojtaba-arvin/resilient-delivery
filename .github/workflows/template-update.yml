@@ -89,7 +89,7 @@ jobs:
       - name: Create or reuse the destination update pull request
         id: update
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           TARGET_REPOSITORY: ${{ github.repository }}
           SOURCE_SHA: ${{ steps.validate.outputs.source_sha }}
         run: |
