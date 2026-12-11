@@ -21,7 +21,7 @@
 
 - Supported OS: Linux only. Record distribution and kernel for each run; no macOS/Docker Desktop host support is in scope.
 - Supported architecture: `linux/amd64` and `linux/arm64`.
-- Docker Engine/CLI: Docker Engine 27 or later, with a working local Unix socket at `/var/run/docker.sock`; the host must provide the `docker` CLI.
+- Docker Engine/CLI: the runner bundles Docker CLI 27; the minimum compatible host Engine version has not yet been proven and must be recorded from the external-host acceptance run. A working local Unix socket at `/var/run/docker.sock` and the host `docker` CLI are required.
 - Bash: Bash 4 or later.
 - Host-side utilities: `curl`, `bash`, and `docker`; no repository checkout, Node, pnpm, Rust/Cargo, GitHub CLI, Compose plugin, compiler, or package manager is required on the host.
 - Network endpoints: `ghcr.io`, `raw.githubusercontent.com`, `api.github.com`, and GitHub release/API endpoints used for evidence publication.
