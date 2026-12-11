@@ -156,6 +156,7 @@ jobs:
       - run: node --test scripts/backup-restore.test.mjs
 
   container-image:
+    needs: [web-sdk, rust-collector, change-scope]
     permissions:
       actions: read
       contents: read
