@@ -811,7 +811,14 @@ jobs:
       - name: Validate repository policy JSON
         run: node -e "JSON.parse(require('node:fs').readFileSync('.github/engineering-policy.json', 'utf8')); JSON.parse(require('node:fs').readFileSync('bootstrap-manifest.json', 'utf8'))"
       - name: Validate issue template YAML
-        run: ruby -e 'require "yaml"; Dir.glob(".github/ISSUE_TEMPLATE/*.yml").each { |path| YAML.load_file(path); puts "valid: #{path}" }'
+        run: |
+          ruby - <<'RUBY'
+          require "yaml"
+          Dir.glob(".github/ISSUE_TEMPLATE/*.yml").sort.each do |path|
+            YAML.load_file(path)
+            puts "valid: #{path}"
+          end
+          RUBY
       - name: Validate whitespace on the complete change set
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
