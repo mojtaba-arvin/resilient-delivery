@@ -1,0 +1,8 @@
+name: CI scope smoke
+description: Temporary fixture for governance-only CI validation
+title: "[CI] Governance scope smoke"
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: Temporary fixture used to verify the lightweight governance validation route.
