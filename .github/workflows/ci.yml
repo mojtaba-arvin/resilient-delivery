@@ -879,6 +879,10 @@ jobs:
           image_case = classify(["Dockerfile"])
           publisher_case = classify(["scripts/policy-publisher.mjs"])
           mixed_case = classify(["sdk-web/src/client.ts", "package.json"])
+          multi_component_case = classify(["sdk-web/src/client.ts", "integration/otlp-json-adapter.mjs"])
+          mixed_docs_case = classify(["README.md", "sdk-web/src/client.ts"])
+          rename_pair_case = classify(["sdk-web/src/client.ts", "sdk-node/index.mjs"])
+          shared_manifest_case = classify(["package.json"])
           unknown_case = classify([".github/workflows/ci.yml"])
           empty_case = classify([])
           assert docs_case[0] and not docs_case[1] and not docs_case[3]
@@ -889,6 +893,11 @@ jobs:
           assert image_case[2]["web-sdk"] and image_case[2]["rust-collector"] and image_case[2]["container-image"]
           assert publisher_case[2]["policy-publisher"] and not publisher_case[3]
           assert mixed_case[3] and not any(mixed_case[2].values())
+          assert multi_component_case[2]["web-sdk"] and multi_component_case[2]["browser-compatibility"] and multi_component_case[2]["otlp-integration"] and multi_component_case[2]["protocol-expansion"] and not multi_component_case[3]
+          assert mixed_docs_case[2]["web-sdk"] and mixed_docs_case[2]["browser-compatibility"] and not mixed_docs_case[0] and not mixed_docs_case[3]
+          # --no-renames yields the old and new names as delete/add paths; both are classified.
+          assert rename_pair_case[2]["web-sdk"] and rename_pair_case[2]["browser-compatibility"] and rename_pair_case[2]["protocol-expansion"] and not rename_pair_case[3]
+          assert shared_manifest_case[3] and not any(shared_manifest_case[2].values())
           assert unknown_case[3] and empty_case[3]
 
           docs_only, governance_only, scopes, baseline = classify(paths)
