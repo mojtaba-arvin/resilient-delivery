@@ -830,7 +830,9 @@ jobs:
                       matched.add("release-documentation")
                   if path.startswith("scripts/backup-restore"):
                       matched.update(("otlp-integration", "container-image", "security-hardening", "rust-collector"))
-                  if path == "scripts/compose-smoke.mjs":
+                  if path in {"scripts/compose-smoke.mjs", "scripts/sdk-collector-integration.mjs"}:
+                      matched.add("container-image")
+                  if path.startswith(("docker-compose.", "compose.")):
                       matched.add("container-image")
                   if path in {
                       "Dockerfile",
@@ -839,6 +841,8 @@ jobs:
                       "docker-compose.yaml",
                       "docker-compose.override.yml",
                       "docker-compose.override.yaml",
+                      "compose.yaml",
+                      "compose.yml",
                       "Caddyfile",
                       "otel-collector-config.yaml",
                   } or path.startswith("deploy/"):
