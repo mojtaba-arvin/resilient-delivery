@@ -51,7 +51,6 @@ body:
         - Linux workstation (reference host)
         - Docker Compose deployment
         - Other (include OS and architecture)
-        - Other
     validations:
       required: true
   - type: textarea
