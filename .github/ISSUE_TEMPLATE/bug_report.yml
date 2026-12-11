@@ -48,10 +48,9 @@ body:
     attributes:
       label: Environment
       options:
-        - Linux workstation
-        - macOS Intel with Docker Desktop
-        - macOS Apple Silicon with Docker Desktop
+        - Linux workstation (reference host)
         - Docker Compose deployment
+        - Other (include OS and architecture)
         - Other
     validations:
       required: true
