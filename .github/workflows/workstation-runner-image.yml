@@ -1,9 +1,16 @@
 name: Publish workstation runner image
 
+run-name: Publish workstation runner image / ${{ inputs.gateway_request_id || github.ref_name }}
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      gateway_request_id:
+        description: Gateway request ID for exact workflow-run correlation
+        required: false
+        type: string
 
 permissions:
   contents: read
