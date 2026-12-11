@@ -1050,9 +1050,9 @@ jobs:
       - name: Test branch-name validator
         run: node --test "${{ steps.validator-root.outputs.path }}/scripts/validate-branch-name.test.mjs"
 
-  # One stable branch-protection context for the workstream-scoped PR matrix.
-  # Skipped jobs are expected when a PR touches only one workstream; at least
-  # one suite must execute, and every executed suite must pass.
+  # One stable branch-protection context for the path-scoped validation matrix.
+  # Skipped suites are expected when a change maps to a smaller set; at least
+  # one validation suite must execute, and every executed suite must pass.
   required-checks:
     name: required-checks
     if: always()
