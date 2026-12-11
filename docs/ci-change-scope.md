@@ -60,3 +60,14 @@ Shared dependency manifests, root-level application code, workflow definitions, 
 - Rust caches are still written only by pushes to `main`; pull requests restore but do not publish branch-specific caches.
 
 This policy deliberately favors a full baseline over a false-negative path classification. Extend the mapping only when the focused suite actually covers the changed component and its required artifacts.
+
+## Workstation runner image publishing
+
+The multi-architecture workstation image is not a general post-push check. It rebuilds only when its baked runtime inputs change: workstation/root Dockerfiles, Compose and runtime configuration, dependency manifests, `sdk-web/**`, `collector/**`, or the runner's baseline/entrypoint/Compose/benchmark scripts and their imported helpers.
+
+- Documentation, CI workflow edits, and unrelated application changes do not publish a new image.
+- A change to `scripts/workstation-readiness.sh` runs the bounded preflight against the latest published image; it does not rebuild the image because this launcher is fetched at the exact source SHA.
+- A successful image publish on `main` triggers preflight against that immutable `sha-<commit>` image.
+- `workflow_dispatch` remains available for an intentional manual image publish or preflight.
+
+This keeps the image and preflight lifecycles aligned with their actual inputs rather than every commit to `main`.
