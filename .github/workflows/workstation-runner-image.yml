@@ -3,6 +3,34 @@ name: Publish workstation runner image
 on:
   push:
     branches: [main]
+    # Rebuild only when the published runner's baked toolchain, source snapshot,
+    # Compose runtime, or entrypoint dependencies change. Docs and unrelated
+    # application workflows must not trigger a multi-architecture image publish.
+    paths:
+      - "Dockerfile.workstation"
+      - "Dockerfile"
+      - "Dockerfile.dashboard"
+      - ".dockerignore"
+      - "compose.yaml"
+      - "Caddyfile"
+      - "otel-collector-config.yaml"
+      - "config/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".npmrc"
+      - "tsconfig.json"
+      - ".cargo/**"
+      - "rust-toolchain.toml"
+      - "sdk-web/**"
+      - "collector/**"
+      - "scripts/workstation-readiness-runner.sh"
+      - "scripts/workstation-baseline.mjs"
+      - "scripts/compose-smoke.mjs"
+      - "scripts/compose-smoke-diagnostics.mjs"
+      - "scripts/benchmark-collector.mjs"
+      - "scripts/benchmark-summary.mjs"
+      - "scripts/benchmark-telemetry.mjs"
   workflow_dispatch:
 
 permissions:
