@@ -105,6 +105,10 @@ bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/
 The launcher authenticates to private GHCR using an ephemeral Docker config, pulls the immutable runner image, and executes the repository snapshot already baked into it. It does not clone this repository or install host packages. The runner executes Stages 0, 1 and 3, uploads sanitized JSON receipts to a uniquely tagged draft prerelease, and comments on Issue #31. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
 
 
+### Experimental macOS workstation runner
+
+A no-checkout Docker Desktop launcher is available for Intel and Apple Silicon Macs. It requires Docker Desktop 4.34+ with host networking enabled and records the host architecture in the evidence. This path remains experimental until the exact immutable-image command has been exercised on both Intel and Apple Silicon owner workstations. See [the macOS workstation runner guide](docs/macos-workstation-runner.md).
+
 ## Development
 
 Requirements: Node.js 22+, pnpm 9+; Rust stable for the collector.
