@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
 
@@ -26,4 +27,40 @@ test("marks a worktree clean only when git status succeeds and reports no change
   assert.equal(isCleanWorktree({ code: 0, stdout: "\n" }), true);
   assert.equal(isCleanWorktree({ code: 0, stdout: " M README.md\n" }), false);
   assert.equal(isCleanWorktree({ code: 128, stdout: "" }), false);
+});
+
+
+test("workstation image publish scope includes the image recipe and baked runtime dependency closure", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/workstation-runner-image.yml", import.meta.url), "utf8");
+  const bakedInputs = [
+    "Dockerfile.workstation",
+    "Dockerfile",
+    "Dockerfile.dashboard",
+    ".dockerignore",
+    "compose.yaml",
+    "Caddyfile",
+    "otel-collector-config.yaml",
+    "config/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "tsconfig.json",
+    ".cargo/**",
+    "rust-toolchain.toml",
+    "sdk-web/**",
+    "collector/**",
+    "scripts/workstation-readiness-runner.sh",
+    "scripts/workstation-baseline.mjs",
+    "scripts/compose-smoke.mjs",
+    "scripts/compose-smoke-diagnostics.mjs",
+    "scripts/benchmark-collector.mjs",
+    "scripts/benchmark-summary.mjs",
+    "scripts/benchmark-telemetry.mjs",
+  ];
+  for (const path of bakedInputs) {
+    assert.ok(workflow.includes(`      - "${path}"`), `missing workstation image build input: ${path}`);
+  }
+  assert.ok(!workflow.includes('      - "docs/**"'), "documentation must not trigger workstation image publication");
+  assert.ok(!workflow.includes('      - ".github/workflows/**"'), "workflow-only changes must not publish a new image");
 });
