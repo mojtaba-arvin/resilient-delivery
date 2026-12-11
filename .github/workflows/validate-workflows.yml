@@ -31,6 +31,8 @@ jobs:
         run: node --test scripts/workstation-baseline.test.mjs
       - name: Test offline user-owned network measurement package importer
         run: node --test scripts/network-measurement-package.test.mjs
+      - name: Test experimental macOS workstation launcher with mocked Docker Desktop
+        run: node --test scripts/workstation-readiness-launcher.test.mjs
       - name: Validate workstation readiness shell runners
         run: bash -n scripts/workstation-readiness.sh scripts/workstation-readiness-runner.sh
       - name: Test trusted policy workflow security boundary
