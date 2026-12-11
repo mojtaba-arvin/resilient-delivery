@@ -724,9 +724,20 @@ jobs:
           PUSH_BEFORE_SHA: ${{ github.event.before }}
           PUSH_HEAD_SHA: ${{ github.sha }}
           EVENT_NAME: ${{ github.event_name }}
+          PR_ACTION: ${{ github.event.action }}
+          PR_BASE_CHANGED: ${{ github.event.changes.base != null }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" && ( "$PR_ACTION" == "ready_for_review" || ( "$PR_ACTION" == "edited" && "$PR_BASE_CHANGED" != "true" ) ) ]]; then
+            echo "Metadata-only PR event; commit, branch, and trusted policy checks remain active."
+            printf 'docs-only=false\ngovernance-only=false\n' >> "$GITHUB_OUTPUT"
+            for name in web-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
+              printf 'run-%s=false\n' "$name" >> "$GITHUB_OUTPUT"
+            done
+            echo "run-baseline=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
             base="$PR_BASE_SHA"
             head="$PR_HEAD_SHA"
