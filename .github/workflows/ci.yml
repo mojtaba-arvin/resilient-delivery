@@ -658,19 +658,18 @@ jobs:
       - run: cargo audit --file collector/Cargo.lock --deny warnings --ignore RUSTSEC-2026-0543
 
   browser-compatibility:
-    needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-browser-compatibility == 'true'
+    needs: [web-sdk, change-scope]
+    if: always() && needs.web-sdk.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-browser-compatibility == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.15.9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @resilient-delivery/web build
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-sdk-dist
+          path: sdk-web/dist
       - run: npm install --prefix /tmp/playwright playwright@1.65.1
       - run: /tmp/playwright/node_modules/.bin/playwright install --with-deps chromium firefox webkit
       - run: PLAYWRIGHT_MODULE_PATH=/tmp/playwright/node_modules/playwright/index.mjs node scripts/browser-compatibility.mjs
@@ -826,7 +825,7 @@ jobs:
                   if path.startswith("scripts/security-check"):
                       matched.update(("security-hardening", "rust-collector"))
                   if path.startswith("scripts/browser-compatibility"):
-                      matched.add("browser-compatibility")
+                      matched.update(("browser-compatibility", "web-sdk"))
                   if path.startswith("scripts/release-manifest"):
                       matched.add("release-documentation")
                   if path.startswith("scripts/backup-restore"):
