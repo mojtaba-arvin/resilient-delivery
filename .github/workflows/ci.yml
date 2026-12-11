@@ -91,7 +91,7 @@ jobs:
 
   web-sdk:
     needs: change-scope
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-b-browser-offline' || github.event.pull_request.head.ref == 'work/phase-0-web-sdk-foundation' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'feat/issue-31-compose-dashboard-rebased' || github.event.pull_request.head.ref == 'docs/issue-31-local-compose-quickstart-rebased' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2'))) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-web-sdk == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -114,7 +114,7 @@ jobs:
 
   policy-publisher:
     needs: change-scope
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-c-policy-publishing')) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-policy-publisher == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -126,7 +126,7 @@ jobs:
 
   performance-lab:
     needs: change-scope
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && ((github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry')))) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-performance-lab == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -144,7 +144,7 @@ jobs:
 
   otlp-integration:
     needs: change-scope
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'fix/issue-84-pin-project-lite-yanked' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill')) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-otlp-integration == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -160,8 +160,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'fix/issue-84-pin-project-lite-yanked' || github.event.pull_request.head.ref == 'feat/issue-31-compose-dashboard-rebased' || github.event.pull_request.head.ref == 'docs/issue-31-local-compose-quickstart-rebased' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2'))) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
-    needs: [web-sdk, rust-collector, change-scope]
+    if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-container-image == 'true'
     runs-on: ubuntu-latest
     env:
       COLLECTOR_DOMAIN: localhost
@@ -447,7 +446,7 @@ jobs:
   # on this job rather than recompiling the same Rust test/build graph.
   rust-collector:
     needs: change-scope
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-a-collector-reliability' || github.event.pull_request.head.ref == 'work/group-a-concurrent-idempotency' || github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-h-security-hardening' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact' || github.event.pull_request.head.ref == 'work/phase-0-web-sdk-foundation' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'fix/issue-84-pin-project-lite-yanked' || github.event.pull_request.head.ref == 'feat/issue-31-compose-dashboard-rebased' || github.event.pull_request.head.ref == 'docs/issue-31-local-compose-quickstart-rebased' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'fix/issue-53-bookworm-runtime-current-main-v2' || github.event.pull_request.head.ref == 'fix/issue-127-serde-json-security-advisories'))) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-rust-collector == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -525,7 +524,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    if: always() && needs.rust-collector.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact'))) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && needs.rust-collector.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-network-resilience-lab == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -607,7 +606,7 @@ jobs:
 
   protocol-expansion:
     needs: change-scope
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-g-protocol-sdk')) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-protocol-expansion == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -621,7 +620,7 @@ jobs:
 
   security-hardening:
     needs: [rust-collector, change-scope]
-    if: always() && needs.rust-collector.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'work/group-h-security-hardening' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'fix/issue-127-serde-json-security-advisories'))) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && needs.rust-collector.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-security-hardening == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -662,7 +661,7 @@ jobs:
 
   browser-compatibility:
     needs: change-scope
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-b-browser-offline')) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-browser-compatibility == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -681,7 +680,7 @@ jobs:
 
   release-documentation:
     needs: change-scope
-    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'work/group-i-release-docs' || github.event.pull_request.head.ref == 'chore/release-gates-and-required-checks')) && (github.event_name != 'pull_request' || needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true')
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-release-documentation == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -700,6 +699,18 @@ jobs:
     outputs:
       docs-only: ${{ steps.classify.outputs.docs-only }}
       governance-only: ${{ steps.classify.outputs.governance-only }}
+      run-web-sdk: ${{ steps.classify.outputs.run-web-sdk }}
+      run-policy-publisher: ${{ steps.classify.outputs.run-policy-publisher }}
+      run-performance-lab: ${{ steps.classify.outputs.run-performance-lab }}
+      run-otlp-integration: ${{ steps.classify.outputs.run-otlp-integration }}
+      run-container-image: ${{ steps.classify.outputs.run-container-image }}
+      run-rust-collector: ${{ steps.classify.outputs.run-rust-collector }}
+      run-network-resilience-lab: ${{ steps.classify.outputs.run-network-resilience-lab }}
+      run-protocol-expansion: ${{ steps.classify.outputs.run-protocol-expansion }}
+      run-security-hardening: ${{ steps.classify.outputs.run-security-hardening }}
+      run-browser-compatibility: ${{ steps.classify.outputs.run-browser-compatibility }}
+      run-release-documentation: ${{ steps.classify.outputs.run-release-documentation }}
+      run-baseline: ${{ steps.classify.outputs.run-baseline }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -736,6 +747,19 @@ jobs:
 
           raw = Path(os.environ["RUNNER_TEMP"] + "/changed-files").read_bytes()
           paths = [p.decode("utf-8", errors="strict") for p in raw.split(b"\0") if p]
+          scope_names = (
+              "web-sdk",
+              "policy-publisher",
+              "performance-lab",
+              "otlp-integration",
+              "container-image",
+              "rust-collector",
+              "network-resilience-lab",
+              "protocol-expansion",
+              "security-hardening",
+              "browser-compatibility",
+              "release-documentation",
+          )
           governance_exact = {
               ".github/PULL_REQUEST_TEMPLATE.md",
               ".github/engineering-policy.json",
@@ -745,36 +769,120 @@ jobs:
           }
 
           def classify(items):
+              result = {name: False for name in scope_names}
               if not items:
-                  return False, False
+                  return False, False, result, True
+
               governance = all(
-                  path in governance_exact or path.startswith(".github/ISSUE_TEMPLATE/")
+                  path in governance_exact
+                  or path.startswith(".github/ISSUE_TEMPLATE/")
+                  or (path.lower().endswith((".md", ".mdx", ".rst", ".txt")) and not path.startswith(".github/"))
                   for path in items
-              )
+              ) and any(path in governance_exact or path.startswith(".github/ISSUE_TEMPLATE/") for path in items)
               if governance:
-                  return False, True
+                  return False, True, result, False
+
               docs = all(
-                  path not in {"AGENTS.md"}
+                  path != "AGENTS.md"
                   and not path.startswith(".github/")
                   and path.lower().endswith((".md", ".mdx", ".rst", ".txt"))
                   for path in items
               )
-              return docs, False
+              if docs:
+                  return True, False, result, False
 
-          # Keep the classifier's safety boundaries executable and explicit.
-          assert classify(["README.md"]) == (True, False)
-          assert classify(["docs/guide.mdx", "CHANGELOG.md"]) == (True, False)
-          assert classify(["AGENTS.md", ".github/engineering-policy.json"]) == (False, True)
-          assert classify([".github/ISSUE_TEMPLATE/bug_report.yml", "scripts/engineering-policy-integrity.test.mjs"]) == (False, True)
-          assert classify(["README.md", "src/index.ts"]) == (False, False)
-          assert classify([".github/workflows/ci.yml"]) == (False, False)
-          assert classify([]) == (False, False)
+              selected = set()
+              unknown = False
+              for path in items:
+                  matched = set()
+                  if path.startswith("sdk-web/"):
+                      matched.update(("web-sdk", "browser-compatibility"))
+                  if path.startswith("sdk-node/"):
+                      matched.update(("web-sdk", "protocol-expansion"))
+                  if path.startswith("integration/"):
+                      matched.update(("otlp-integration", "protocol-expansion"))
+                  if path.startswith("collector/"):
+                      matched.update(("rust-collector", "container-image", "security-hardening", "network-resilience-lab", "otlp-integration"))
+                  if path.startswith("scripts/policy-publisher"):
+                      matched.add("policy-publisher")
+                  if path.startswith(("scripts/benchmark-", "scripts/fault-proxy")):
+                      matched.update(("performance-lab", "rust-collector"))
+                  if path.startswith("scripts/network-resilience-"):
+                      matched.update(("network-resilience-lab", "rust-collector"))
+                  if path.startswith("scripts/security-check"):
+                      matched.update(("security-hardening", "rust-collector"))
+                  if path.startswith("scripts/browser-compatibility"):
+                      matched.add("browser-compatibility")
+                  if path.startswith("scripts/release-manifest"):
+                      matched.add("release-documentation")
+                  if path.startswith("scripts/backup-restore"):
+                      matched.update(("otlp-integration", "container-image", "security-hardening", "rust-collector"))
+                  if path == "scripts/compose-smoke.mjs":
+                      matched.add("container-image")
+                  if path in {
+                      "Dockerfile",
+                      "Dockerfile.dashboard",
+                      "docker-compose.yml",
+                      "docker-compose.yaml",
+                      "docker-compose.override.yml",
+                      "docker-compose.override.yaml",
+                      "Caddyfile",
+                      "otel-collector-config.yaml",
+                  } or path.startswith("deploy/"):
+                      matched.add("container-image")
+                  if path == "examples/node-sdk.mjs":
+                      matched.add("protocol-expansion")
+                  if path == "examples/web-sdk.mjs":
+                      matched.add("web-sdk")
 
-          docs_only, governance_only = classify(paths)
+                  if matched:
+                      selected.update(matched)
+                  elif path.lower().endswith((".md", ".mdx", ".rst", ".txt")) and not path.startswith(".github/"):
+                      continue
+                  else:
+                      unknown = True
+
+              if unknown:
+                  return False, False, result, True
+
+              if "container-image" in selected:
+                  selected.update(("web-sdk", "rust-collector"))
+              if "network-resilience-lab" in selected or "security-hardening" in selected:
+                  selected.add("rust-collector")
+              for name in selected:
+                  result[name] = True
+              return False, False, result, False
+
+          # Executable boundary tests: unknown and empty diffs must fail closed.
+          docs_case = classify(["README.md", "docs/guide.mdx"])
+          governance_case = classify(["AGENTS.md", ".github/engineering-policy.json"])
+          sdk_case = classify(["sdk-web/src/client.ts"])
+          node_case = classify(["sdk-node/index.mjs"])
+          collector_case = classify(["collector/src/main.rs"])
+          image_case = classify(["Dockerfile"])
+          publisher_case = classify(["scripts/policy-publisher.mjs"])
+          mixed_case = classify(["sdk-web/src/client.ts", "package.json"])
+          unknown_case = classify([".github/workflows/ci.yml"])
+          empty_case = classify([])
+          assert docs_case[0] and not docs_case[1] and not docs_case[3]
+          assert governance_case[1] and not governance_case[3]
+          assert sdk_case[2]["web-sdk"] and sdk_case[2]["browser-compatibility"] and not sdk_case[3]
+          assert node_case[2]["web-sdk"] and node_case[2]["protocol-expansion"] and not node_case[3]
+          assert collector_case[2]["rust-collector"] and collector_case[2]["container-image"] and collector_case[2]["network-resilience-lab"] and not collector_case[3]
+          assert image_case[2]["web-sdk"] and image_case[2]["rust-collector"] and image_case[2]["container-image"]
+          assert publisher_case[2]["policy-publisher"] and not publisher_case[3]
+          assert mixed_case[3] and not any(mixed_case[2].values())
+          assert unknown_case[3] and empty_case[3]
+
+          docs_only, governance_only, scopes, baseline = classify(paths)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"docs-only={str(docs_only).lower()}\n")
               output.write(f"governance-only={str(governance_only).lower()}\n")
-          print(f"Documentation-only: {docs_only}; governance-only: {governance_only}")
+              for name, enabled in scopes.items():
+                  output.write(f"run-{name}={str(enabled).lower()}\n")
+              output.write(f"run-baseline={str(baseline).lower()}\n")
+          print(f"Documentation-only: {docs_only}; governance-only: {governance_only}; full baseline: {baseline}")
+          print("Selected suites: " + ", ".join(name for name, enabled in scopes.items() if enabled))
           for path in paths:
               print(path)
           PY
@@ -825,17 +933,14 @@ jobs:
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: git diff --check "$BASE_SHA...$HEAD_SHA"
 
-  # Unmapped code/configuration PRs receive the complete baseline. Markdown-only
-  # PRs skip unrelated compilers and containers but still run a validation suite.
+  # Unknown or unclassified changes receive the complete baseline. Mapped changes
+  # run only the suites selected by the complete changed-path set.
   pull-request-baseline:
     needs: change-scope
     permissions:
       actions: read
       contents: read
-    if: >-
-      github.event_name == 'pull_request' &&
-      needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true' &&
-      !contains(fromJSON('["work/group-a-collector-reliability","work/group-a-concurrent-idempotency","work/group-b-browser-offline","work/group-c-policy-publishing","work/group-d-observability-bench","work/group-d-repeatable-benchmarks","work/group-e-deployment-integrations","work/group-f-network-resilience","work/group-g-protocol-sdk","work/group-h-security-hardening","work/group-i-release-docs","chore/release-gates-and-required-checks","perf/ci-share-rust-build-artifact","work/phase-0-web-sdk-foundation","fix/otlp-protobuf-ci-delivery","fix/issue-84-pin-project-lite-yanked","feat/issue-31-compose-dashboard-rebased","docs/issue-31-local-compose-quickstart-rebased","work/operational-tenant-isolation-drill","fix/issue-53-bookworm-runtime-current-main-v2"]'), github.event.pull_request.head.ref)
+    if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-baseline == 'true')
     runs-on: ubuntu-latest
     env:
       CXXFLAGS: -include cstdint
