@@ -1,6 +1,6 @@
 name: Publish workstation runner image
 
-run-name: Publish workstation runner image / ${{ inputs.gateway_request_id || github.ref_name }}
+run-name: Publish workstation runner image / ${{ inputs.gateway_request_id }}
 
 on:
   push:
