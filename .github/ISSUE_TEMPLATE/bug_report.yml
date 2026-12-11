@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a reproducible defect in resilient-delivery.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include credentials, tenant identifiers, customer records, or unredacted telemetry. Share only sanitized evidence.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What failed, and what impact did it have?
+      placeholder: Describe the observable failure.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include exact error text where safe.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Provide the smallest repeatable sequence.
+      placeholder: |
+        1. Configure...
+        2. Run...
+        3. Observe...
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Version or source SHA
+      description: Record the full source SHA or immutable image tag when available.
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options:
+        - Linux workstation
+        - macOS Intel with Docker Desktop
+        - macOS Apple Silicon with Docker Desktop
+        - Docker Compose deployment
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized evidence
+      description: Add redacted logs, metrics, and relevant run links. Never include secrets or customer data.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: State observable conditions that will demonstrate the fix.
+    validations:
+      required: true
