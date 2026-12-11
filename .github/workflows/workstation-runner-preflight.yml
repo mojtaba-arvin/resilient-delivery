@@ -4,27 +4,38 @@ on:
   workflow_run:
     workflows: ["Publish workstation runner image"]
     types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - "scripts/workstation-readiness.sh"
+      - ".github/workflows/workstation-runner-preflight.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
   packages: read
 
 concurrency:
-  group: workstation-runner-preflight-${{ github.event.workflow_run.head_sha }}
+  group: workstation-runner-preflight-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   no-checkout-preflight:
     timeout-minutes: 30
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main') ||
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
       WORKSTATION_CI_PREFLIGHT: "1"
       WORKSTATION_UPLOAD: "0"
+      SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      WORKSTATION_RUNNER_IMAGE: ${{ github.event_name == 'workflow_run' && format('ghcr.io/{0}/resilient-delivery-workstation:sha-{1}', github.repository_owner, github.event.workflow_run.head_sha) || format('ghcr.io/{0}/resilient-delivery-workstation:latest', github.repository_owner) }}
     steps:
-      - name: Fetch and syntax-check the exact published launcher (without checkout)
-        env:
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      - name: Fetch and syntax-check the exact launcher revision (without checkout)
         run: |
           set -Eeuo pipefail
           curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SOURCE_SHA}/scripts/workstation-readiness.sh" -o /tmp/workstation-readiness.sh
@@ -32,17 +43,16 @@ jobs:
       - name: Run bounded CI preflight (no owner receipts or release upload)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          WORKSTATION_RUNNER_IMAGE: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:sha-${{ github.event.workflow_run.head_sha }}
           WORKSTATION_EXECUTION_CONTEXT: github-hosted-preflight-not-owner-hardware
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -Eeuo pipefail
-          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${{ github.event.workflow_run.head_sha }}/scripts/workstation-readiness.sh" | bash
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SOURCE_SHA}/scripts/workstation-readiness.sh" | bash
 
       - name: Summarize hosted preflight boundary
         if: always()
         env:
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
         run: |
           {
             echo "## Workstation runner preflight"
