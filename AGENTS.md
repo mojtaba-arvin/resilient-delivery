@@ -8,6 +8,10 @@ Before changing behavior or operational configuration, read [GOVERNANCE.md](GOVE
 
 Preserve the repository's existing engineering, security, branch-protection, review, CI, and release policies. Do not weaken or bypass checks or protections to make a change mergeable. Architecture and compatibility changes require an ADR in `docs/adr/`; contributions should use DCO sign-off (`git commit -s`). Never expose secrets or sensitive telemetry. Follow [COMMIT_IDENTITY.md](COMMIT_IDENTITY.md) for author, committer, bot, and co-author attribution; preserve every human contributor's real identity and disclose maintainer-directed AI assistance in the PR description.
 
+## Portable engineering baseline
+
+Read [Engineering Baseline v1](policies/engineering-baseline/v1/README.md) and its [standard](policies/engineering-baseline/v1/STANDARD.md) as the portable minimum. Repository-local controls remain authoritative and take precedence whenever stronger, including `GOVERNANCE.md`, `SECURITY.md`, architecture ADRs, branch policy, CI, commit identity/DCO, and release readiness. The editable target-owned configuration is `.github/engineering-policy.json`; dataset readiness is advisory only (`enabled: false`, `merge_gate: false`) and must never become an ordinary PR merge gate.
+
 ## GitHub Issue title convention
 
 Every GitHub Issue title must use this format:
