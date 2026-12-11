@@ -27,7 +27,7 @@ Governance-only changes are limited to:
 - `bootstrap-manifest.json`
 - `scripts/engineering-policy-integrity.test.mjs`
 
-Markdown documentation may accompany these files. The focused job validates the policy-integrity fixtures, parses both JSON manifests, parses issue-template YAML, and runs `git diff --check`.
+Markdown documentation may accompany these files. The shared change-scope job runs `git diff --check` once for every comparable diff. The focused governance job validates the policy-integrity fixtures, parses both JSON manifests, and parses issue-template YAML.
 
 ## Product-area suite mapping
 
@@ -55,7 +55,7 @@ Shared dependency manifests, root-level application code, workflow definitions, 
 - `required-checks` remains the stable aggregate check and rejects failed executed suites or a PR with no validation suite.
 - Commit-message validation, branch-name validation, commit identity, and trusted `pull_request_target` policy gates remain independent PR checks.
 - Workflow syntax/actionlint validation runs when `.github/workflows/**` or its trusted validator scripts change; its lightweight scope detector still runs for other PRs.
-- Path classification uses a NUL-delimited complete diff, runs `git diff --check` for every class, and includes executable boundary assertions for docs, governance, each representative product area, mixed unknown paths, and empty diffs.
+- Path classification uses a NUL-delimited complete diff, runs `git diff --check` once in the shared classifier job, and includes executable boundary assertions for docs, governance, each representative product area, mixed unknown paths, and empty diffs.
 - Missing comparison data never means “no changes”: it selects the full baseline.
 - Rust caches are still written only by pushes to `main`; pull requests restore but do not publish branch-specific caches.
 
