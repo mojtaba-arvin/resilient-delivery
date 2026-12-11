@@ -11,7 +11,78 @@ permissions:
   pull-requests: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      validate: ${{ steps.classify.outputs.validate }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: classify
+        name: Detect workflow and validator changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            range="$PR_BASE_SHA...$PR_HEAD_SHA"
+          elif [[ "$EVENT_NAME" == "push" && -n "$PUSH_BEFORE_SHA" && "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            range="$PUSH_BEFORE_SHA...$PUSH_HEAD_SHA"
+          else
+            echo "No trustworthy comparison range; running workflow validation."
+            echo "validate=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only --no-renames -z "$range" > "$RUNNER_TEMP/changed-files"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          raw = Path(os.environ["RUNNER_TEMP"] + "/changed-files").read_bytes()
+          paths = [p.decode("utf-8", errors="strict") for p in raw.split(b"\0") if p]
+          exact = {
+              "scripts/workstation-baseline.test.mjs",
+              "scripts/network-measurement-package.test.mjs",
+              "scripts/workstation-readiness.sh",
+              "scripts/workstation-readiness-runner.sh",
+              "scripts/trusted-policy-gates.test.mjs",
+              "scripts/check_commit_identity.py",
+              "scripts/check_pull_request_commit_messages.mjs",
+              "scripts/check-pr-commit-messages.mjs",
+              "scripts/validate-branch-name.mjs",
+              "scripts/validate-branch-name.test.mjs",
+          }
+
+          def should_validate(items):
+              return not items or any(
+                  path.startswith(".github/workflows/")
+                  or path in exact
+                  for path in items
+              )
+
+          assert should_validate([".github/workflows/ci.yml"])
+          assert should_validate(["scripts/validate-branch-name.mjs"])
+          assert not should_validate(["README.md"])
+          assert not should_validate(["docs/architecture.md"])
+          assert not should_validate(["scripts/engineering-policy-integrity.test.mjs"])
+          selected = should_validate(paths)
+          print(f"Workflow validation required: {selected}")
+          for path in paths:
+              print(path)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"validate={str(selected).lower()}\n")
+          PY
+
   validate:
+    needs: scope
+    if: needs.scope.outputs.validate == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,17 +106,6 @@ jobs:
         run: bash -n scripts/workstation-readiness.sh scripts/workstation-readiness-runner.sh
       - name: Test trusted policy workflow security boundary
         run: node --test scripts/trusted-policy-gates.test.mjs
-      - name: Parse every GitHub Actions workflow and require jobs
-        run: |
-          ruby - <<'RUBY'
-          require "yaml"
-          Dir.glob(".github/workflows/*.{yml,yaml}").sort.each do |path|
-            workflow = YAML.load_file(path)
-            jobs = workflow["jobs"]
-            abort "missing jobs map: #{path}" unless jobs.is_a?(Hash) && !jobs.empty?
-            puts "valid: #{path} (#{jobs.size} jobs)"
-          end
-          RUBY
       - name: Validate GitHub Actions expressions and workflow schema
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
