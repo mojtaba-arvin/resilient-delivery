@@ -1,0 +1,62 @@
+# CI change-scope policy
+
+CI selects validation from the complete changed-path set, not from a branch name. The same classifier is used for pull requests and pushes to `main`.
+
+## Event behavior
+
+| Event / change | Validation |
+| --- | --- |
+| Markdown-only change (`.md`, `.mdx`, `.rst`, `.txt`; outside `.github/`) | `git diff --check`; no compiler, package install, browser, container, or integration suite |
+| Repository-governance-only change | Focused policy-integrity test, JSON parsing, issue-template YAML parsing, and diff whitespace check |
+| Mapped product-area change | Only the suites mapped below; multiple changed areas select multiple suites |
+| Mixed mapped and unmapped changes | Full baseline only; no partial matrix is trusted to cover unknown files |
+| Unknown file, shared manifest/configuration, workflow change, empty diff, or unavailable comparison range | Full baseline (fail closed) |
+| Pull-request title/body edit without base retargeting, or `ready_for_review` | PR metadata/security checks only; code suites are not repeated |
+| Pull-request base retargeting | Reclassify the complete diff; unknown changes fall back to full baseline |
+| `workflow_dispatch` | Full baseline |
+| Push to `main` | Same path classifier as a pull request; only relevant suites run |
+
+## Lightweight governance allowlist
+
+Governance-only changes are limited to:
+
+- `.github/ISSUE_TEMPLATE/**`
+- `.github/PULL_REQUEST_TEMPLATE.md`
+- `.github/engineering-policy.json`
+- `AGENTS.md`
+- `bootstrap-manifest.json`
+- `scripts/engineering-policy-integrity.test.mjs`
+
+Markdown documentation may accompany these files. The focused job validates the policy-integrity fixtures, parses both JSON manifests, parses issue-template YAML, and runs `git diff --check`.
+
+## Product-area suite mapping
+
+| Changed paths | Selected validation |
+| --- | --- |
+| `sdk-web/**` | Web SDK + browser compatibility |
+| `sdk-node/**` | Web SDK + protocol expansion |
+| `integration/**` | OTLP integration + protocol expansion |
+| `collector/**` | Rust collector + container image + security hardening + network resilience + OTLP integration (and required web SDK artifact) |
+| `scripts/policy-publisher*` | Policy publisher |
+| `scripts/benchmark-*`, `scripts/fault-proxy*` | Performance lab + Rust collector benchmark execution |
+| `scripts/network-resilience-*` | Network resilience lab + Rust collector artifact |
+| `scripts/security-check*` | Security hardening + Rust collector |
+| `scripts/browser-compatibility*` | Browser compatibility |
+| `scripts/release-manifest*` | Release documentation |
+| `scripts/backup-restore*` | OTLP integration + container image + security hardening + required Rust/web artifacts |
+| `scripts/compose-smoke.mjs`, Dockerfiles, Compose/Caddy/OTel config, `deploy/**` | Container image + required Rust/web artifacts |
+| `examples/node-sdk.mjs` | Protocol expansion |
+| `examples/web-sdk.mjs` | Web SDK |
+
+Shared dependency manifests, root-level application code, workflow definitions, and any path not explicitly mapped select the full baseline. If one file is unknown, the classifier discards the partial matrix and selects the full baseline.
+
+## Required checks and security boundaries
+
+- `required-checks` remains the stable aggregate check and rejects failed executed suites or a PR with no validation suite.
+- Commit-message validation, branch-name validation, commit identity, and trusted `pull_request_target` policy gates remain independent PR checks.
+- Workflow syntax/actionlint validation runs when `.github/workflows/**` or its trusted validator scripts change; its lightweight scope detector still runs for other PRs.
+- Path classification uses a NUL-delimited complete diff and includes executable boundary assertions for docs, governance, each representative product area, mixed unknown paths, and empty diffs.
+- Missing comparison data never means “no changes”: it selects the full baseline.
+- Rust caches are still written only by pushes to `main`; pull requests restore but do not publish branch-specific caches.
+
+This policy deliberately favors a full baseline over a false-negative path classification. Extend the mapping only when the focused suite actually covers the changed component and its required artifacts.
