@@ -476,6 +476,9 @@
       },
       "tests/": {
         "owner": "repository-owned"
+      },
+      ".github/engineering-policy.json": {
+        "owner": "repository-owned"
       }
     }
   },
