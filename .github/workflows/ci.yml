@@ -941,7 +941,7 @@ jobs:
         run: |
           ruby - <<'RUBY'
           require "yaml"
-          Dir.glob(".github/ISSUE_TEMPLATE/*.yml").sort.each do |path|
+          Dir.glob(".github/ISSUE_TEMPLATE/*.{yml,yaml}").sort.each do |path|
             YAML.load_file(path)
             puts "valid: #{path}"
           end
