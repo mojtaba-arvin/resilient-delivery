@@ -466,7 +466,7 @@ jobs:
           # Reuse the default-branch collector cache across baseline, focused,
           # security, and release jobs. PRs restore but never publish branch-only caches.
           shared-key: rust-collector
-          save-if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: cargo fmt --manifest-path collector/Cargo.toml -- --check
       - run: cargo clippy --locked --jobs 2 --manifest-path collector/Cargo.toml --all-targets -- -D warnings
       - name: Run Rust tests (serialized, with diagnostics)
@@ -474,7 +474,7 @@ jobs:
         run: cargo test --locked --jobs 2 --manifest-path collector/Cargo.toml -- --test-threads=1 --nocapture
       - run: cargo build --locked --jobs 2 --release --manifest-path collector/Cargo.toml
       - name: Upload release collector binary for integration jobs
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || github.event.pull_request.head.ref == 'work/group-f-network-resilience' || github.event.pull_request.head.ref == 'work/group-e-deployment-integrations' || github.event.pull_request.head.ref == 'perf/ci-share-rust-build-artifact' || github.event.pull_request.head.ref == 'work/operational-tenant-isolation-drill' || github.event.pull_request.head.ref == 'fix/otlp-protobuf-ci-delivery' || github.event.pull_request.head.ref == 'fix/issue-84-pin-project-lite-yanked'
+        if: needs.change-scope.outputs.run-network-resilience-lab == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: collector-release-binary
@@ -484,7 +484,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Start collector for repeatable benchmark
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry')
+        if: needs.change-scope.outputs.run-performance-lab == 'true'
         env:
           COLLECTOR_BEARER_TOKEN: benchmark-token-ci-only-0123456789abcdef
           COLLECTOR_RATE_CAPACITY: "10000"
@@ -501,7 +501,7 @@ jobs:
           cat /tmp/collector-benchmark.log
           exit 1
       - name: Run production-style throughput and latency benchmark
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry')
+        if: needs.change-scope.outputs.run-performance-lab == 'true'
         env:
           COLLECTOR_BEARER_TOKEN: benchmark-token-ci-only-0123456789abcdef
           COLLECTOR_DATABASE_PATH: /tmp/collector-benchmark.duckdb
@@ -509,14 +509,14 @@ jobs:
           COLLECTOR_RATE_PER_SECOND: "10000"
         run: node scripts/benchmark-collector.mjs --pid="$(cat /tmp/collector-benchmark.pid)" --requests=1000 --warmup=100 --concurrency=32 --trials=3 --pause-ms=0 > benchmark-results.json
       - name: Upload benchmark result
-        if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry'))
+        if: always() && (needs.change-scope.outputs.run-performance-lab == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: collector-benchmark
           path: benchmark-results.json
           if-no-files-found: ignore
       - name: Stop benchmark collector
-        if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') || (github.event.pull_request.head.ref == 'work/group-d-observability-bench' || github.event.pull_request.head.ref == 'work/group-d-repeatable-benchmarks' || github.event.pull_request.head.ref == 'feat/issue-79-workstation-benchmark-telemetry'))
+        if: always() && (needs.change-scope.outputs.run-performance-lab == 'true')
         run: if [ -f /tmp/collector-benchmark.pid ]; then kill "$(cat /tmp/collector-benchmark.pid)" || true; fi
 
   network-resilience-lab:
@@ -648,7 +648,7 @@ jobs:
           # Reuse the default-branch collector cache across baseline, focused,
           # security, and release jobs. PRs restore but never publish branch-only caches.
           shared-key: rust-collector
-          save-if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: node scripts/security-check.mjs
       - run: node --test scripts/security-check.test.mjs
       - name: Record Arrow's normal chrono dependency path
@@ -965,7 +965,7 @@ jobs:
           # Reuse the default-branch collector cache across baseline, focused,
           # security, and release jobs. PRs restore but never publish branch-only caches.
           shared-key: rust-collector
-          save-if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.change-scope.outputs.docs-only != 'true' && needs.change-scope.outputs.governance-only != 'true') && github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - name: Check Compose smoke script syntax
@@ -990,15 +990,7 @@ jobs:
           tags: resilient-delivery-collector:pr
           cache-from: type=gha,scope=resilient-delivery-prebuilt-image
           cache-to: type=gha,scope=resilient-delivery-prebuilt-image,mode=max
-      - name: Run the Compose readiness and idempotency rehearsal for Issue 31
-        if: github.event.pull_request.head.ref == 'test/issue-31-workstation-baseline-runner'
-        env:
-          COLLECTOR_BEARER_TOKEN: ci-only-issue-31-compose-token-0123456789
-          COLLECTOR_HOST_PORT: "18080"
-          COMPOSE_SMOKE_NO_BUILD: "1"
-        run: |
-          docker tag resilient-delivery-collector:pr resilient-delivery-collector:local
-          node scripts/compose-smoke.mjs
+
 
   # Validate the actual human-authored PR head ref. This is a PR-time gate,
   # not a GitHub ref-creation hook. No bot refs existed in the baseline inventory.
