@@ -41,7 +41,7 @@ Markdown documentation may accompany these files. The focused job validates the 
 | `scripts/benchmark-*`, `scripts/fault-proxy*` | Performance lab + Rust collector benchmark execution |
 | `scripts/network-resilience-*` | Network resilience lab + Rust collector artifact |
 | `scripts/security-check*` | Security hardening + Rust collector |
-| `scripts/browser-compatibility*` | Browser compatibility |
+| `scripts/browser-compatibility*` | Web SDK artifact + browser compatibility |
 | `scripts/release-manifest*` | Release documentation |
 | `scripts/backup-restore*` | OTLP integration + container image + security hardening + required Rust/web artifacts |
 | `scripts/compose-smoke.mjs`, `scripts/sdk-collector-integration.mjs`, Dockerfiles, `docker-compose.*`, `compose.*`, Caddy/OTel config, `deploy/**` | Container image + required Rust/web artifacts |
