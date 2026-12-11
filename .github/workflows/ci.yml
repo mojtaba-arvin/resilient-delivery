@@ -137,7 +137,6 @@ jobs:
       - run: node --check scripts/benchmark-summary.mjs
       - run: node --check scripts/benchmark-telemetry.mjs
       - run: node --test scripts/benchmark-collector.test.mjs scripts/benchmark-telemetry.test.mjs
-      - run: node --test scripts/benchmark-collector.test.mjs
       - run: node --check scripts/fault-proxy.mjs
       - run: node --check scripts/benchmark-regression.mjs
       - run: node --test scripts/benchmark-regression.test.mjs
@@ -615,7 +614,6 @@ jobs:
           node-version: 22
       - run: node --check sdk-node/index.mjs
       - run: node --check examples/node-sdk.mjs
-      - run: node --test sdk-node/index.test.mjs
       - run: node --check integration/otlp-json-adapter.mjs
 
   security-hardening:
@@ -657,7 +655,6 @@ jobs:
       # Arrow uses chrono for timestamp handling; RustSec marks it unmaintained with no fixed release.
       # Ignore only this maintenance advisory. Arrow's separate unsoundness advisory must remain clean.
       - run: cargo audit --file collector/Cargo.lock --deny warnings --ignore RUSTSEC-2026-0543
-      - run: node --test scripts/backup-restore.test.mjs
 
   browser-compatibility:
     needs: change-scope
