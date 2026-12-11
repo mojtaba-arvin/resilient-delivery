@@ -1,0 +1,43 @@
+name: Feature request
+description: Propose a capability or operational improvement.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the user outcome and operational need. Do not include credentials, customer data, or sensitive telemetry.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: Who needs this, and what cannot be done today?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Describe the behavior from the operator or user perspective.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Operational constraints
+      description: Include deployment, compatibility, recovery, resource, and offline requirements.
+  - type: textarea
+    id: data
+    attributes:
+      label: Data, telemetry, and privacy considerations
+      description: Identify required signals and explain how sensitive data will be excluded or redacted.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable, testable conditions and the validation method.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Note simpler alternatives and material trade-offs.
