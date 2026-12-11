@@ -48,7 +48,7 @@ Markdown documentation may accompany these files. The shared change-scope job ru
 | `examples/node-sdk.mjs` | Protocol expansion |
 | `examples/web-sdk.mjs` | Web SDK |
 
-Shared dependency manifests, root-level application code, workflow definitions, and any path not explicitly mapped select the full baseline. If one file is unknown, the classifier discards the partial matrix and selects the full baseline.
+Shared dependency manifests, root-level application code, workflow definitions, and any path not explicitly mapped select the full baseline. If one file is unknown, the classifier discards the partial matrix and selects the full baseline. Mapped changes spanning multiple components select the union of their suites; Markdown accompanying a mapped source change does not convert it to docs-only. The classifier uses `--no-renames`, so Git presents a rename as old-path deletion plus new-path addition and both sides are classified.
 
 ## Required checks and security boundaries
 
@@ -63,7 +63,7 @@ This policy deliberately favors a full baseline over a false-negative path class
 
 ## Workstation runner image publishing
 
-The multi-architecture workstation image is not a general post-push check. It rebuilds only when its baked runtime inputs change: workstation/root Dockerfiles, Compose and runtime configuration, dependency manifests, `sdk-web/**`, `collector/**`, or the runner's baseline/entrypoint/Compose/benchmark scripts and their imported helpers.
+The multi-architecture workstation image is not a general post-push check. It rebuilds only when its baked runtime inputs change: `Dockerfile.workstation`, workstation/root Dockerfiles, Compose and runtime configuration, dependency manifests, `sdk-web/**`, `collector/**`, or the runner's baseline/entrypoint/Compose/benchmark scripts and their imported helpers.
 
 - Documentation, CI workflow edits, and unrelated application changes do not publish a new image.
 - A change to `scripts/workstation-readiness.sh` runs the bounded preflight against the latest published image; it does not rebuild the image because this launcher is fetched at the exact source SHA.
