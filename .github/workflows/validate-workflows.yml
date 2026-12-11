@@ -111,10 +111,12 @@ jobs:
           ruby - <<'RUBY'
           require "yaml"
           Dir.glob(".github/workflows/*.{yml,yaml}").sort.each do |path|
-            workflow = YAML.load_file(path)
-            jobs = workflow["jobs"]
-            abort "missing jobs map: #{path}" unless jobs.is_a?(Hash) && !jobs.empty?
-            puts "valid: #{path} (#{jobs.size} jobs)"
+            root = YAML.parse_file(path).root
+            abort "workflow root must be a mapping: #{path}" unless root.is_a?(Psych::Nodes::Mapping)
+            entries = root.children.each_slice(2).to_a
+            jobs = entries.find { |key, _value| key.is_a?(Psych::Nodes::Scalar) && key.value == "jobs" }&.last
+            abort "missing jobs mapping: #{path}" unless jobs.is_a?(Psych::Nodes::Mapping) && !jobs.children.empty?
+            puts "valid: #{path} (#{jobs.children.length / 2} jobs)"
           end
           RUBY
       - name: Validate GitHub Actions expressions and workflow schema
