@@ -753,6 +753,7 @@ jobs:
             echo "run-baseline=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          git diff --check "$range"
           git diff --name-only --no-renames -z "$range" > "$RUNNER_TEMP/changed-files"
           python3 - <<'PY'
           import os
