@@ -1,0 +1,117 @@
+# Linux Workstation Runner — Prebuilt Image External-Host Acceptance Plan
+
+## 1. Experiment identity
+
+- Repository: `mojtaba-arvin/resilient-delivery`
+- Experiment/suite: Linux workstation acceptance Stages 0, 1, and 3
+- Tracking Issue: #31
+- Target source branch: `main`
+- Source SHA policy: full 40-character SHA embedded in the image and launcher URL
+- Acceptance owner: repository maintainer/operator
+- Canonical method: `.agents/skills/prebuilt-image-external-acceptance/SKILL.md`
+
+## 2. Why an external host is required
+
+- CI can establish source-test results, image build success, embedded toolchain presence, bounded launcher startup, Compose configuration validity, and repeatable regression behavior.
+- A separate Linux host must establish that the published image can be pulled by digest and run through the host's real Docker Engine, socket permissions, kernel, filesystem, network path, and registry/GitHub authentication context.
+- GitHub-hosted CI is not the owner's external-host evidence and cannot close the owner-workstation acceptance gates.
+- This acceptance does not establish public production readiness, internet ingress, independent off-host disaster recovery, a production SLO, or universal Linux distribution compatibility.
+
+## 3. Host contract
+
+- Supported OS: Linux only. Record distribution and kernel for each run; no macOS/Docker Desktop host support is in scope.
+- Supported architecture: `linux/amd64` and `linux/arm64`.
+- Docker Engine/CLI: Docker Engine 27 or later, with a working local Unix socket at `/var/run/docker.sock`; the host must provide the `docker` CLI.
+- Bash: Bash 4 or later.
+- Host-side utilities: `curl`, `bash`, and `docker`; no repository checkout, Node, pnpm, Rust/Cargo, GitHub CLI, Compose plugin, compiler, or package manager is required on the host.
+- Network endpoints: `ghcr.io`, `raw.githubusercontent.com`, `api.github.com`, and GitHub release/API endpoints used for evidence publication.
+- Required privilege: the invoking user must access the local Docker socket. Mounting that socket grants the runner control over the host Docker daemon; run only the reviewed, source-pinned project image.
+- Docker socket mount: required by this experiment because Stages 0/1/3 build and orchestrate disposable project containers and Compose volumes. It is not a sandbox and must remain an explicit security boundary.
+
+## 4. Image build contract
+
+- Dockerfile: `Dockerfile.workstation`.
+- Entrypoint: `/opt/resilient-delivery/scripts/workstation-readiness-runner.sh`.
+- Embedded source identity: `WORKSTATION_SOURCE_COMMIT` and `org.opencontainers.image.revision`, both required to contain the exact full source SHA.
+- Runtime toolchain: Node 22, pnpm 9.15.9, Rust 1.89.0, rustfmt, Clippy, cargo-audit, GitHub CLI, Docker CLI, Docker Compose, Python 3, and the repository's locked Node/Rust dependencies.
+- Supported image platforms: `linux/amd64`, `linux/arm64`.
+- Runtime package installation, source checkout, runner-image self-build, and unrelated secondary image pulls are forbidden. Building the collector image and starting the Compose services under test are intentional parts of the workstation experiment and must be identified as such.
+- Base image references are currently tag-based (`docker:27-cli`, `node:22-bookworm-slim`). Before the next accepted image build, pin the resolved base-image digests and record them in the image lock.
+- CI must execute the exact final image, not only its source tree or a bounded toolchain-presence check. The CI-only mode may disable external evidence upload, but must execute the actual Stages 0/1/3 experiment.
+
+## 5. Immutable publication contract
+
+- Registry/image: `ghcr.io/mojtaba-arvin/resilient-delivery-workstation` (private GHCR package).
+- External run input: `ghcr.io/mojtaba-arvin/resilient-delivery-workstation@sha256:<64-hex-digest>`. Mutable tags, including `:latest` and `:sha-<commit>`, are discovery labels only and must be rejected by the external launcher.
+- Image lock: publish a machine-readable lock containing schema version, source URL/SHA, image name/digest, base-image names/digests, build workflow run ID/URL, platforms, and SBOM/provenance references.
+- SBOM and provenance/attestation: required for the accepted publication; verify their source SHA and image digest association.
+- Package visibility: private. Pull permission (`read:packages`) is distinct from repository evidence-write permission.
+- Current historical image (not eligible for the next owner acceptance): source `fbd9e045b40ba831a9978b7f9e83a0068df1bb42`, build run [#47774832099](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/47774832099), digest `sha256:6acb5564a6d61e61e3dfa87cadff483dd6e8971f36ffe6ee1fe24452883a4813`. This image predates the current `main` source and is recorded only as prior build evidence.
+- Next accepted image: pending a successful, correlated build from the current protected `main` SHA after the Linux/Gateway dispatch workflow change is merged.
+
+## 6. Host launcher contract
+
+- Launcher: `scripts/workstation-readiness.sh`.
+- Launcher URL: fetch the script from the exact reviewed source SHA, never from a moving branch.
+- Required invocation: one copy/paste command that supplies the exact image digest and obtains credentials from a secure environment/secret manager or hidden `/dev/tty` prompt.
+- Credential handling: use `docker login --password-stdin`; never put tokens in command arguments, URLs, shell history, image layers, receipts, or logs.
+- Pull token: minimum `read:packages`. Evidence publication separately requires the minimum repository permission needed to create the draft evidence release and issue comment.
+- Mutable image tags must be rejected before network operations.
+- Use an ephemeral private Docker config; remove it on every exit path. Preserve the actual pull/run exit status and leave the caller's shell/SSH session intact.
+- The launcher must fail closed for non-Linux hosts, unsupported architectures, missing Docker daemon/socket, invalid digest, missing credentials in non-interactive mode, login failure, and pull failure.
+
+## 7. Runtime behavior
+
+- Startup validates the embedded full source SHA, exact digest reference, expected platform, and required runtime configuration.
+- Execute the actual Stage 0 source/toolchain baseline, Stage 1 Compose smoke and abrupt-stop recovery, and Stage 3 three-trial collector benchmark.
+- Stage 2 tenant-isolation and backup/restore evidence remains a separate exact-head CI review and must be linked explicitly; it is not inferred from Stages 0/1/3.
+- Emit timestamped progress to stdout/stderr while retaining sanitized logs and receipts.
+- Use bounded readiness and experiment timeouts; terminate child processes and clean only the unique Compose project/volume created by this run.
+- Return zero only when all required stages complete successfully; return nonzero for failed or incomplete stages and evidence-publication failures.
+- Redact credentials, bearer tokens, private DSNs, environment dumps, and personal filesystem paths from all evidence.
+
+## 8. Evidence contract
+
+- Unique run ID: source SHA plus UTC timestamp and a collision-resistant suffix.
+- Evidence directory: ignored `workstation-evidence/` on the host or a documented runner output directory.
+- Required files: baseline receipt, Compose smoke receipt, benchmark receipt, sanitized stdout/stderr and service logs, `manifest.json`, and SHA-256 checksums for every payload.
+- Manifest fields: status, source SHA, image digest, build run ID/URL, external run ID, UTC start/end, host OS/kernel/architecture, Docker version, executed stage/command IDs, exit codes, payload paths and hashes, and known limitations.
+- Durable upload: unique source/run-specific draft prerelease with archive, manifest, and checksum asset; verify the uploaded asset names and sizes and read them back.
+- Preserve failure evidence too. Do not report a successful external run if the tests pass but evidence publication or verification fails.
+- Evidence must exclude tokens, credentials, bearer secrets, private DSNs, raw environment dumps, and personal paths.
+
+## 9. CI validation matrix
+
+| Check | Exact final image? | Exact source SHA? | Required result |
+|---|---:|---:|---|
+| Source tests | No | Yes | All selected exact-head suites pass |
+| Image build | Yes | Yes | Multi-arch build succeeds from pinned base digests |
+| Final-image runtime | Yes | Yes | Actual Stages 0/1/3 execute in CI-only mode |
+| Embedded artifact checks | Yes | Yes | Entrypoint, toolchain, fixtures, source marker and dependencies are present |
+| Launcher mock tests | n/a | Launcher SHA | Success/failure, empty token, no TTY, login/pull/run failure, cleanup, digest rejection, and exit semantics pass |
+| SBOM/provenance | Published image | Yes | Artifacts identify the exact image digest and source SHA |
+| Hosted no-checkout preflight | Yes | Yes | Supplemental only; never labeled owner-host acceptance |
+
+## 10. External-host acceptance record
+
+- Host identity label: pending operator run; use a non-sensitive label.
+- OS/kernel/architecture: pending.
+- Docker Engine version: pending.
+- Image digest actually run: pending next accepted image publication.
+- Start/end UTC: pending.
+- Experiment status: incomplete until the external Linux run and evidence upload are verified.
+- Evidence Release/asset: pending.
+- Manifest/checksum verification: pending.
+- Remaining limitations: no macOS/Docker Desktop support; no public-production or independent off-host disaster-recovery claim.
+
+## 11. Completion gate
+
+- [ ] The current-main image is published and pinned by digest.
+- [ ] Base images are digest-pinned; image lock, SBOM, and provenance are published and verified.
+- [ ] CI executes the exact final image and actual Stages 0/1/3.
+- [ ] The launcher rejects mutable tags and validates Linux host/platform prerequisites.
+- [ ] The external Linux host pulls and runs the exact published digest.
+- [ ] Logs, exit status, receipts, manifest, and checksums are consistent.
+- [ ] Evidence archive and manifest are uploaded and verified.
+- [ ] Secrets and personal paths are absent from logs and evidence.
+- [ ] CI proof and external-host proof are reported as separate evidence classes.
