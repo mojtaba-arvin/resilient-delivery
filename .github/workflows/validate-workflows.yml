@@ -46,7 +46,7 @@ jobs:
           from pathlib import Path
 
           raw = Path(os.environ["RUNNER_TEMP"] + "/changed-files").read_bytes()
-          paths = [p.decode("utf-8", errors="strict") for p in raw.split(b"\\0") if p]
+          paths = [p.decode("utf-8", errors="strict") for p in raw.split(b"\0") if p]
           exact = {
               "scripts/workstation-baseline.test.mjs",
               "scripts/network-measurement-package.test.mjs",
@@ -77,7 +77,7 @@ jobs:
           for path in paths:
               print(path)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"validate={str(selected).lower()}\\n")
+              output.write(f"validate={str(selected).lower()}\n")
           PY
 
   validate:
