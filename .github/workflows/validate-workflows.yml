@@ -106,19 +106,6 @@ jobs:
         run: bash -n scripts/workstation-readiness.sh scripts/workstation-readiness-runner.sh
       - name: Test trusted policy workflow security boundary
         run: node --test scripts/trusted-policy-gates.test.mjs
-      - name: Parse every GitHub Actions workflow and require jobs
-        run: |
-          ruby - <<'RUBY'
-          require "yaml"
-          Dir.glob(".github/workflows/*.{yml,yaml}").sort.each do |path|
-            root = YAML.parse_file(path).root
-            abort "workflow root must be a mapping: #{path}" unless root.is_a?(Psych::Nodes::Mapping)
-            entries = root.children.each_slice(2).to_a
-            jobs = entries.find { |key, _value| key.is_a?(Psych::Nodes::Scalar) && key.value == "jobs" }&.last
-            abort "missing jobs mapping: #{path}" unless jobs.is_a?(Psych::Nodes::Mapping) && !jobs.children.empty?
-            puts "valid: #{path} (#{jobs.children.length / 2} jobs)"
-          end
-          RUBY
       - name: Validate GitHub Actions expressions and workflow schema
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
