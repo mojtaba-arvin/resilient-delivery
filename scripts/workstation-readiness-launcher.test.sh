@@ -50,7 +50,9 @@ case "$1" in
     case "$5" in
       *RepoDigests*) if [[ "${MISMATCH_REPO_DIGEST:-0}" == "1" ]]; then printf 'wrong-digest\n'; else printf '%s\n' "$EXPECTED_IMAGE_REF"; fi ;;
       *Architecture*) if [[ "${MISMATCH_PLATFORM:-0}" == "1" ]]; then printf 'linux/arm64\n'; else printf 'linux/amd64\n'; fi ;;
-      *org.opencontainers.image.revision*) if [[ "${MISMATCH_SOURCE_SHA:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_SOURCE_SHA"; fi ;;\n      *org.opencontainers.image.build.run-id*) if [[ "${MISMATCH_BUILD_RUN_ID:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_ID"; fi ;;\n      *org.opencontainers.image.build.run-url*) if [[ "${MISMATCH_BUILD_RUN_URL:-0}" == "1" ]]; then printf 'https://example.com/run\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_URL"; fi ;;
+      *org.opencontainers.image.revision*) if [[ "${MISMATCH_SOURCE_SHA:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_SOURCE_SHA"; fi ;;
+      *org.opencontainers.image.build.run-id*) if [[ "${MISMATCH_BUILD_RUN_ID:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_ID"; fi ;;
+      *org.opencontainers.image.build.run-url*) if [[ "${MISMATCH_BUILD_RUN_URL:-0}" == "1" ]]; then printf 'https://example.com/run\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_URL"; fi ;;
       *) exit 95 ;;
     esac
     ;;
