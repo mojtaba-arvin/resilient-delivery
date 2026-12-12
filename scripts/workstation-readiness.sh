@@ -93,6 +93,7 @@ DOCKER_CONFIG="$docker_config" docker run --pull=never --rm --init --network hos
   --env GITHUB_REPOSITORY="$repository" \
   --env WORKSTATION_RUNNER_IMAGE="$image_ref" \
   --env WORKSTATION_SOURCE_COMMIT="$source_sha" \
+  --env WORKSTATION_EXPECTED_SOURCE_COMMIT="$expected_source_sha" \
   --env WORKSTATION_BUILD_RUN_ID="$build_run_id" \
   --env WORKSTATION_BUILD_RUN_URL="$build_run_url" \
   --env WORKSTATION_UPLOAD="${WORKSTATION_UPLOAD:-1}" \
