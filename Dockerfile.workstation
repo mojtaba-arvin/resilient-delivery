@@ -1,9 +1,11 @@
 # Prebuilt Linux workstation runner. All tool installation happens at image build time.
-FROM docker:27-cli AS docker-cli
+FROM docker:cli@sha256:eade43d42d61395f3378ab33afb671f8f31cdc1429a525341911346348173c35 AS docker-cli
 
-FROM node:22-bookworm-slim
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 ARG RUST_VERSION=1.89.0
 ARG TARGETARCH
+ARG BUILD_RUN_ID=unknown
+ARG BUILD_RUN_URL=unknown
 ENV CARGO_HOME=/usr/local/cargo \
     RUSTUP_HOME=/usr/local/rustup \
     PATH=/usr/local/cargo/bin:/usr/local/bin:$PATH \
@@ -30,13 +32,14 @@ RUN apt-get update \
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 RUN install -d -m 0755 /usr/libexec/docker/cli-plugins \
     && case "${TARGETARCH}" in \
-      amd64) compose_arch=x86_64 ;; \
-      arm64) compose_arch=aarch64 ;; \
+      amd64) compose_arch=x86_64; compose_sha256=6395dbb256db6ea28d5c6695bc9bc33866c07ad1c93792f8d85857f1c21c34ee ;; \
+      arm64) compose_arch=aarch64; compose_sha256=03a42a0fc0614ffc3c9ebca521cab75e02c427b68e45e3f6867d9510b9a28818 ;; \
       *) echo "Unsupported workstation image architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac \
     && curl --proto '=https' --tlsv1.2 -fsSL \
-      "https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-${compose_arch}" \
+      "https://github.com/docker/compose/releases/download/v2.33.0/docker-compose-linux-${compose_arch}" \
       -o /usr/libexec/docker/cli-plugins/docker-compose \
+    && echo "${compose_sha256}  /usr/libexec/docker/cli-plugins/docker-compose" | sha256sum -c - \
     && chmod 0755 /usr/libexec/docker/cli-plugins/docker-compose
 
 RUN corepack enable \
@@ -57,6 +60,7 @@ RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs \
       | sh -s -- -y --profile minimal --default-toolchain ${RUST_VERSION} --component rustfmt --component clippy \
     && cargo install cargo-audit --locked \
     && cargo fetch --locked --manifest-path collector/Cargo.toml \
+    && cargo audit fetch \
     && node --version \
     && pnpm --version \
     && rustc --version \
@@ -69,7 +73,9 @@ ENV CARGO_NET_OFFLINE=true
 
 ARG SOURCE_COMMIT=unknown
 ENV WORKSTATION_SOURCE_COMMIT=${SOURCE_COMMIT}
-LABEL org.opencontainers.image.revision=${SOURCE_COMMIT}
+LABEL org.opencontainers.image.revision=${SOURCE_COMMIT} \
+      org.opencontainers.image.build.run-id=${BUILD_RUN_ID} \
+      org.opencontainers.image.build.run-url=${BUILD_RUN_URL}
 COPY . /opt/resilient-delivery
 RUN ln -s /opt/workstation-deps/node_modules /opt/resilient-delivery/node_modules \
     && chmod 0755 /opt/resilient-delivery/scripts/workstation-readiness-runner.sh
