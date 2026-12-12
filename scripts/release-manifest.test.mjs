@@ -30,6 +30,8 @@ test("release manifest validates component version parity", () => {
   assert.equal(result.status, 0, result.stderr);
   const manifest = JSON.parse(result.stdout);
   assert.equal(manifest.version, "0.1.0");
+  assert.equal(manifest.components.webSdk, "0.1.0");
+  assert.equal(manifest.components.nodeSdk, "0.1.0");
   assert.equal(manifest.components.collector, manifest.components.webSdk);
   assert.ok(manifest.releaseChecks.includes("backup-restore"));
   assert.ok(manifest.releaseChecks.includes("compose-smoke"));
@@ -43,6 +45,22 @@ test("release manifest validates component version parity", () => {
   assert.ok(manifest.releaseChecks.includes("tls-ingress"));
   assert.ok(manifest.releaseChecks.includes("otlp-protobuf-grpc"));
   assert.equal(manifest.image, undefined);
+});
+
+test("prerelease tags keep actual SDK component package versions", () => {
+  const result = run(imageEvidence({
+    RELEASE_VERSION: "0.1.0-rc.1",
+    GITHUB_REF_TYPE: "tag",
+    GITHUB_REF_NAME: "v0.1.0-rc.1",
+  }));
+  assert.equal(result.status, 0, result.stderr);
+  const manifest = JSON.parse(result.stdout);
+  assert.equal(manifest.version, "0.1.0-rc.1");
+  assert.equal(manifest.tag, "v0.1.0-rc.1");
+  assert.equal(manifest.components.webSdk, "0.1.0");
+  assert.equal(manifest.components.nodeSdk, "0.1.0");
+  assert.equal(manifest.components.collector, "0.1.0");
+  assert.equal(manifest.image.tag, "v0.1.0-rc.1");
 });
 
 test("release manifest records immutable image digest and full source SHA", () => {
@@ -84,6 +102,18 @@ test("release manifest rejects a mismatched release tag", () => {
   const result = run({ RELEASE_TAG: "v9.9.9" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /does not match version/);
+});
+
+test("release workflow keeps prerelease tags as draft prereleases", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(workflow, /draft:\s*true/);
+  assert.match(
+    workflow,
+    /prerelease:\s*\$\{\{\s*contains\(github\.ref_name,\s*'-'\)\s*\}\}/,
+  );
 });
 
 test("release workflow passes the Buildx digest through without double-prefixing", () => {
