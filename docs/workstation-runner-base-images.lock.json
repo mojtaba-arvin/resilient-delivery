@@ -44,7 +44,7 @@
     "rust": "1.89.0",
     "pnpm": "9.15.9",
     "github_cli": "distribution package from official GitHub CLI apt repository",
-    "cargo_audit": "installed from Cargo.lock-resolved package and advisory database fetched at image build time"
+    "cargo_audit": "0.23.0 installed with --locked; RustSec advisory database cloned at image build time; runtime audit uses --no-fetch"
   },
   "verification_policy": {
     "base_image_references_must_match_dockerfile": true,
