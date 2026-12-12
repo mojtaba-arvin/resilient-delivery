@@ -32,7 +32,7 @@ set -Eeuo pipefail
 printf '%q ' "$@" >> "$DOCKER_CALLS"
 printf '\n' >> "$DOCKER_CALLS"
 case "$1" in
-  info) exit 0 ;;
+  info) [[ "${FAIL_STAGE:-}" != "info" ]] || exit 30; exit 0 ;;
   login)
     printf '%s' "$DOCKER_CONFIG" > "$DOCKER_CONFIG_PATH_FILE"
     received="$(cat)"
@@ -48,9 +48,9 @@ case "$1" in
   image)
     [[ "$2" == "inspect" ]] || exit 94
     case "$5" in
-      *RepoDigests*) printf '%s\n' "$EXPECTED_IMAGE_REF" ;;
-      *Architecture*) printf 'linux/amd64\n' ;;
-      *org.opencontainers.image.revision*) printf '%s\n' "$EXPECTED_SOURCE_SHA" ;;
+      *RepoDigests*) if [[ "${MISMATCH_REPO_DIGEST:-0}" == "1" ]]; then printf 'wrong-digest\n'; else printf '%s\n' "$EXPECTED_IMAGE_REF"; fi ;;
+      *Architecture*) if [[ "${MISMATCH_PLATFORM:-0}" == "1" ]]; then printf 'linux/arm64\n'; else printf 'linux/amd64\n'; fi ;;
+      *org.opencontainers.image.revision*) if [[ "${MISMATCH_SOURCE_SHA:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_SOURCE_SHA"; fi ;;
       *) exit 95 ;;
     esac
     ;;
@@ -117,6 +117,33 @@ for stage in login pull; do
     exit 1
   }
 done
+
+for mismatch in MISMATCH_REPO_DIGEST MISMATCH_PLATFORM MISMATCH_SOURCE_SHA; do
+  : > "$DOCKER_CALLS"
+  if env "$mismatch=1" bash "$launcher" "$image" >/dev/null 2>&1; then
+    printf 'Expected fail-closed image inspection for %s.\n' "$mismatch" >&2
+    exit 1
+  fi
+  ! grep -q '^run ' "$DOCKER_CALLS" || {
+    printf 'Runner started despite image inspection mismatch: %s\n' "$mismatch" >&2
+    exit 1
+  }
+  config_path="$(cat "$DOCKER_CONFIG_PATH_FILE")"
+  [[ -n "$config_path" && ! -e "$config_path" ]] || {
+    printf 'Temporary Docker config was not removed after %s.\n' "$mismatch" >&2
+    exit 1
+  }
+done
+
+: > "$DOCKER_CALLS"
+if FAIL_STAGE=info bash "$launcher" "$image" >/dev/null 2>&1; then
+  echo "Unreachable Docker daemon unexpectedly succeeded." >&2
+  exit 1
+fi
+! grep -q '^login ' "$DOCKER_CALLS" || {
+  echo "Registry authentication was attempted before daemon readiness." >&2
+  exit 1
+}
 
 : > "$DOCKER_CALLS"
 bash "$launcher" "$image" >/dev/null
