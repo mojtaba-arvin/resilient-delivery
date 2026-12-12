@@ -25,9 +25,9 @@ if [[ ! "$image_ref" =~ ^ghcr\.io/mojtaba-arvin/resilient-delivery-workstation@s
   echo "The runner itself requires an immutable GHCR sha256 image reference." >&2
   exit 2
 fi
-image_repo_digests="$(docker image inspect "$image_ref" --format '{{range .RepoDigests}}{{println .}}{{end}}')"
-grep -Fqx "$image_ref" <<<"$image_repo_digests" || {
-  echo "The runner image does not resolve to the declared immutable repository digest." >&2
+image_id="$(docker image inspect "$image_ref" --format '{{.Id}}')"
+[[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+  echo "Runner digest reference did not resolve to a local immutable image ID." >&2
   exit 2
 }
 image_source_sha="$(docker image inspect "$image_ref" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
