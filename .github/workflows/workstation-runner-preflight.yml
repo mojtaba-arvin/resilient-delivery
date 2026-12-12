@@ -63,6 +63,7 @@ jobs:
             jq -e --arg sha "$SOURCE_SHA" --arg run "$WORKFLOW_RUN_ID" --arg attempt "$WORKFLOW_RUN_ATTEMPT" \
               '.source.sha == $sha and .build.run_id == $run and .build.run_attempt == ($attempt | tonumber) and
                (.image.digest | test("^sha256:[0-9a-f]{64}$")) and
+               (.security_databases.rustsec_advisory_db.commit | test("^[0-9a-f]{40}$")) and
                (.image.name == "ghcr.io/mojtaba-arvin/resilient-delivery-workstation")' \
               "$lock_file" >/dev/null
             image_ref="$(jq -r '.image.name + "@" + .image.digest' "$lock_file")"
