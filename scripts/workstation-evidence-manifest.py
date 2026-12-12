@@ -140,6 +140,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             ),
             "execution_context": args.execution_context,
         },
+        "security_databases": {
+            "rustsec_advisory_db_commit": command_output(
+                "git", "-C", "/usr/local/cargo/advisory-db", "rev-parse", "HEAD"
+            ),
+        },
         "host": {
             "os": platform.system(),
             "platform": platform.platform(),
