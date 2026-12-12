@@ -17,7 +17,6 @@ jobs:
       validate: ${{ steps.classify.outputs.validate }}
     steps:
       - uses: actions/checkout@v4
-        if: needs.scope.outputs.validate == 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -89,6 +88,7 @@ jobs:
         if: needs.scope.outputs.validate != 'true'
         run: echo "No workflow or trusted-validator files changed; the required validate check succeeds without rerunning the expensive suite."
       - uses: actions/checkout@v4
+        if: needs.scope.outputs.validate == 'true'
         with:
           persist-credentials: false
       - name: Check out trusted base-branch identity validator
