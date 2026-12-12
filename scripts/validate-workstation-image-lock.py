@@ -89,7 +89,7 @@ def self_test() -> None:
             continue
         raise AssertionError("invalid workstation image lock was accepted")
     try:
-        validate(dockerfile, lock, baseline.replace("--no-fetch", "", 1))
+        validate(dockerfile, lock, baseline.replace("--no-fetch", ""))
     except ValueError:
         pass
     else:
