@@ -1,17 +1,13 @@
 name: Publish workstation runner image
-run-name: Publish workstation runner image / ${{ inputs.gateway_request_id }}
+run-name: Publish workstation runner image / \${{ inputs.gateway_request_id || github.sha }}
 
 on:
   push:
     branches: [main]
-    # Rebuild only when the published runner's baked toolchain, source snapshot,
-    # Compose runtime, or entrypoint dependencies change. Docs and unrelated
-    # application workflows must not trigger a multi-architecture image publish.
     paths:
       - "Dockerfile.workstation"
       - "Dockerfile"
       - "Dockerfile.dashboard"
-      - "Dockerfile.workstation"
       - ".dockerignore"
       - "compose.yaml"
       - "Caddyfile"
@@ -33,16 +29,21 @@ on:
       - "scripts/benchmark-collector.mjs"
       - "scripts/benchmark-summary.mjs"
       - "scripts/benchmark-telemetry.mjs"
+      - "scripts/workstation-evidence-manifest.py"
+      - "docs/workstation-runner-base-images.lock.json"
+      - ".github/workflows/workstation-runner-image.yml"
   workflow_dispatch:
     inputs:
       gateway_request_id:
-        description: Gateway request ID used to correlate this image publication
-        required: false
+        description: Gateway request ID authorizing this image publication
+        required: true
         type: string
 
 permissions:
-  contents: read
+  contents: write
   packages: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: workstation-runner-image-main
@@ -51,35 +52,245 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
-      - name: Require the protected main ref for manual publication
-        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+      - name: Require protected main and a Gateway request for manual publication
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GATEWAY_REQUEST_ID: \${{ inputs.gateway_request_id }}
         run: |
-          echo "Manual workstation runner publication is restricted to main; use a reviewed merge first." >&2
-          exit 1
+          set -Eeuo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+            echo "Manual workstation runner publication is restricted to main." >&2
+            exit 1
+          }
+          [[ "$GATEWAY_REQUEST_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$ ]] || {
+            echo "A valid Gateway request ID is required." >&2
+            exit 1
+          }
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate immutable workstation base-image and tool lock
+        run: |
+          python3 scripts/validate-workstation-image-lock.py
+          python3 scripts/validate-workstation-image-lock.py --self-test
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and publish immutable and rolling tags
+          username: \${{ github.actor }}
+          password: \${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish immutable and rolling discovery tags with SBOM and provenance
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile.workstation
-          build-args: SOURCE_COMMIT=${{ github.sha }}
+          build-args: |
+            SOURCE_COMMIT=\${{ github.sha }}
+            BUILD_RUN_ID=\${{ github.run_id }}
+            BUILD_RUN_URL=\${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
           push: true
           platforms: linux/amd64,linux/arm64
           tags: |
-            ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:sha-${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:latest
+            ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation:sha-\${{ github.sha }}
+            ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation:latest
           labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/\${{ github.repository }}
+            org.opencontainers.image.revision=\${{ github.sha }}
             org.opencontainers.image.description=Prebuilt Linux workstation evidence runner for Resilient Delivery
+            org.opencontainers.image.build.run-id=\${{ github.run_id }}
+            org.opencontainers.image.build.run-url=\${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
+          sbom: true
+          provenance: mode=max
+      - name: Generate signed GitHub provenance attestation for the pushed image digest
+        id: attest
+        uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation
+          subject-digest: \${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Verify provenance against the exact source and workflow identity
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          IMAGE_NAME: ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: \${{ steps.build.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          gh attestation verify "oci://$IMAGE_NAME@$IMAGE_DIGEST" \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-digest "$GITHUB_SHA" \
+            --source-ref "refs/heads/main" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/workstation-runner-image.yml" \
+            --format json > "$RUNNER_TEMP/provenance-verification.json"
+          python3 - "$RUNNER_TEMP/provenance-verification.json" "$IMAGE_NAME" "$IMAGE_DIGEST" <<'PY'
+          import json, sys
+          path, image_name, digest = sys.argv[1:]
+          expected = digest.removeprefix("sha256:")
+          entries = json.load(open(path, encoding="utf-8"))
+          if not isinstance(entries, list) or not entries:
+              raise SystemExit("No verified GitHub provenance attestation was returned.")
+          matched = False
+          for entry in entries:
+              statement = entry.get("verificationResult", {}).get("statement", {})
+              for subject in statement.get("subject", []):
+                  if subject.get("name") == image_name and subject.get("digest", {}).get("sha256") == expected:
+                      matched = True
+          if not matched:
+              raise SystemExit("Verified provenance does not bind the exact image name and digest.")
+          PY
+      - name: Verify BuildKit SBOM and provenance descriptors are attached to the OCI index
+        env:
+          IMAGE_NAME: ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: \${{ steps.build.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          docker buildx imagetools inspect --raw "$IMAGE_NAME@$IMAGE_DIGEST" > "$RUNNER_TEMP/image-index.json"
+          python3 - "$RUNNER_TEMP/image-index.json" <<'PY'
+          import json, sys
+          index = json.load(open(sys.argv[1], encoding="utf-8"))
+          manifests = index.get("manifests", [])
+          attestations = [
+              item for item in manifests
+              if item.get("annotations", {}).get("vnd.docker.reference.type") == "attestation-manifest"
+          ]
+          if len(attestations) < 2:
+              raise SystemExit(
+                  f"Expected BuildKit SBOM and provenance OCI attestations; found {len(attestations)}."
+              )
+          PY
+      - name: Run Stages 0, 1, and 3 against the exact final image digest
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          IMAGE_NAME: ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: \${{ steps.build.outputs.digest }}
+          WORKSTATION_EXECUTION_CONTEXT: github-hosted-final-image-runtime-ci
+        run: |
+          set -Eeuo pipefail
+          image_ref="$IMAGE_NAME@$IMAGE_DIGEST"
+          docker pull "$image_ref"
+          mkdir -p "$RUNNER_TEMP/workstation-evidence"
+          chmod 0700 "$RUNNER_TEMP/workstation-evidence"
+          docker run --rm --init --network host \
+            --volume /var/run/docker.sock:/var/run/docker.sock \
+            --volume "$RUNNER_TEMP/workstation-evidence:/tmp/workstation-evidence" \
+            --env GH_TOKEN \
+            --env GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            --env WORKSTATION_RUNNER_IMAGE="$image_ref" \
+            --env WORKSTATION_SOURCE_COMMIT="$GITHUB_SHA" \
+            --env WORKSTATION_EXPECTED_SOURCE_COMMIT="$GITHUB_SHA" \
+            --env WORKSTATION_BUILD_RUN_ID="$GITHUB_RUN_ID" \
+            --env WORKSTATION_BUILD_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --env WORKSTATION_RUN_ID="$GITHUB_RUN_ID" \
+            --env WORKSTATION_UPLOAD=0 \
+            --env WORKSTATION_CI_PREFLIGHT=0 \
+            --env WORKSTATION_EVIDENCE_DIR=/tmp/workstation-evidence \
+            --env WORKSTATION_EXECUTION_CONTEXT="$WORKSTATION_EXECUTION_CONTEXT" \
+            "$image_ref"
+      - name: Upload final-image runtime CI evidence (not owner-workstation evidence)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workstation-final-image-ci-evidence-\${{ github.sha }}
+          path: \${{ runner.temp }}/workstation-evidence/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Create immutable workstation image lock and checksums
+        id: lock
+        env:
+          IMAGE_NAME: ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: \${{ steps.build.outputs.digest }}
+          PROVENANCE_URL: \${{ steps.attest.outputs.attestation-url }}
+          GATEWAY_REQUEST_ID: \${{ inputs.gateway_request_id || '' }}
+        run: |
+          set -Eeuo pipefail
+          python3 - "$RUNNER_TEMP/workstation-image-lock.json" <<'PY'
+          import json, os, sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+          root = json.loads(Path("docs/workstation-runner-base-images.lock.json").read_text(encoding="utf-8"))
+          image_name = os.environ["IMAGE_NAME"]
+          digest = os.environ["IMAGE_DIGEST"]
+          if not digest.startswith("sha256:") or len(digest) != 71:
+              raise SystemExit("Build action did not return a full SHA-256 image digest.")
+          run_id = os.environ["GITHUB_RUN_ID"]
+          run_url = f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run_id}'
+          document = {
+              "schema_version": 1,
+              "source": {
+                  "repository": os.environ["GITHUB_REPOSITORY"],
+                  "sha": os.environ["GITHUB_SHA"],
+                  "ref": os.environ["GITHUB_REF"],
+              },
+              "image": {
+                  "name": image_name,
+                  "digest": digest,
+                  "reference": f"{image_name}@{digest}",
+                  "platforms": ["linux/amd64", "linux/arm64"],
+                  "discovery_tags": [
+                      f'{image_name}:sha-{os.environ["GITHUB_SHA"]}',
+                      f"{image_name}:latest"
+                  ],
+              },
+              "base_images": root["base_images"],
+              "downloaded_tools": root["downloaded_tools"],
+              "build": {
+                  "workflow": ".github/workflows/workstation-runner-image.yml",
+                  "run_id": run_id,
+                  "run_url": run_url,
+                  "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                  "gateway_request_id": os.environ.get("GATEWAY_REQUEST_ID") or None,
+              },
+              "attestations": {
+                  "sbom": {
+                      "type": "BuildKit SPDX SBOM OCI attestation",
+                      "subject": f"{image_name}@{digest}",
+                      "oci_attestation_descriptors_verified": True,
+                  },
+                  "provenance": {
+                      "type": "GitHub artifact attestation (SLSA provenance)",
+                      "subject": f"{image_name}@{digest}",
+                      "url": os.environ["PROVENANCE_URL"],
+                      "verified": True,
+                  },
+              },
+              "final_image_runtime_ci": {
+                  "status": "passed",
+                  "execution_context": "GitHub-hosted final-image runtime CI",
+                  "stages": ["stage-0", "stage-1", "stage-3"],
+                  "workflow_run_url": run_url,
+                  "evidence_artifact": f'workstation-final-image-ci-evidence-{os.environ["GITHUB_SHA"]}',
+              },
+          }
+          Path(sys.argv[1]).write_text(json.dumps(document, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+          PY
+          sha256sum "$RUNNER_TEMP/workstation-image-lock.json" > "$RUNNER_TEMP/workstation-image-lock.json.sha256"
+          short_sha="$(printf '%.12s' "$GITHUB_SHA")"
+          lock_tag="workstation-image-lock-$short_sha-$GITHUB_RUN_ID"
+          echo "tag=$lock_tag" >> "$GITHUB_OUTPUT"
+      - name: Publish durable draft image-lock release asset
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          LOCK_TAG: \${{ steps.lock.outputs.tag }}
+        run: |
+          set -Eeuo pipefail
+          short_sha="$(printf '%.12s' "$GITHUB_SHA")"
+          gh release create "$LOCK_TAG" \
+            "$RUNNER_TEMP/workstation-image-lock.json#workstation-image-lock.json" \
+            "$RUNNER_TEMP/workstation-image-lock.json.sha256#workstation-image-lock.json.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Workstation image lock $short_sha" \
+            --notes "Immutable digest, base-image locks, SBOM/provenance references, and final-image CI evidence for source commit $GITHUB_SHA. This is a draft engineering-evidence release, not a product release."
+          mkdir -p "$RUNNER_TEMP/lock-readback"
+          gh release download "$LOCK_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern workstation-image-lock.json --dir "$RUNNER_TEMP/lock-readback"
+          gh release download "$LOCK_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern workstation-image-lock.json.sha256 --dir "$RUNNER_TEMP/lock-readback"
+          cmp "$RUNNER_TEMP/workstation-image-lock.json" "$RUNNER_TEMP/lock-readback/workstation-image-lock.json"
+          (cd "$RUNNER_TEMP/lock-readback" && sha256sum -c workstation-image-lock.json.sha256)
+          asset_size="$(gh release view "$LOCK_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "workstation-image-lock.json") | .size')"
+          [[ "$asset_size" =~ ^[1-9][0-9]*$ ]]
