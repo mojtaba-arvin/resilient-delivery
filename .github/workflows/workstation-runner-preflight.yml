@@ -68,6 +68,10 @@ jobs:
             build_run_url="$(jq -r '.build.run_url' "$lock_file")"
             [[ "$build_run_url" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$WORKFLOW_RUN_ID" ]]
           else
+            [[ "$GATEWAY_REQUEST_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$ ]] || {
+              echo "A valid Gateway request ID is required for manual preflight." >&2
+              exit 1
+            }
             image_ref="$INPUT_IMAGE_REF"
             [[ "$image_ref" =~ ^ghcr\.io/mojtaba-arvin/resilient-delivery-workstation@sha256:[0-9a-f]{64}$ ]]
           fi
