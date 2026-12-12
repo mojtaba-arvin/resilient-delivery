@@ -15,12 +15,12 @@
       "source": "https://hub.docker.com/layers/library/docker/cli/"
     },
     {
-      "name": "node:22-bookworm-slim",
+      "name": "node:22.24.0-trixie-slim",
       "version": "22.24.0",
-      "reference": "node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070",
-      "digest": "sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070",
-      "purpose": "Debian runtime and Node toolchain base",
-      "source": "https://hub.docker.com/layers/library/node/22-bookworm-slim/"
+      "reference": "node:22.24.0-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1",
+      "digest": "sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d255e2d971a3045abbaea4e1",
+      "purpose": "Debian Trixie runtime and Node toolchain base",
+      "source": "https://hub.docker.com/layers/library/node/22.24.0-trixie-slim/"
     }
   ],
   "downloaded_tools": [
