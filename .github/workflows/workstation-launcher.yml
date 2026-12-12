@@ -1,0 +1,37 @@
+name: Workstation launcher validation
+
+on:
+  pull_request:
+    paths:
+      - "scripts/workstation-readiness.sh"
+      - "scripts/workstation-readiness-launcher.test.sh"
+      - ".github/workflows/workstation-launcher.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/workstation-readiness.sh"
+      - "scripts/workstation-readiness-launcher.test.sh"
+      - ".github/workflows/workstation-launcher.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workstation-launcher-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  launcher:
+    name: Digest-only launcher contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Bash syntax
+        run: |
+          bash -n scripts/workstation-readiness.sh
+          bash -n scripts/workstation-readiness-launcher.test.sh
+      - name: Test digest validation, credentials, cleanup, and exit propagation
+        run: bash scripts/workstation-readiness-launcher.test.sh
