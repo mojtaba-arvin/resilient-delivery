@@ -42,6 +42,7 @@ jobs:
       WORKSTATION_UPLOAD: "0"
       SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha }}
       WORKFLOW_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
+      WORKFLOW_RUN_ATTEMPT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.run_attempt || '' }}
       GATEWAY_REQUEST_ID: ${{ inputs.gateway_request_id || '' }}
       GITHUB_REPOSITORY: ${{ github.repository }}
     steps:
@@ -54,13 +55,13 @@ jobs:
           set -Eeuo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
             short_sha="$(printf '%.12s' "$SOURCE_SHA")"
-            lock_tag="workstation-image-lock-$short_sha-$WORKFLOW_RUN_ID"
+            lock_tag="workstation-image-lock-$short_sha-$WORKFLOW_RUN_ID-$WORKFLOW_RUN_ATTEMPT"
             mkdir -p "$RUNNER_TEMP/image-lock"
             gh release download "$lock_tag" --repo "$GITHUB_REPOSITORY" \
               --pattern workstation-image-lock.json --dir "$RUNNER_TEMP/image-lock"
             lock_file="$RUNNER_TEMP/image-lock/workstation-image-lock.json"
-            jq -e --arg sha "$SOURCE_SHA" --arg run "$WORKFLOW_RUN_ID" \
-              '.source.sha == $sha and .build.run_id == $run and
+            jq -e --arg sha "$SOURCE_SHA" --arg run "$WORKFLOW_RUN_ID" --arg attempt "$WORKFLOW_RUN_ATTEMPT" \
+              '.source.sha == $sha and .build.run_id == $run and .build.run_attempt == ($attempt | tonumber) and
                (.image.digest | test("^sha256:[0-9a-f]{64}$")) and
                (.image.name == "ghcr.io/mojtaba-arvin/resilient-delivery-workstation")' \
               "$lock_file" >/dev/null
