@@ -8,6 +8,13 @@
   "engines": {
     "node": ">=22"
   },
+  "scripts": {
+    "test": "node --test index.test.mjs",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  },
   "exports": {
     ".": {
       "types": "./index.d.ts",
