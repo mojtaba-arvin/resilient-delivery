@@ -72,6 +72,9 @@ export DOCKER_CONFIG_PATH_FILE="$tmp/docker-config-path"
 export EXPECTED_TOKEN="$token"
 export EXPECTED_IMAGE_REF="$image"
 export EXPECTED_SOURCE_SHA="$source_sha"
+export EXPECTED_BUILD_RUN_ID="12345678"
+export EXPECTED_BUILD_RUN_URL="https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/12345678"
+export WORKSTATION_EXPECTED_SOURCE_COMMIT="$source_sha"
 export WORKSTATION_DOCKER_SOCKET="$tmp/docker.sock"
 export GH_TOKEN="$token"
 : > "$DOCKER_CALLS"
@@ -136,6 +139,13 @@ for mismatch in MISMATCH_REPO_DIGEST MISMATCH_PLATFORM MISMATCH_SOURCE_SHA MISMA
 done
 
 : > "$DOCKER_CALLS"
+if WORKSTATION_EXPECTED_SOURCE_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bash "$launcher" "$image" >/dev/null 2>&1; then
+  echo "Image from an unexpected source commit was accepted." >&2
+  exit 1
+fi
+! grep -q '^run ' "$DOCKER_CALLS" || { echo "Runner started with an unexpected source SHA." >&2; exit 1; }
+
+: > "$DOCKER_CALLS"
 if FAIL_STAGE=info bash "$launcher" "$image" >/dev/null 2>&1; then
   echo "Unreachable Docker daemon unexpectedly succeeded." >&2
   exit 1
@@ -150,6 +160,8 @@ bash "$launcher" "$image" >/dev/null
 grep -Fq "pull $image" "$DOCKER_CALLS"
 grep -Fq -- "--pull=never" "$DOCKER_CALLS"
 grep -Fq "$source_sha" "$DOCKER_CALLS"
+grep -Fq "WORKSTATION_BUILD_RUN_ID=12345678" "$DOCKER_CALLS"
+grep -Fq "WORKSTATION_BUILD_RUN_URL=https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/12345678" "$DOCKER_CALLS"
 ! grep -Fq "$token" "$DOCKER_CALLS" || {
   echo "Token leaked into Docker CLI arguments/logs." >&2
   exit 1
