@@ -16,6 +16,11 @@ on:
     paths:
       - "scripts/workstation-readiness.sh"
       - "scripts/workstation-readiness-launcher.test.sh"
+      - "scripts/workstation-readiness-runner.sh"
+      - "scripts/workstation-evidence-manifest.py"
+      - "scripts/validate-workstation-image-lock.py"
+      - "Dockerfile.workstation"
+      - "docs/workstation-runner-base-images.lock.json"
       - ".github/workflows/workstation-launcher.yml"
 
 permissions:
