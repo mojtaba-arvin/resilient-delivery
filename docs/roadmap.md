@@ -7,7 +7,7 @@ This roadmap distinguishes supported implementations from planned SDKs. A planne
 - Web SDK: TypeScript Fetch client, local route selection, optional minimized observations, durable IndexedDB offline queue, and signed policy verification.
 - Collector: authenticated Rust/Axum ingestion, bounded queue, transactional DuckDB writes, idempotency receipts, retention, and Parquet snapshots.
 - Node SDK: private workspace package with typed declarations, dependency-free Fetch client, configured-origin failover, idempotency-aware retry, CI tests, and semantic-version compatibility baseline. It is not published to npm.
-- Python SDK: dependency-free synchronous client using explicit application-owner origins, bounded per-attempt timeout, safe failover, and server-enforced idempotency keys. Package implementation and Python 3.11–3.13 CI are introduced by PR #170; PyPI publication and package provenance remain separate future release decisions.
+- Python SDK: dependency-free synchronous client using explicit application-owner origins, bounded per-attempt timeout, safe failover, and server-enforced idempotency keys. Package implementation and Python 3.11–3.13 CI are introduced by Issue #169; PyPI publication and package provenance remain separate future release decisions.
 - Policy distribution: Ed25519-signed immutable artifacts with monotonic publication.
 - OTLP: JSON adapter plus optional OpenTelemetry Collector Contrib gateway for gRPC and HTTP ingestion.
 - Operations: Docker deployment, optional Caddy TLS ingress, metrics, dashboard, benchmark and fault-lab tooling.
@@ -15,7 +15,7 @@ This roadmap distinguishes supported implementations from planned SDKs. A planne
 ## Native SDK sequence
 
 1. **Node.js implementation and CI stabilization — complete (PR #157):** typed declarations, semantic-version compatibility tests, failover/retry behavior, and CI integration are merged. The package remains private and is not published to npm; public package distribution and package-level provenance remain separate future release decisions.
-2. **Python SDK — implementation in review (PR #170):** standard-library HTTP client, explicit origin allowlists, no implicit proxy/origin discovery, timeout and retry safety, and Python 3.11–3.13 test matrix. PyPI publication is not included.
+2. **Python SDK — implementation in review (Issue #169):** standard-library HTTP client, explicit origin allowlists, no implicit proxy/origin discovery, timeout and retry safety, and Python 3.11–3.13 test matrix. PyPI publication is not included.
 3. **Go SDK:** context cancellation, request deadlines, replay-safe retry, and bounded telemetry queue.
 4. **Mobile SDKs:** only after the shared protocol, consent model, offline semantics, and security review are stable. Android and iOS implementations should use native persistence and platform background scheduling; neither should persist bearer credentials in a shared worker.
 5. **Cross-SDK conformance:** run the same versioned contract vectors against every SDK before declaring compatibility.
