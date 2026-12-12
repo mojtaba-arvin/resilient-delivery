@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: workstation-runner-image-pr-\${{ github.event.pull_request.number }}
+  group: workstation-runner-image-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -64,9 +64,9 @@ jobs:
           platforms: linux/amd64
           tags: local/resilient-delivery-workstation:pr-validation
           build-args: |
-            SOURCE_COMMIT=\${{ github.event.pull_request.head.sha }}
-            BUILD_RUN_ID=\${{ github.run_id }}
-            BUILD_RUN_URL=\${{ github.server_url }}/\${{ github.repository }}/actions/runs/\${{ github.run_id }}
+            SOURCE_COMMIT=${{ github.event.pull_request.head.sha }}
+            BUILD_RUN_ID=${{ github.run_id }}
+            BUILD_RUN_URL=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - name: Verify the built image toolchain and offline dependencies
         run: |
           set -Eeuo pipefail
