@@ -55,8 +55,10 @@ def validate(dockerfile_text: str, lock: dict[str, Any]) -> None:
         raise ValueError("Cargo advisory database must be fetched before offline mode is enabled")
     for required in (
         "ARG BUILD_RUN_ID=unknown",
+        "ARG BUILD_RUN_ATTEMPT=1",
         "ARG BUILD_RUN_URL=unknown",
         "org.opencontainers.image.build.run-id",
+        "org.opencontainers.image.build.run-attempt",
         "org.opencontainers.image.build.run-url",
     ):
         if required not in dockerfile_text:
