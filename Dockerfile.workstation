@@ -5,6 +5,7 @@ FROM node:22.24.0-trixie-slim@sha256:8aab0e10f343ab58893adc2250a47ec2bd1d3bf0d25
 ARG RUST_VERSION=1.89.0
 ARG TARGETARCH
 ARG BUILD_RUN_ID=unknown
+ARG BUILD_RUN_ATTEMPT=1
 ARG BUILD_RUN_URL=unknown
 ENV CARGO_HOME=/usr/local/cargo \
     RUSTUP_HOME=/usr/local/rustup \
@@ -75,6 +76,7 @@ ARG SOURCE_COMMIT=unknown
 ENV WORKSTATION_SOURCE_COMMIT=${SOURCE_COMMIT}
 LABEL org.opencontainers.image.revision=${SOURCE_COMMIT} \
       org.opencontainers.image.build.run-id=${BUILD_RUN_ID} \
+      org.opencontainers.image.build.run-attempt=${BUILD_RUN_ATTEMPT} \
       org.opencontainers.image.build.run-url=${BUILD_RUN_URL}
 COPY . /opt/resilient-delivery
 RUN ln -s /opt/workstation-deps/node_modules /opt/resilient-delivery/node_modules \
