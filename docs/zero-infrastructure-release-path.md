@@ -14,25 +14,32 @@ Local acceptance and external production acceptance are separate tracks. Complet
 
 ## No-checkout Linux workstation runner
 
-The preferred owner-workstation path is a prebuilt, source-pinned Linux runner image in the private GHCR package. It contains the repository snapshot and the Node/pnpm, Rust/Cargo, audit, Docker CLI/Compose, and benchmark toolchain. The host needs Linux, Bash, curl, Docker Engine with access to `/var/run/docker.sock`, and a classic GitHub PAT with `public_repo` (or `repo`) plus `read:packages`. It does not need a repository clone, Node, pnpm, Rust, Cargo, GitHub CLI, or a host package manager.
+The owner-workstation path uses a prebuilt Linux runner image in the private GHCR package. The protected-main workflow publishes the image by digest with BuildKit SBOM, signed provenance, and a checksummed **draft image-lock release**. The lock binds the exact source SHA, image digest, build run/attempt, and RustSec advisory database commit.
 
-Run from any directory:
+**Never run the mutable `:latest` or `:sha-<commit>` discovery aliases.** Use only the digest in `image.reference` from the verified lock.
+
+1. Open GitHub Releases → Drafts and locate the matching `workstation-image-lock-*` release.
+2. Download `workstation-image-lock.json` and `workstation-image-lock.json.sha256`.
+3. Verify the lock asset before using it:
 
 ```bash
-export SOURCE_SHA='FULL_40_CHARACTER_MAIN_COMMIT_SHA'
-export GH_TOKEN='YOUR_GITHUB_PAT'
-export WORKSTATION_RUNNER_IMAGE="ghcr.io/mojtaba-arvin/resilient-delivery-workstation:sha-$SOURCE_SHA"
-set -o pipefail
-curl -fsSL "https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/$SOURCE_SHA/scripts/workstation-readiness.sh" | bash
+sha256sum -c workstation-image-lock.json.sha256
 ```
 
-The launcher authenticates to private GHCR with an ephemeral Docker config, pulls the runner image, and executes the repository snapshot already baked into it. Stages 0, 1, and 3 write sanitized JSON receipts under `workstation-evidence/`; a uniquely tagged **draft prerelease** receives the evidence archive and checksum, and the runner comments on Issue #31. It never publishes a stable product release. The Docker socket gives the runner control over the host Docker daemon; run only the trusted project image.
+4. Read `source.sha` and `image.reference` from the verified JSON. On the designated Linux host, fetch the launcher from that exact source commit and run the digest-pinned image:
 
-To reproduce an exact image build, set `WORKSTATION_RUNNER_IMAGE` to its immutable `sha-<source-commit>` tag. The GHCR package is private by default. Never put the PAT in command-line arguments, files, receipts, or shell tracing.
+```bash
+export SOURCE_SHA='FULL_40_CHARACTER_SOURCE_SHA_FROM_LOCK'
+export IMAGE_REF='ghcr.io/mojtaba-arvin/resilient-delivery-workstation@sha256:IMAGE_DIGEST_FROM_LOCK'
+export WORKSTATION_EXPECTED_SOURCE_COMMIT="$SOURCE_SHA"
+curl -fsSL "https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/$SOURCE_SHA/scripts/workstation-readiness.sh" \
+  -o /tmp/workstation-readiness.sh
+bash /tmp/workstation-readiness.sh "$IMAGE_REF"
+```
 
-The automatically executed GitHub-hosted preflight validates the no-checkout path but is explicitly not owner-hardware evidence. Stage 2 remains exact-head container CI evidence; this runner does not silently replace tenant-isolation or backup/restore acceptance.
+The host needs Linux (amd64 or arm64), Bash, curl, Docker Engine, and access to `/var/run/docker.sock`. It does not need a repository clone, Node, pnpm, Rust/Cargo, Git, GitHub CLI, Compose, or a host package manager. If `GH_TOKEN` is not set, the launcher prompts for it without echoing the value. Use a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`; these permissions allow the private GHCR pull, draft evidence release, and Issue #31 comment. Never put the token in command-line arguments, files, receipts, or shell tracing.
 
-For a complete owner-workstation rehearsal of Stages 0, 1, and 3, the preferred entry point is `bash scripts/workstation-readiness.sh`. It runs the individual procedures below, writes `workstation-baseline.json`, `workstation-compose-smoke.json`, and `workstation-benchmark.json` under the ignored `workstation-evidence/` directory, and removes its dedicated benchmark Compose project/volume on exit. Use the individual commands below when rerunning or diagnosing one stage. Stage 2 is reviewed from exact-head container CI evidence; it is not silently replaced by this script.
+The launcher verifies the digest-pinned image and its source/build labels, then executes Stages 0, 1, and 3. It uploads sanitized receipts and checksums to a uniquely tagged **draft evidence prerelease** and comments on Issue #31. It never publishes a stable product release. The GitHub-hosted image preflight and final-image CI are engineering regression evidence only; they do not replace the owner-workstation run. The Docker socket grants control over the host Docker daemon; run only the trusted project image.
 
 ## Stage 0 — Reproducible source baseline
 
