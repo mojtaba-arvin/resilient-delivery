@@ -267,7 +267,7 @@ jobs:
                   "evidence_artifact": f'workstation-final-image-ci-evidence-{os.environ["GITHUB_SHA"]}',
               },
           }
-          Path(sys.argv[1]).write_text(json.dumps(document, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+          Path(sys.argv[1]).write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
           PY
           (cd "$RUNNER_TEMP" && sha256sum workstation-image-lock.json > workstation-image-lock.json.sha256)
           short_sha="$(printf '%.12s' "$GITHUB_SHA")"
