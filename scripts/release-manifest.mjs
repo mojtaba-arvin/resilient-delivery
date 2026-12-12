@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 
 const root = new URL("../", import.meta.url);
 const packageJson = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
+const webSdkPackage = JSON.parse(readFileSync(new URL("sdk-web/package.json", root), "utf8"));
+const nodeSdkPackage = JSON.parse(readFileSync(new URL("sdk-node/package.json", root), "utf8"));
 const cargoToml = readFileSync(new URL("collector/Cargo.toml", root), "utf8");
 const cargoVersion = cargoToml.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
 const version = process.env.RELEASE_VERSION ?? packageJson.version;
@@ -10,6 +12,8 @@ const refName = process.env.GITHUB_REF_TYPE === "tag" ? process.env.GITHUB_REF_N
 const tag = process.env.RELEASE_TAG ?? (refName?.startsWith("v") ? refName : "v" + version);
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) throw new Error("Release version must be valid SemVer");
 if (packageJson.version !== cargoVersion) throw new Error("Version mismatch: package.json=" + packageJson.version + ", Cargo.toml=" + cargoVersion);
+if (webSdkPackage.version !== packageJson.version) throw new Error("Version mismatch: sdk-web/package.json=" + webSdkPackage.version + ", package.json=" + packageJson.version);
+if (nodeSdkPackage.version !== packageJson.version) throw new Error("Version mismatch: sdk-node/package.json=" + nodeSdkPackage.version + ", package.json=" + packageJson.version);
 if (tag !== "v" + version) throw new Error("Tag " + tag + " does not match version v" + version);
 
 const imageRepository = process.env.RELEASE_IMAGE_REPOSITORY;
@@ -41,8 +45,8 @@ const manifest = {
   tag,
   commit,
   components: {
-    webSdk: packageJson.version,
-    nodeSdk: version,
+    webSdk: webSdkPackage.version,
+    nodeSdk: nodeSdkPackage.version,
     collector: cargoVersion,
     otlpGateway: "opentelemetry-collector-contrib:0.120.0",
   },
