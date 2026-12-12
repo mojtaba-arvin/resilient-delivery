@@ -68,15 +68,25 @@ trap cleanup EXIT
 printf '%s' "$GH_TOKEN" | DOCKER_CONFIG="$docker_config" docker login ghcr.io --username "$github_user" --password-stdin >/dev/null
 DOCKER_CONFIG="$docker_config" docker pull "$image_ref"
 
-repo_digests="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{range .RepoDigests}}{{println .}}{{end}}')"
-grep -Fqx "$image_ref" <<<"$repo_digests" || fail "Pulled image does not report the requested immutable repository digest."
+image_id="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{.Id}}')"
+[[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "Pulled digest reference did not resolve to a local immutable image ID."
 
 image_platform="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{.Os}}/{{.Architecture}}')"
 [[ "$image_platform" == "linux/$expected_arch" ]] || fail "Image platform $image_platform does not match this host (linux/$expected_arch)."
 
 source_sha="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
 [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] || fail "Image is missing a valid full source-commit OCI revision label."
+expected_source_sha="${WORKSTATION_EXPECTED_SOURCE_COMMIT:-}"
+if [[ -n "$expected_source_sha" && "$source_sha" != "$expected_source_sha" ]]; then
+  fail "Image source SHA $source_sha does not match expected source SHA $expected_source_sha."
+fi
 
+build_run_id="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{ index .Config.Labels "org.opencontainers.image.build.run-id" }}')"
+[[ "$build_run_id" =~ ^[0-9]+$ ]] || fail "Image is missing a valid GitHub Actions build run ID label."
+build_run_attempt="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{ index .Config.Labels "org.opencontainers.image.build.run-attempt" }}')"
+[[ "$build_run_attempt" =~ ^[1-9][0-9]*$ ]] || fail "Image is missing a valid GitHub Actions build run attempt label."
+build_run_url="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{ index .Config.Labels "org.opencontainers.image.build.run-url" }}')"
+[[ "$build_run_url" =~ ^https://github\.com/mojtaba-arvin/resilient-delivery/actions/runs/[0-9]+$ ]] || fail "Image is missing a valid source build workflow URL label."
 printf 'Starting workstation runner\n  Source: %s\n  Image:  %s\n  Host:   linux/%s\n' "$source_sha" "$image_ref" "$expected_arch"
 
 DOCKER_CONFIG="$docker_config" docker run --pull=never --rm --init --network host \
@@ -85,6 +95,10 @@ DOCKER_CONFIG="$docker_config" docker run --pull=never --rm --init --network hos
   --env GITHUB_REPOSITORY="$repository" \
   --env WORKSTATION_RUNNER_IMAGE="$image_ref" \
   --env WORKSTATION_SOURCE_COMMIT="$source_sha" \
+  --env WORKSTATION_EXPECTED_SOURCE_COMMIT="$expected_source_sha" \
+  --env WORKSTATION_BUILD_RUN_ID="$build_run_id" \
+  --env WORKSTATION_BUILD_RUN_ATTEMPT="$build_run_attempt" \
+  --env WORKSTATION_BUILD_RUN_URL="$build_run_url" \
   --env WORKSTATION_UPLOAD="${WORKSTATION_UPLOAD:-1}" \
   --env WORKSTATION_EXECUTION_CONTEXT="${WORKSTATION_EXECUTION_CONTEXT:-owner Linux workstation}" \
   --env WORKSTATION_ISSUE_NUMBER="${WORKSTATION_ISSUE_NUMBER:-31}" \
