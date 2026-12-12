@@ -56,6 +56,10 @@ def validate(dockerfile_text: str, lock: dict[str, Any], baseline_text: str) -> 
         raise ValueError("RustSec advisory database must be cloned before offline mode is enabled")
     if "--no-fetch" not in baseline_text:
         raise ValueError("workstation baseline must run cargo audit with --no-fetch")
+    if "cargo install cargo-audit --version 0.23.0 --locked" not in dockerfile_text:
+        raise ValueError("cargo-audit must be installed at the locked compatible version 0.23.0")
+    if "0.23.0" not in lock.get("runtime_dependencies", {}).get("cargo_audit", ""):
+        raise ValueError("cargo-audit version 0.23.0 must be recorded in the base-image lock")
     for required in (
         "ARG BUILD_RUN_ID=unknown",
         "ARG BUILD_RUN_ATTEMPT=1",
