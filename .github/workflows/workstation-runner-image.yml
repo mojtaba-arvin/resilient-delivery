@@ -84,7 +84,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and publish immutable and rolling discovery tags with SBOM and provenance
+      - name: Build and publish digest-addressed image with run-scoped and rolling discovery tags, SBOM, and provenance
         id: build
         uses: docker/build-push-action@v6
         with:
@@ -98,6 +98,7 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           tags: |
+            ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:build-${{ github.run_id }}-${{ github.run_attempt }}
             ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:sha-${{ github.sha }}
             ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:latest
           labels: |
@@ -238,10 +239,11 @@ jobs:
                   "digest": digest,
                   "reference": f"{image_name}@{digest}",
                   "platforms": ["linux/amd64", "linux/arm64"],
-                  "discovery_tags": [
-                      f'{image_name}:sha-{os.environ["GITHUB_SHA"]}',
-                      f"{image_name}:latest"
-                  ],
+                  "discovery_tags": {
+                      "run_scoped": f'{image_name}:build-{run_id}-{os.environ["GITHUB_RUN_ATTEMPT"]}',
+                      "source_alias": f'{image_name}:sha-{os.environ["GITHUB_SHA"]}',
+                      "rolling_alias": f"{image_name}:latest"
+                  },
               },
               "base_images": root["base_images"],
               "downloaded_tools": root["downloaded_tools"],
