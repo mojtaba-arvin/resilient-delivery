@@ -1,1 +1,19 @@
-{"name":"resilient-delivery","private":true,"version":"0.1.0","packageManager":"pnpm@9.15.9","engines":{"node":">=22"},"scripts":{"build":"pnpm --filter @resilient-delivery/web build","test":"pnpm --filter @resilient-delivery/web test","typecheck":"pnpm --filter @resilient-delivery/web typecheck","check":"pnpm typecheck && pnpm test && pnpm build"},"devDependencies":{"typescript":"^5.7.3","vitest":"^2.1.8"}}
+{
+  "name": "resilient-delivery",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm --filter @resilient-delivery/web build",
+    "test": "pnpm --filter @resilient-delivery/web test && pnpm --filter resilient-delivery-node-sdk test",
+    "typecheck": "pnpm --filter @resilient-delivery/web typecheck && pnpm --filter resilient-delivery-node-sdk typecheck",
+    "check": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}
