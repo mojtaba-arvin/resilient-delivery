@@ -90,9 +90,10 @@ Runner image: $image_ref
 Runner image ID: $runner_image_id
 Runner repo digest(s): $runner_repo_digests
 Generated at (UTC): $generated_at
-Execution context: ${WORKSTATION_EXECUTION_CONTEXT:-owner workstation}
+Execution context: ${WORKSTATION_EXECUTION_CONTEXT:-owner Linux workstation}
 Execution run ID: $run_id
 Image build run ID: $build_run_id
+Image build run attempt: $build_run_attempt
 Image build run URL: $build_run_url
 Host: Linux (see workstation-baseline.json for kernel and architecture)
 
