@@ -50,7 +50,7 @@ case "$1" in
     case "$5" in
       *RepoDigests*) if [[ "${MISMATCH_REPO_DIGEST:-0}" == "1" ]]; then printf 'wrong-digest\n'; else printf '%s\n' "$EXPECTED_IMAGE_REF"; fi ;;
       *Architecture*) if [[ "${MISMATCH_PLATFORM:-0}" == "1" ]]; then printf 'linux/arm64\n'; else printf 'linux/amd64\n'; fi ;;
-      *org.opencontainers.image.revision*) if [[ "${MISMATCH_SOURCE_SHA:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_SOURCE_SHA"; fi ;;
+      *org.opencontainers.image.revision*) if [[ "${MISMATCH_SOURCE_SHA:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_SOURCE_SHA"; fi ;;\n      *org.opencontainers.image.build.run-id*) if [[ "${MISMATCH_BUILD_RUN_ID:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_ID"; fi ;;\n      *org.opencontainers.image.build.run-url*) if [[ "${MISMATCH_BUILD_RUN_URL:-0}" == "1" ]]; then printf 'https://example.com/run\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_URL"; fi ;;
       *) exit 95 ;;
     esac
     ;;
@@ -118,7 +118,7 @@ for stage in login pull; do
   }
 done
 
-for mismatch in MISMATCH_REPO_DIGEST MISMATCH_PLATFORM MISMATCH_SOURCE_SHA; do
+for mismatch in MISMATCH_REPO_DIGEST MISMATCH_PLATFORM MISMATCH_SOURCE_SHA MISMATCH_BUILD_RUN_ID MISMATCH_BUILD_RUN_URL; do
   : > "$DOCKER_CALLS"
   if env "$mismatch=1" bash "$launcher" "$image" >/dev/null 2>&1; then
     printf 'Expected fail-closed image inspection for %s.\n' "$mismatch" >&2
