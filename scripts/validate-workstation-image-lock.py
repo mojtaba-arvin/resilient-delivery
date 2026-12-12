@@ -11,9 +11,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "Dockerfile.workstation"
 LOCKFILE = ROOT / "docs/workstation-runner-base-images.lock.json"
+BASELINE_SCRIPT = ROOT / "scripts/workstation-baseline.mjs"
 
 
-def validate(dockerfile_text: str, lock: dict[str, Any]) -> None:
+def validate(dockerfile_text: str, lock: dict[str, Any], baseline_text: str) -> None:
     if lock.get("schema_version") != 1:
         raise ValueError("unsupported base-image lock schema")
     base_images = lock.get("base_images")
@@ -49,10 +50,12 @@ def validate(dockerfile_text: str, lock: dict[str, Any]) -> None:
         if not re.fullmatch(r"[0-9a-f]{64}", digest) or digest not in dockerfile_text:
             raise ValueError(f"Docker Compose checksum missing from Dockerfile for {platform_name}")
 
-    audit_fetch = dockerfile_text.find("cargo audit fetch")
+    advisory_clone = dockerfile_text.find('git clone --depth 1 https://github.com/RustSec/advisory-db.git "$CARGO_HOME/advisory-db"')
     offline_mode = dockerfile_text.find("ENV CARGO_NET_OFFLINE=true")
-    if audit_fetch < 0 or offline_mode < 0 or audit_fetch > offline_mode:
-        raise ValueError("Cargo advisory database must be fetched before offline mode is enabled")
+    if advisory_clone < 0 or offline_mode < 0 or advisory_clone > offline_mode:
+        raise ValueError("RustSec advisory database must be cloned before offline mode is enabled")
+    if "--no-fetch" not in baseline_text:
+        raise ValueError("workstation baseline must run cargo audit with --no-fetch")
     for required in (
         "ARG BUILD_RUN_ID=unknown",
         "ARG BUILD_RUN_ATTEMPT=1",
@@ -68,15 +71,16 @@ def validate(dockerfile_text: str, lock: dict[str, Any]) -> None:
 def self_test() -> None:
     lock = json.loads(LOCKFILE.read_text(encoding="utf-8"))
     dockerfile = DOCKERFILE.read_text(encoding="utf-8")
-    validate(dockerfile, lock)
+    baseline = BASELINE_SCRIPT.read_text(encoding="utf-8")
+    validate(dockerfile, lock, baseline)
 
     for broken in (
         dockerfile.replace(lock["base_images"][0]["reference"], "docker:cli", 1),
         dockerfile.replace(lock["downloaded_tools"][0]["artifacts"]["linux/amd64"]["sha256"], "0" * 64, 1),
-        dockerfile.replace("cargo audit fetch", "cargo audit --version", 1),
+        dockerfile.replace("git clone --depth 1 https://github.com/RustSec/advisory-db.git", "echo skipped", 1),
     ):
         try:
-            validate(broken, lock)
+            validate(broken, lock, baseline)
         except ValueError:
             continue
         raise AssertionError("invalid workstation image lock was accepted")
@@ -88,7 +92,7 @@ def main() -> None:
         print("Workstation base-image lock tests passed.")
         return
     lock = json.loads(LOCKFILE.read_text(encoding="utf-8"))
-    validate(DOCKERFILE.read_text(encoding="utf-8"), lock)
+    validate(DOCKERFILE.read_text(encoding="utf-8"), lock, BASELINE_SCRIPT.read_text(encoding="utf-8"))
     print("Workstation base-image lock validated.")
 
 
