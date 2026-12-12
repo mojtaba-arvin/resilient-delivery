@@ -96,7 +96,7 @@ expect_failure_without_docker "wrong repository" bash "$launcher" ghcr.io/other/
 expect_failure_without_docker "malformed digest" bash "$launcher" ghcr.io/mojtaba-arvin/resilient-delivery-workstation@sha256:abcd
 
 : > "$DOCKER_CALLS"
-if env -u GH_TOKEN -u GITHUB_TOKEN PATH="$PATH" DOCKER_CALLS="$DOCKER_CALLS" DOCKER_CONFIG_PATH_FILE="$DOCKER_CONFIG_PATH_FILE" EXPECTED_TOKEN="$token" EXPECTED_IMAGE_REF="$image" EXPECTED_SOURCE_SHA="$source_sha" WORKSTATION_DOCKER_SOCKET="$WORKSTATION_DOCKER_SOCKET" bash "$launcher" "$image" </dev/null >/dev/null 2>&1; then
+setsid env -u GH_TOKEN -u GITHUB_TOKEN PATH="$PATH" DOCKER_CALLS="$DOCKER_CALLS" DOCKER_CONFIG_PATH_FILE="$DOCKER_CONFIG_PATH_FILE" EXPECTED_TOKEN="$token" EXPECTED_IMAGE_REF="$image" EXPECTED_SOURCE_SHA="$source_sha" WORKSTATION_DOCKER_SOCKET="$WORKSTATION_DOCKER_SOCKET" bash "$launcher" "$image" </dev/null >/dev/null 2>&1; then
   echo "Missing non-interactive credentials unexpectedly succeeded." >&2
   exit 1
 fi
