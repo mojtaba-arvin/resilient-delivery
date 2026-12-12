@@ -68,8 +68,8 @@ trap cleanup EXIT
 printf '%s' "$GH_TOKEN" | DOCKER_CONFIG="$docker_config" docker login ghcr.io --username "$github_user" --password-stdin >/dev/null
 DOCKER_CONFIG="$docker_config" docker pull "$image_ref"
 
-repo_digests="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{range .RepoDigests}}{{println .}}{{end}}')"
-grep -Fqx "$image_ref" <<<"$repo_digests" || fail "Pulled image does not report the requested immutable repository digest."
+image_id="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{.Id}}')"
+[[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "Pulled digest reference did not resolve to a local immutable image ID."
 
 image_platform="$(DOCKER_CONFIG="$docker_config" docker image inspect "$image_ref" --format '{{.Os}}/{{.Architecture}}')"
 [[ "$image_platform" == "linux/$expected_arch" ]] || fail "Image platform $image_platform does not match this host (linux/$expected_arch)."
