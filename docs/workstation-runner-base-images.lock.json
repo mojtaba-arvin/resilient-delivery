@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "locked_at": "2026-12-12",
+  "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
+  "base_images": [
+    {
+      "name": "docker:cli",
+      "version": "29.10.2",
+      "reference": "docker:cli@sha256:eade43d42d61395f3378ab33afb671f8f31cdc1429a525341911346348173c35",
+      "digest": "sha256:eade43d42d61395f3378ab33afb671f8f31cdc1429a525341911346348173c35",
+      "purpose": "Docker CLI stage copied into the Debian workstation runner",
+      "source": "https://hub.docker.com/layers/library/docker/cli/"
+    },
+    {
+      "name": "node:22-bookworm-slim",
+      "version": "22.24.0",
+      "reference": "node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070",
+      "digest": "sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070",
+      "purpose": "Debian runtime and Node toolchain base",
+      "source": "https://hub.docker.com/layers/library/node/22-bookworm-slim/"
+    }
+  ],
+  "downloaded_tools": [
+    {
+      "name": "docker-compose",
+      "version": "2.33.0",
+      "artifacts": {
+        "linux/amd64": {
+          "url": "https://github.com/docker/compose/releases/download/v2.33.0/docker-compose-linux-x86_64",
+          "sha256": "6395dbb256db6ea28d5c6695bc9bc33866c07ad1c93792f8d85857f1c21c34ee"
+        },
+        "linux/arm64": {
+          "url": "https://github.com/docker/compose/releases/download/v2.33.0/docker-compose-linux-aarch64",
+          "sha256": "03a42a0fc0614ffc3c9ebca521cab75e02c427b68e45e3f6867d9510b9a28818"
+        }
+      },
+      "source": "Docker Official Image docker:27-cli layer metadata"
+    }
+  ],
+  "runtime_dependencies": {
+    "rust": "1.89.0",
+    "pnpm": "9.15.9",
+    "github_cli": "distribution package from official GitHub CLI apt repository",
+    "cargo_audit": "installed from Cargo.lock-resolved package and advisory database fetched at image build time"
+  },
+  "verification_policy": {
+    "base_image_references_must_match_dockerfile": true,
+    "compose_binary_sha256_must_be_verified_during_build": true,
+    "cargo_audit_database_must_be_prefetched_before_cargo_net_offline": true
+  }
+}
