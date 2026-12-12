@@ -67,6 +67,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_HEAD_REF: ${{ github.head_ref }}
         run: node "${{ steps.policy-root.outputs.path }}/scripts/check-pr-commit-messages.mjs"
       - name: Test commit-message validator and pagination
         run: node --test "${{ steps.policy-root.outputs.path }}/scripts/commit-message-policy.test.mjs"
