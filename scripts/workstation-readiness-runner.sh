@@ -127,6 +127,7 @@ EOF
     exit_code=1
     status="failed"
   fi
+  find "$evidence_dir" -maxdepth 1 -type f -exec chmod 0644 {} +
   if [[ "${WORKSTATION_UPLOAD:-1}" == "0" ]]; then
     echo "Evidence upload disabled; generated receipts, manifest, and checksums remain in $evidence_dir."
   elif compgen -G "$evidence_dir/*.json" >/dev/null; then
