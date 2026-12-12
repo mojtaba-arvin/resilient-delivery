@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Each PR branch owns its concurrency group. A new push cancels only stale
@@ -245,6 +245,8 @@ jobs:
             resilient-delivery-collector:local /data/restored.duckdb /data/telemetry.parquet
           test "$(stat -c '%u:%g' "$data_dir/telemetry.parquet")" = "10001:10001"
           start_collector restored.duckdb
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: recovery-proof' --data "$payload" http://127.0.0.1:18080/v1/telemetry/batches)"
+          test "$status" = 202
           status="$(curl --silent --output /dev/null --write-out '%{http_code}' -H "Authorization: Bearer $COLLECTOR_BEARER_TOKEN" -H 'Content-Type: application/json' -H 'Idempotency-Key: recovery-proof' --data "$conflicting_payload" http://127.0.0.1:18080/v1/telemetry/batches)"
           test "$status" = 409
       - name: Verify isolated tenant processes, volumes, and credentials
@@ -830,6 +832,8 @@ jobs:
                       matched.add("release-documentation")
                   if path.startswith("scripts/backup-restore"):
                       matched.update(("otlp-integration", "container-image", "security-hardening", "rust-collector"))
+                  if path == ".github/workflows/ci.yml":
+                      matched.add("container-image")
                   if path in {"scripts/compose-smoke.mjs", "scripts/sdk-collector-integration.mjs"}:
                       matched.add("container-image")
                   if path.startswith(("docker-compose.", "compose.")):
@@ -883,7 +887,8 @@ jobs:
           mixed_docs_case = classify(["README.md", "sdk-web/src/client.ts"])
           rename_pair_case = classify(["sdk-web/src/client.ts", "sdk-node/index.mjs"])
           shared_manifest_case = classify(["package.json"])
-          unknown_case = classify([".github/workflows/ci.yml"])
+          unknown_case = classify([".github/workflows/unknown.yml"])
+          ci_workflow_case = classify([".github/workflows/ci.yml"])
           empty_case = classify([])
           assert docs_case[0] and not docs_case[1] and not docs_case[3]
           assert governance_case[1] and not governance_case[3]
@@ -898,6 +903,7 @@ jobs:
           # --no-renames yields the old and new names as delete/add paths; both are classified.
           assert rename_pair_case[2]["web-sdk"] and rename_pair_case[2]["browser-compatibility"] and rename_pair_case[2]["protocol-expansion"] and not rename_pair_case[3]
           assert shared_manifest_case[3] and not any(shared_manifest_case[2].values())
+          assert ci_workflow_case[2]["container-image"] and ci_workflow_case[2]["web-sdk"] and ci_workflow_case[2]["rust-collector"] and not ci_workflow_case[3]
           assert unknown_case[3] and empty_case[3]
 
           docs_only, governance_only, scopes, baseline = classify(paths)
