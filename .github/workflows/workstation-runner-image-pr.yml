@@ -84,6 +84,6 @@ jobs:
             gh --version
             test -d /opt/workstation-deps/node_modules/.pnpm
             test -d /usr/local/cargo/registry/src
-            test -d /usr/local/cargo/advisory-db
+            test -d /usr/local/cargo/advisory-db/.git
             COLLECTOR_DOMAIN=localhost COLLECTOR_BEARER_TOKEN=pr-validation-placeholder-token-0123456789 docker compose --file compose.yaml config --quiet
           '
