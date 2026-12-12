@@ -5,6 +5,11 @@ on:
     paths:
       - "scripts/workstation-readiness.sh"
       - "scripts/workstation-readiness-launcher.test.sh"
+      - "scripts/workstation-readiness-runner.sh"
+      - "scripts/workstation-evidence-manifest.py"
+      - "scripts/validate-workstation-image-lock.py"
+      - "Dockerfile.workstation"
+      - "docs/workstation-runner-base-images.lock.json"
       - ".github/workflows/workstation-launcher.yml"
   push:
     branches: [main]
@@ -33,5 +38,13 @@ jobs:
         run: |
           bash -n scripts/workstation-readiness.sh
           bash -n scripts/workstation-readiness-launcher.test.sh
+          bash -n scripts/workstation-readiness-runner.sh
+          python3 -m py_compile scripts/workstation-evidence-manifest.py scripts/validate-workstation-image-lock.py
       - name: Test digest validation, credentials, cleanup, and exit propagation
         run: bash scripts/workstation-readiness-launcher.test.sh
+      - name: Validate base-image and downloaded-tool locks
+        run: |
+          python3 scripts/validate-workstation-image-lock.py
+          python3 scripts/validate-workstation-image-lock.py --self-test
+      - name: Test checksummed evidence manifest generation
+        run: python3 scripts/workstation-evidence-manifest.py --self-test
