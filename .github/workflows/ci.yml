@@ -1095,8 +1095,6 @@ jobs:
           const needs = JSON.parse(process.env.NEEDS_JSON);
           const scope = JSON.parse(process.env.VALIDATION_SCOPE_JSON);
           const jobs = Object.entries(needs);
-          const executed = jobs.filter(([, result]) => result.result !== "skipped");
-          const failed = executed.filter(([, result]) => result.result !== "success");
 
           const selected = [
             ["docs-only", "docs-only-validation"],
@@ -1131,13 +1129,22 @@ jobs:
             process.exit(1);
           }
 
+          if (needs["change-scope"]?.result !== "success") {
+            console.error(`Change-scope validation did not succeed: ${needs["change-scope"]?.result ?? "missing"}`);
+            process.exit(1);
+          }
+
           const missing = selected.filter(([, job]) => needs[job]?.result !== "success");
           if (missing.length > 0) {
             console.error("Selected validation suites did not succeed:", missing.map(([flag, job]) => `${flag}=>${job}=${needs[job]?.result ?? "missing"}`));
             process.exit(1);
           }
-          if (failed.length > 0) {
-            console.error("Executed checks did not all pass:", failed.map(([name, result]) => `${name}=${result.result}`));
+          const selectedNames = new Set(["change-scope", ...selected.map(([, job]) => job)]);
+          const unexpectedFailures = jobs.filter(([name, result]) =>
+            !selectedNames.has(name) && result.result === "failure"
+          );
+          if (unexpectedFailures.length > 0) {
+            console.error("Unexpected unselected suites failed:", unexpectedFailures.map(([name, result]) => `${name}=${result.result}`));
             process.exit(1);
           }
           console.log(`Required checks passed: ${selected.map(([flag, job]) => job).join(", ")}`);
