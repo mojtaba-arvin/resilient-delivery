@@ -114,6 +114,7 @@ jobs:
           subject-name: ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation
           subject-digest: \${{ steps.build.outputs.digest }}
           push-to-registry: true
+          create-storage-record: false
       - name: Verify provenance against the exact source and workflow identity
         env:
           GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
@@ -268,7 +269,7 @@ jobs:
           }
           Path(sys.argv[1]).write_text(json.dumps(document, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
           PY
-          sha256sum "$RUNNER_TEMP/workstation-image-lock.json" > "$RUNNER_TEMP/workstation-image-lock.json.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum workstation-image-lock.json > workstation-image-lock.json.sha256)
           short_sha="$(printf '%.12s' "$GITHUB_SHA")"
           lock_tag="workstation-image-lock-$short_sha-$GITHUB_RUN_ID"
           echo "tag=$lock_tag" >> "$GITHUB_OUTPUT"
