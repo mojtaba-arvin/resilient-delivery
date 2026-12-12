@@ -52,6 +52,7 @@ case "$1" in
       *Architecture*) if [[ "${MISMATCH_PLATFORM:-0}" == "1" ]]; then printf 'linux/arm64\n'; else printf 'linux/amd64\n'; fi ;;
       *org.opencontainers.image.revision*) if [[ "${MISMATCH_SOURCE_SHA:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_SOURCE_SHA"; fi ;;
       *org.opencontainers.image.build.run-id*) if [[ "${MISMATCH_BUILD_RUN_ID:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_ID"; fi ;;
+      *org.opencontainers.image.build.run-attempt*) if [[ "${MISMATCH_BUILD_RUN_ATTEMPT:-0}" == "1" ]]; then printf 'unknown\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_ATTEMPT"; fi ;;
       *org.opencontainers.image.build.run-url*) if [[ "${MISMATCH_BUILD_RUN_URL:-0}" == "1" ]]; then printf 'https://example.com/run\n'; else printf '%s\n' "$EXPECTED_BUILD_RUN_URL"; fi ;;
       *) exit 95 ;;
     esac
@@ -75,6 +76,7 @@ export EXPECTED_TOKEN="$token"
 export EXPECTED_IMAGE_REF="$image"
 export EXPECTED_SOURCE_SHA="$source_sha"
 export EXPECTED_BUILD_RUN_ID="12345678"
+export EXPECTED_BUILD_RUN_ATTEMPT="2"
 export EXPECTED_BUILD_RUN_URL="https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/12345678"
 export WORKSTATION_EXPECTED_SOURCE_COMMIT="$source_sha"
 export WORKSTATION_DOCKER_SOCKET="$tmp/docker.sock"
@@ -123,7 +125,7 @@ for stage in login pull; do
   }
 done
 
-for mismatch in MISMATCH_REPO_DIGEST MISMATCH_PLATFORM MISMATCH_SOURCE_SHA MISMATCH_BUILD_RUN_ID MISMATCH_BUILD_RUN_URL; do
+for mismatch in MISMATCH_REPO_DIGEST MISMATCH_PLATFORM MISMATCH_SOURCE_SHA MISMATCH_BUILD_RUN_ID MISMATCH_BUILD_RUN_ATTEMPT MISMATCH_BUILD_RUN_URL; do
   : > "$DOCKER_CALLS"
   if env "$mismatch=1" bash "$launcher" "$image" >/dev/null 2>&1; then
     printf 'Expected fail-closed image inspection for %s.\n' "$mismatch" >&2
@@ -164,6 +166,7 @@ grep -Fq -- "--pull=never" "$DOCKER_CALLS"
 grep -Fq "$source_sha" "$DOCKER_CALLS"
 grep -Fq "WORKSTATION_EXPECTED_SOURCE_COMMIT=$source_sha" "$DOCKER_CALLS"
 grep -Fq "WORKSTATION_BUILD_RUN_ID=12345678" "$DOCKER_CALLS"
+grep -Fq "WORKSTATION_BUILD_RUN_ATTEMPT=2" "$DOCKER_CALLS"
 grep -Fq "WORKSTATION_BUILD_RUN_URL=https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/12345678" "$DOCKER_CALLS"
 ! grep -Fq "$token" "$DOCKER_CALLS" || {
   echo "Token leaked into Docker CLI arguments/logs." >&2
