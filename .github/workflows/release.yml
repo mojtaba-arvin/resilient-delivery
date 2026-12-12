@@ -209,6 +209,7 @@ jobs:
         with:
           generate_release_notes: true
           draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             CHANGELOG.md
             release-manifest.json
