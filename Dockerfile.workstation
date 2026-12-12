@@ -59,9 +59,9 @@ COPY collector/Cargo.toml collector/Cargo.lock ./collector/
 RUN mkdir -p collector/src && printf 'fn main() {}\n' > collector/src/main.rs
 RUN curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs \
       | sh -s -- -y --profile minimal --default-toolchain ${RUST_VERSION} --component rustfmt --component clippy \
-    && cargo install cargo-audit --locked \
+    && cargo install cargo-audit --version 0.23.0 --locked \
     && cargo fetch --locked --manifest-path collector/Cargo.toml \
-    && cargo audit fetch \
+    && git clone --depth 1 https://github.com/RustSec/advisory-db.git "$CARGO_HOME/advisory-db" \
     && node --version \
     && pnpm --version \
     && rustc --version \
