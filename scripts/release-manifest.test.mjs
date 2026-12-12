@@ -109,6 +109,8 @@ test("release workflow keeps prerelease tags as draft prereleases", () => {
     new URL("../.github/workflows/release.yml", import.meta.url),
     "utf8",
   );
+  assert.match(workflow, /uses:\s*softprops\/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3\s+# v3\.0\.4/);
+  assert.doesNotMatch(workflow, /softprops\/action-gh-release@v2/);
   assert.match(workflow, /draft:\s*true/);
   assert.match(
     workflow,
