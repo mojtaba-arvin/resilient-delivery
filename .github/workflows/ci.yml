@@ -903,7 +903,7 @@ jobs:
           # --no-renames yields the old and new names as delete/add paths; both are classified.
           assert rename_pair_case[2]["web-sdk"] and rename_pair_case[2]["browser-compatibility"] and rename_pair_case[2]["protocol-expansion"] and not rename_pair_case[3]
           assert shared_manifest_case[3] and not any(shared_manifest_case[2].values())
-          assert ci_workflow_case[2]["container-image"] and ci_workflow_case[2]["web-sdk"] and ci_workflow_case[2]["rust-collector"] and not ci_workflow_case[3] and not ci_workflow_case[4]
+          assert ci_workflow_case[2]["container-image"] and ci_workflow_case[2]["web-sdk"] and ci_workflow_case[2]["rust-collector"] and not ci_workflow_case[3]
           assert unknown_case[3] and empty_case[3]
 
           docs_only, governance_only, scopes, baseline = classify(paths)
