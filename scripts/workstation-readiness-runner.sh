@@ -93,7 +93,7 @@ Image build run ID: $build_run_id
 Image build run URL: $build_run_url
 Host: Linux (see workstation-baseline.json for kernel and architecture)
 
-The archive contains sanitized JSON receipts only. It excludes shell traces,
+The archive contains sanitized JSON receipts, a source/image-bound manifest, and checksums. It excludes shell traces,
 environment dumps, bearer tokens, GitHub credentials, and command logs.
 Stage 2 tenant-isolation and backup/restore regression evidence is provided
 by exact-head GitHub Actions CI and must be reviewed separately.
