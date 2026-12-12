@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import socket
 import time
 import urllib.error
@@ -64,17 +65,23 @@ class ResilientClient:
         opener=None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        if not isinstance(fallback_origins, (tuple, list)):
+            raise TypeError("fallback_origins must be a list or tuple")
         origins = list(dict.fromkeys([
             _normalize_origin(primary_origin, "primary_origin"),
             *(_normalize_origin(item, f"fallback_origins[{index}]")
               for index, item in enumerate(fallback_origins)),
         ]))
-        if max_attempts is not None and (isinstance(max_attempts, bool) or max_attempts < 1):
+        if max_attempts is not None and (
+            isinstance(max_attempts, bool)
+            or not isinstance(max_attempts, int)
+            or max_attempts < 1
+        ):
             raise ValueError("max_attempts must be a positive integer")
-        if timeout <= 0:
-            raise ValueError("timeout must be positive")
-        if retry_delay < 0:
-            raise ValueError("retry_delay must not be negative")
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("timeout must be a positive finite number")
+        if isinstance(retry_delay, bool) or not isinstance(retry_delay, (int, float)) or not math.isfinite(retry_delay) or retry_delay < 0:
+            raise ValueError("retry_delay must be a finite non-negative number")
         self._origins = origins
         self._attempts = min(max_attempts or len(origins), len(origins))
         self._timeout = timeout
@@ -94,6 +101,8 @@ class ResilientClient:
             raise TypeError("path must be a non-empty string")
         if not isinstance(method, str) or not method:
             raise TypeError("method must be a non-empty string")
+        if headers is not None and not isinstance(headers, Mapping):
+            raise TypeError("headers must be a mapping")
         method = method.upper()
         request_headers = dict(headers or {})
         idempotency_key = next(
@@ -107,8 +116,10 @@ class ResilientClient:
         if self._attempts > 1 and not safe:
             raise ValueError("Retries for non-idempotent requests require a non-empty Idempotency-Key")
         replayable = body is None or isinstance(body, (bytes, bytearray, memoryview, str))
-        if self._attempts > 1 and not replayable:
+        if body is not None and not replayable and self._attempts > 1:
             raise ValueError("Retrying non-replayable request bodies is not supported")
+        if body is not None and not replayable:
+            raise TypeError("body must be bytes, bytearray, memoryview, or str")
         payload = body.encode() if isinstance(body, str) else (bytes(body) if body is not None else None)
 
         last_error: BaseException | None = None
@@ -148,7 +159,7 @@ class ResilientClient:
 
     def get(self, path: str, *, headers: Mapping[str, str] | None = None) -> HttpResponse:
         return self.request(path, method="GET", headers=headers)
-    
+
 
 def create_client(primary_origin: str, fallback_origins=(), **options) -> ResilientClient:
     """Construct a client with an explicit primary origin and optional fallbacks."""
