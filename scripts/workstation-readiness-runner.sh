@@ -41,15 +41,18 @@ if [[ -n "$expected_source_sha" && "$candidate_sha" != "$expected_source_sha" ]]
   exit 2
 fi
 build_run_id="${WORKSTATION_BUILD_RUN_ID:-}"
+build_run_attempt="${WORKSTATION_BUILD_RUN_ATTEMPT:-}"
 build_run_url="${WORKSTATION_BUILD_RUN_URL:-}"
 [[ "$build_run_id" =~ ^[0-9]+$ ]] || { echo "A numeric image build run ID is required." >&2; exit 2; }
+[[ "$build_run_attempt" =~ ^[1-9][0-9]*$ ]] || { echo "A positive image build run attempt is required." >&2; exit 2; }
 [[ "$build_run_url" == "https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/$build_run_id" ]] || {
   echo "The image build run URL does not match its run ID." >&2
   exit 2
 }
 image_build_run_id="$(docker image inspect "$image_ref" --format '{{ index .Config.Labels "org.opencontainers.image.build.run-id" }}')"
+image_build_run_attempt="$(docker image inspect "$image_ref" --format '{{ index .Config.Labels "org.opencontainers.image.build.run-attempt" }}')"
 image_build_run_url="$(docker image inspect "$image_ref" --format '{{ index .Config.Labels "org.opencontainers.image.build.run-url" }}')"
-[[ "$build_run_id" == "$image_build_run_id" && "$build_run_url" == "$image_build_run_url" ]] || {
+[[ "$build_run_id" == "$image_build_run_id" && "$build_run_attempt" == "$image_build_run_attempt" && "$build_run_url" == "$image_build_run_url" ]] || {
   echo "Runner build provenance labels do not match the supplied build metadata." >&2
   exit 2
 }
@@ -109,6 +112,7 @@ EOF
       --source-sha "$candidate_sha" \
       --image-ref "$image_ref" \
       --build-run-id "$build_run_id" \
+      --build-run-attempt "$build_run_attempt" \
       --build-run-url "$build_run_url" \
       --run-id "$run_id" \
       --started-at "$run_started_at" \
