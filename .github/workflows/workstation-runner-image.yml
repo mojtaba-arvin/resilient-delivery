@@ -93,6 +93,7 @@ jobs:
           build-args: |
             SOURCE_COMMIT=${{ github.sha }}
             BUILD_RUN_ID=${{ github.run_id }}
+            BUILD_RUN_ATTEMPT=${{ github.run_attempt }}
             BUILD_RUN_URL=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           push: true
           platforms: linux/amd64,linux/arm64
@@ -104,6 +105,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.description=Prebuilt Linux workstation evidence runner for Resilient Delivery
             org.opencontainers.image.build.run-id=${{ github.run_id }}
+            org.opencontainers.image.build.run-attempt=${{ github.run_attempt }}
             org.opencontainers.image.build.run-url=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           sbom: true
           provenance: mode=max
@@ -185,6 +187,7 @@ jobs:
             --env WORKSTATION_SOURCE_COMMIT="$GITHUB_SHA" \
             --env WORKSTATION_EXPECTED_SOURCE_COMMIT="$GITHUB_SHA" \
             --env WORKSTATION_BUILD_RUN_ID="$GITHUB_RUN_ID" \
+            --env WORKSTATION_BUILD_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
             --env WORKSTATION_BUILD_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --env WORKSTATION_RUN_ID="$GITHUB_RUN_ID" \
             --env WORKSTATION_UPLOAD=0 \
@@ -242,6 +245,7 @@ jobs:
               "build": {
                   "workflow": ".github/workflows/workstation-runner-image.yml",
                   "run_id": run_id,
+                  "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
                   "run_url": run_url,
                   "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                   "gateway_request_id": os.environ.get("GATEWAY_REQUEST_ID") or None,
@@ -271,7 +275,7 @@ jobs:
           PY
           (cd "$RUNNER_TEMP" && sha256sum workstation-image-lock.json > workstation-image-lock.json.sha256)
           short_sha="$(printf '%.12s' "$GITHUB_SHA")"
-          lock_tag="workstation-image-lock-$short_sha-$GITHUB_RUN_ID"
+          lock_tag="workstation-image-lock-$short_sha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           echo "tag=$lock_tag" >> "$GITHUB_OUTPUT"
       - name: Publish durable draft image-lock release asset
         env:
