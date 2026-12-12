@@ -82,36 +82,45 @@ jobs:
 
   validate:
     needs: scope
-    if: needs.scope.outputs.validate == 'true'
     runs-on: ubuntu-latest
     steps:
+      - name: Keep the required validate context successful for unrelated changes
+        if: needs.scope.outputs.validate != 'true'
+        run: echo "No workflow or trusted-validator files changed; the required validate check succeeds without rerunning the expensive suite."
       - uses: actions/checkout@v4
+        if: needs.scope.outputs.validate == 'true'
         with:
           persist-credentials: false
       - name: Check out trusted base-branch identity validator
-        if: github.event_name == 'pull_request'
+        if: needs.scope.outputs.validate == 'true' && github.event_name == 'pull_request'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: trusted
           persist-credentials: false
       - uses: actions/setup-go@v5
+        if: needs.scope.outputs.validate == 'true'
         with:
           go-version: "1.24.x"
       - name: Test workstation baseline evidence runner
+        if: needs.scope.outputs.validate == 'true'
         run: node --test scripts/workstation-baseline.test.mjs
       - name: Test offline user-owned network measurement package importer
+        if: needs.scope.outputs.validate == 'true'
         run: node --test scripts/network-measurement-package.test.mjs
       - name: Validate workstation readiness shell runners
+        if: needs.scope.outputs.validate == 'true'
         run: bash -n scripts/workstation-readiness.sh scripts/workstation-readiness-runner.sh
       - name: Test trusted policy workflow security boundary
+        if: needs.scope.outputs.validate == 'true'
         run: node --test scripts/trusted-policy-gates.test.mjs
       - name: Validate GitHub Actions expressions and workflow schema
+        if: needs.scope.outputs.validate == 'true'
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
           "$(go env GOPATH)/bin/actionlint" -color
       - name: Validate commit identity policy fixtures and PR attribution
-        if: github.event_name == 'pull_request'
+        if: needs.scope.outputs.validate == 'true' && github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
