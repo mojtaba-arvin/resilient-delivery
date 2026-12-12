@@ -22,7 +22,7 @@ This is the durable evidence index and execution protocol for one future target 
 | Latest-main workflow validation | PASS — [workflow syntax run #48972106563](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/48972106563) passed on `2c7eb824a553bd71ac1d3e670693af71d268bcc6`; the only later main change is `docs/roadmap.md`. |
 | CI completion | Full-product baseline PASS on the code-equivalent SHA `2c7eb824a553bd71ac1d3e670693af71d268bcc6`; current main differs only by documentation. This remains repository regression evidence, not target deployment evidence, and does not close E-01–E-07. |
 | Collector image digest | NOT RECORDED — no collector release candidate image has been published. |
-| Workstation runner image digest and lock | PENDING — [runner image workflow #48970487733](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/48970487733) is still building; signed provenance, SBOM verification, Stages 0/1/3, immutable lock/checksums and draft lock release are not complete. |
+| Workstation runner image digest and lock | BLOCKED — [runner image workflow #48970487733](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/48970487733) completed with conclusion `cancelled` on source SHA `83927950dc6c684b4817cd4f2e64bb9e2fbe7541`; no signed provenance, SBOM verification, Stages 0/1/3, immutable lock/checksums, or draft lock release was produced. |
 | Target deployment identity | NOT SELECTED |
 | Configuration revision | NOT RECORDED |
 | Release tag / Stable release | NOT CREATED — no stable tag/release; candidate `v0.1.0-rc.1` is also absent pending Gateway pin/qualification reconciliation tracked in [Issue #164](https://github.com/mojtaba-arvin/resilient-delivery/issues/164). |
