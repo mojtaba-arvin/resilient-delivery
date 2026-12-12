@@ -1,21 +1,31 @@
 name: Validate no-checkout workstation runner (bounded CI preflight)
+run-name: Workstation runner preflight / \${{ inputs.gateway_request_id || github.event.workflow_run.id || github.sha }}
 
 on:
   workflow_run:
     workflows: ["Publish workstation runner image"]
     types: [completed]
-  push:
-    branches: [main]
-    paths:
-      - "scripts/workstation-readiness.sh"
   workflow_dispatch:
+    inputs:
+      image_ref:
+        description: Exact GHCR image reference from the immutable image lock
+        required: true
+        type: string
+      source_sha:
+        description: Full source commit SHA carried by the image
+        required: true
+        type: string
+      gateway_request_id:
+        description: Gateway request ID authorizing this manual preflight
+        required: true
+        type: string
 
 permissions:
   contents: read
   packages: read
 
 concurrency:
-  group: workstation-runner-preflight-${{ github.event.workflow_run.head_sha || github.sha }}
+  group: workstation-runner-preflight-\${{ github.event.workflow_run.head_sha || inputs.source_sha }}
   cancel-in-progress: false
 
 jobs:
@@ -25,40 +35,73 @@ jobs:
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main') ||
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch'
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     env:
       WORKSTATION_CI_PREFLIGHT: "1"
       WORKSTATION_UPLOAD: "0"
-      SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
-      WORKSTATION_RUNNER_IMAGE: ${{ github.event_name == 'workflow_run' && format('ghcr.io/{0}/resilient-delivery-workstation:sha-{1}', github.repository_owner, github.event.workflow_run.head_sha) || format('ghcr.io/{0}/resilient-delivery-workstation:latest', github.repository_owner) }}
+      SOURCE_SHA: \${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha }}
+      WORKFLOW_RUN_ID: \${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
+      GATEWAY_REQUEST_ID: \${{ inputs.gateway_request_id || '' }}
+      GITHUB_REPOSITORY: \${{ github.repository }}
     steps:
-      - name: Fetch and syntax-check the exact launcher revision (without checkout)
+      - name: Resolve the immutable image lock (no checkout)
+        id: image
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          INPUT_IMAGE_REF: \${{ inputs.image_ref || '' }}
         run: |
           set -Eeuo pipefail
-          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SOURCE_SHA}/scripts/workstation-readiness.sh" -o /tmp/workstation-readiness.sh
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            short_sha="$(printf '%.12s' "$SOURCE_SHA")"
+            lock_tag="workstation-image-lock-$short_sha-$WORKFLOW_RUN_ID"
+            mkdir -p "$RUNNER_TEMP/image-lock"
+            gh release download "$lock_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern workstation-image-lock.json --dir "$RUNNER_TEMP/image-lock"
+            lock_file="$RUNNER_TEMP/image-lock/workstation-image-lock.json"
+            jq -e --arg sha "$SOURCE_SHA" --arg run "$WORKFLOW_RUN_ID" \
+              '.source.sha == $sha and .build.run_id == $run and
+               (.image.digest | test("^sha256:[0-9a-f]{64}$")) and
+               (.image.name == "ghcr.io/mojtaba-arvin/resilient-delivery-workstation")' \
+              "$lock_file" >/dev/null
+            image_ref="$(jq -r '.image.name + "@" + .image.digest' "$lock_file")"
+            build_run_url="$(jq -r '.build.run_url' "$lock_file")"
+            [[ "$build_run_url" == "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$WORKFLOW_RUN_ID" ]]
+          else
+            image_ref="$INPUT_IMAGE_REF"
+            [[ "$image_ref" =~ ^ghcr\.io/mojtaba-arvin/resilient-delivery-workstation@sha256:[0-9a-f]{64}$ ]]
+          fi
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "image_ref=$image_ref" >> "$GITHUB_OUTPUT"
+      - name: Fetch and syntax-check the exact launcher revision (without checkout)
+        env:
+          IMAGE_REF: \${{ steps.image.outputs.image_ref }}
+        run: |
+          set -Eeuo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SOURCE_SHA/scripts/workstation-readiness.sh" -o /tmp/workstation-readiness.sh
           bash -n /tmp/workstation-readiness.sh
       - name: Run bounded CI preflight (no owner receipts or release upload)
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           WORKSTATION_EXECUTION_CONTEXT: github-hosted-preflight-not-owner-hardware
-          GITHUB_REPOSITORY: ${{ github.repository }}
+          WORKSTATION_EXPECTED_SOURCE_COMMIT: \${{ env.SOURCE_SHA }}
+          WORKSTATION_RUNNER_IMAGE: \${{ steps.image.outputs.image_ref }}
+          GITHUB_REPOSITORY: \${{ github.repository }}
         run: |
           set -Eeuo pipefail
-          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${SOURCE_SHA}/scripts/workstation-readiness.sh" | bash
-
+          bash /tmp/workstation-readiness.sh "$WORKSTATION_RUNNER_IMAGE"
       - name: Summarize hosted preflight boundary
         if: always()
         env:
-          SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          IMAGE_REF: \${{ steps.image.outputs.image_ref }}
         run: |
           {
             echo "## Workstation runner preflight"
             echo ""
             echo "- Context: GitHub-hosted bounded CI preflight"
             echo "- Source SHA: \`$SOURCE_SHA\`"
-            echo "- Docker daemon, source-pinned runner image, baked toolchain and Compose configuration: preflight only"
+            echo "- Image: \`$IMAGE_REF\`"
+            echo "- Docker daemon, digest, source revision, build provenance labels, baked toolchain and Compose configuration: preflight only"
             echo "- Owner-workstation Stages 0, 1 and 3: **not run**"
             echo "- Owner-workstation receipts: **not collected**"
             echo "- Draft evidence release upload: **disabled**"
