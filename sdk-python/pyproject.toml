@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "resilient-delivery"
+version = "0.1.0"
+description = "Dependency-free resilient HTTP client for explicitly configured service origins."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Mojtaba Arvin" }]
+dependencies = []
+
+[tool.setuptools]
+packages = ["resilient_delivery"]
