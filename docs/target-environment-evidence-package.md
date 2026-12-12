@@ -1,8 +1,8 @@
 # Target-environment evidence package — Issue #24
 
 **Repository:** `mojtaba-arvin/resilient-delivery`
-**Evidence record date:** 2026-12-02
-**Record status:** `BLOCKED — TARGET INPUTS AND EXECUTION UNAVAILABLE`
+**Evidence record date:** 2026-12-12
+**Record status:** `BLOCKED — OWNER-HOST RECEIPTS AND GATEWAY PIN RECONCILIATION PENDING`
 **Release status:** `EARLY DEVELOPMENT`
 **Decision:** `NOT APPROVED`
 **Decision owner:** Not recorded for a target deployment
@@ -15,15 +15,17 @@ This is the durable evidence index and execution protocol for one future target 
 | Field | Current record |
 |---|---|
 | Repository | `mojtaba-arvin/resilient-delivery` |
-| Latest repository `main` inspected | `646013daa6ec068a7f9acfb35cef3f286dc7e92d` |
-| Latest main URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/646013daa6ec068a7f9acfb35cef3f286dc7e92d |
-| Latest-main CI | FAIL — [main CI run #46948855994](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46948855994); `security-hardening` failed because `cargo audit --deny warnings` reports locked `pin-project-lite 0.2.18` as yanked. Follow-up [Issue #84](https://github.com/mojtaba-arvin/resilient-delivery/issues/84) tracks a dependency/lockfile correction. The other executed product jobs passed; `required-checks` failed as a consequence. |
-| Latest-main workflow validation | PASS — [workflow syntax run #46948855773](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/46948855773) completed successfully for `646013daa6ec068a7f9acfb35cef3f286dc7e92d` |
-| CI completion | NOT PASS — the latest main-push CI is blocked by Issue #84. Successful product jobs are regression evidence only; this is not target deployment evidence and does not close E-01–E-07 |
-| Immutable container image digest | NOT RECORDED — no target candidate image was built/published and pinned as `sha256:...` |
+| Latest repository `main` inspected | `000799a7e39380864c884f6e288d3bd053f665f5` |
+| Latest main URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/000799a7e39380864c884f6e288d3bd053f665f5 |
+| Last full-product CI | PASS — [main CI run #48972106551](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/48972106551) passed the full selected baseline on `2c7eb824a553bd71ac1d3e670693af71d268bcc6`. Current `main` adds only the documentation-only roadmap update from PR #166. |
+| Current-main follow-up CI | PENDING — [push CI run #48973030616](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/48973030616) is a docs-only follow-up; product suites are intentionally not rerun. PR #166's docs-only validation and required-check aggregation passed. Do not treat this as a fresh full-product regression run. |
+| Latest-main workflow validation | PASS — [workflow syntax run #48972106563](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/48972106563) passed on `2c7eb824a553bd71ac1d3e670693af71d268bcc6`; the only later main change is `docs/roadmap.md`. |
+| CI completion | Full-product baseline PASS on the code-equivalent SHA `2c7eb824a553bd71ac1d3e670693af71d268bcc6`; current main differs only by documentation. This remains repository regression evidence, not target deployment evidence, and does not close E-01–E-07. |
+| Collector image digest | NOT RECORDED — no collector release candidate image has been published. |
+| Workstation runner image digest and lock | PENDING — [runner image workflow #48970487733](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/48970487733) is still building; signed provenance, SBOM verification, Stages 0/1/3, immutable lock/checksums and draft lock release are not complete. |
 | Target deployment identity | NOT SELECTED |
 | Configuration revision | NOT RECORDED |
-| Release tag / Stable release | MUST NOT BE CREATED |
+| Release tag / Stable release | NOT CREATED — no stable tag/release; candidate `v0.1.0-rc.1` is also absent pending Gateway pin/qualification reconciliation tracked in [Issue #164](https://github.com/mojtaba-arvin/resilient-delivery/issues/164). |
 
 For a documentation-only pull request, the PR-specific workflow may intentionally skip product test suites and run the documentation validator plus required-check aggregation. A passing PR required-check result therefore validates only the applicable documentation-change gates; it must not be presented as a fresh full-product regression run or target-environment evidence.
 
@@ -109,7 +111,7 @@ The following repository evidence is useful regression coverage, but cannot be p
 - [Backup, restore and TLS procedure](backup-restore-tls.md) defines the operational method; it does not demonstrate that an external destination or real domain exists.
 - [Security threat model](security-threat-model.md) records current controls and remaining runtime validation.
 
-As of 2026-12-02, Issue #31 remains open and no owner-workstation execution receipt is available. PRs #62–#67, #69, #71–#73, #74, #76 and #77 are merged, including PR #66's SIGKILL recovery smoke coverage, the evidence-register refreshes, and the workstation-artifact ignore/TLS runbook corrections. Issue #51 is closed after live branch-protection readback confirmed required checks. Current main is `646013daa6ec068a7f9acfb35cef3f286dc7e92d`; workflow syntax #46948855773 passed, while exact-main CI #46948855994 failed at the yanked `pin-project-lite 0.2.18` audit warning (Issue #84). This improves hosted regression evidence only: it does not execute the owner's workstation rehearsal or satisfy target deployment evidence. No target deployment artifact, target hardware trial, independent backup object, runtime review or rollback drill is available to attach. Do not infer completion from scripts, merged PRs or runbooks.
+As of 2026-12-12, Issue #31 remains open and no owner-workstation execution receipt is available. PR #157 merged the private Node SDK workspace package, typed declarations, Fetch/failover/retry implementation and CI baseline; PRs #159 and #162 corrected commit-message validation and the non-skippable required workflow-validation context; PR #163 corrected prerelease component-version metadata and pinned the maintained release action; PR #166 reconciled the roadmap. Current main is `000799a7e39380864c884f6e288d3bd053f665f5`. The last full-product main CI #48972106551 passed on the code-equivalent `2c7eb824a553bd71ac1d3e670693af71d268bcc6`; the only subsequent main change is documentation. Workflow syntax #48972106563 passed for that code-equivalent SHA. The main-push Workstation Runner image workflow #48970487733 is still building and has not produced a digest/lock or Stages 0/1/3 receipts. The candidate tag `v0.1.0-rc.1` has not been created because the target's pinned Gateway source/skill does not match the executing Gateway RC; the request was closed before Apply and no tag mutation occurred (Issue #164). No target deployment artifact, owner-workstation baseline, target hardware trial, independent backup object, runtime review or rollback drill is available to attach. Do not infer completion from scripts, merged PRs, CI or runbooks.
 
 ## 4. Exact external owner actions required
 
