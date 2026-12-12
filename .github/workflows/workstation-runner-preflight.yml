@@ -1,5 +1,5 @@
 name: Validate no-checkout workstation runner (bounded CI preflight)
-run-name: Workstation runner preflight / \${{ inputs.gateway_request_id || github.event.workflow_run.id || github.sha }}
+run-name: Workstation runner preflight / ${{ inputs.gateway_request_id || github.event.workflow_run.id || github.sha }}
 
 on:
   workflow_run:
@@ -25,7 +25,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: workstation-runner-preflight-\${{ github.event.workflow_run.head_sha || inputs.source_sha }}
+  group: workstation-runner-preflight-${{ github.event.workflow_run.head_sha || inputs.source_sha }}
   cancel-in-progress: false
 
 jobs:
@@ -40,16 +40,16 @@ jobs:
     env:
       WORKSTATION_CI_PREFLIGHT: "1"
       WORKSTATION_UPLOAD: "0"
-      SOURCE_SHA: \${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha }}
-      WORKFLOW_RUN_ID: \${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
-      GATEWAY_REQUEST_ID: \${{ inputs.gateway_request_id || '' }}
-      GITHUB_REPOSITORY: \${{ github.repository }}
+      SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha }}
+      WORKFLOW_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
+      GATEWAY_REQUEST_ID: ${{ inputs.gateway_request_id || '' }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
     steps:
       - name: Resolve the immutable image lock (no checkout)
         id: image
         env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          INPUT_IMAGE_REF: \${{ inputs.image_ref || '' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_IMAGE_REF: ${{ inputs.image_ref || '' }}
         run: |
           set -Eeuo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
@@ -79,25 +79,25 @@ jobs:
           echo "image_ref=$image_ref" >> "$GITHUB_OUTPUT"
       - name: Fetch and syntax-check the exact launcher revision (without checkout)
         env:
-          IMAGE_REF: \${{ steps.image.outputs.image_ref }}
+          IMAGE_REF: ${{ steps.image.outputs.image_ref }}
         run: |
           set -Eeuo pipefail
           curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SOURCE_SHA/scripts/workstation-readiness.sh" -o /tmp/workstation-readiness.sh
           bash -n /tmp/workstation-readiness.sh
       - name: Run bounded CI preflight (no owner receipts or release upload)
         env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WORKSTATION_EXECUTION_CONTEXT: github-hosted-preflight-not-owner-hardware
-          WORKSTATION_EXPECTED_SOURCE_COMMIT: \${{ env.SOURCE_SHA }}
-          WORKSTATION_RUNNER_IMAGE: \${{ steps.image.outputs.image_ref }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
+          WORKSTATION_EXPECTED_SOURCE_COMMIT: ${{ env.SOURCE_SHA }}
+          WORKSTATION_RUNNER_IMAGE: ${{ steps.image.outputs.image_ref }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -Eeuo pipefail
           bash /tmp/workstation-readiness.sh "$WORKSTATION_RUNNER_IMAGE"
       - name: Summarize hosted preflight boundary
         if: always()
         env:
-          IMAGE_REF: \${{ steps.image.outputs.image_ref }}
+          IMAGE_REF: ${{ steps.image.outputs.image_ref }}
         run: |
           {
             echo "## Workstation runner preflight"
