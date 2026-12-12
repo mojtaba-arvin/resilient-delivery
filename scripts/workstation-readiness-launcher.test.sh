@@ -35,7 +35,7 @@ case "$1" in
   info) exit 0 ;;
   login)
     printf '%s' "$DOCKER_CONFIG" > "$DOCKER_CONFIG_PATH_FILE"
-    IFS= read -r received || exit 91
+    received="$(cat)"
     [[ "$received" == "$EXPECTED_TOKEN" ]] || exit 92
     [[ "${FAIL_STAGE:-}" != "login" ]] || exit 31
     exit 0
