@@ -66,6 +66,7 @@ jobs:
           build-args: |
             SOURCE_COMMIT=${{ github.event.pull_request.head.sha }}
             BUILD_RUN_ID=${{ github.run_id }}
+            BUILD_RUN_ATTEMPT=${{ github.run_attempt }}
             BUILD_RUN_URL=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - name: Verify the built image toolchain and offline dependencies
         run: |
