@@ -59,6 +59,9 @@ jobs:
             mkdir -p "$RUNNER_TEMP/image-lock"
             gh release download "$lock_tag" --repo "$GITHUB_REPOSITORY" \
               --pattern workstation-image-lock.json --dir "$RUNNER_TEMP/image-lock"
+            gh release download "$lock_tag" --repo "$GITHUB_REPOSITORY" \
+              --pattern workstation-image-lock.json.sha256 --dir "$RUNNER_TEMP/image-lock"
+            (cd "$RUNNER_TEMP/image-lock" && sha256sum -c workstation-image-lock.json.sha256)
             lock_file="$RUNNER_TEMP/image-lock/workstation-image-lock.json"
             jq -e --arg sha "$SOURCE_SHA" --arg run "$WORKFLOW_RUN_ID" --arg attempt "$WORKFLOW_RUN_ATTEMPT" \
               '.source.sha == $sha and .build.run_id == $run and .build.run_attempt == ($attempt | tonumber) and
