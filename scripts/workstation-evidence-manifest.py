@@ -58,6 +58,8 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("runner image must be pinned to the exact GHCR sha256 digest")
     if not re.fullmatch(r"[0-9]+", args.build_run_id):
         raise ValueError("build run ID must be numeric")
+    if not re.fullmatch(r"[1-9][0-9]*", args.build_run_attempt):
+        raise ValueError("build run attempt must be a positive integer")
     expected_build_url = (
         "https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/"
         + args.build_run_id
@@ -120,6 +122,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             "digest": image_digest,
             "source_commit": args.source_sha,
             "build_run_id": args.build_run_id,
+            "build_run_attempt": int(args.build_run_attempt),
             "build_run_url": args.build_run_url,
         },
         "execution": {
@@ -196,6 +199,7 @@ def self_test() -> None:
             source_sha="a" * 40,
             image_ref="ghcr.io/mojtaba-arvin/resilient-delivery-workstation@sha256:" + "b" * 64,
             build_run_id="12345678",
+            build_run_attempt="2",
             build_run_url="https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/12345678",
             run_id="owner-run-001",
             started_at="2026-12-12T08:00:00Z",
@@ -237,6 +241,7 @@ def main() -> None:
     parser.add_argument("--source-sha")
     parser.add_argument("--image-ref")
     parser.add_argument("--build-run-id")
+    parser.add_argument("--build-run-attempt")
     parser.add_argument("--build-run-url")
     parser.add_argument("--run-id")
     parser.add_argument("--started-at")
@@ -253,7 +258,7 @@ def main() -> None:
         print("Workstation evidence manifest tests passed.")
         return
     required = (
-        "evidence_dir", "source_sha", "image_ref", "build_run_id", "build_run_url",
+        "evidence_dir", "source_sha", "image_ref", "build_run_id", "build_run_attempt", "build_run_url",
         "run_id", "started_at", "ended_at", "status", "exit_code", "execution_mode",
     )
     missing = [field for field in required if getattr(args, field) is None]
