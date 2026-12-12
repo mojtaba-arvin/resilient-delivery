@@ -162,6 +162,7 @@ bash "$launcher" "$image" >/dev/null
 grep -Fq "pull $image" "$DOCKER_CALLS"
 grep -Fq -- "--pull=never" "$DOCKER_CALLS"
 grep -Fq "$source_sha" "$DOCKER_CALLS"
+grep -Fq "WORKSTATION_EXPECTED_SOURCE_COMMIT=$source_sha" "$DOCKER_CALLS"
 grep -Fq "WORKSTATION_BUILD_RUN_ID=12345678" "$DOCKER_CALLS"
 grep -Fq "WORKSTATION_BUILD_RUN_URL=https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/12345678" "$DOCKER_CALLS"
 ! grep -Fq "$token" "$DOCKER_CALLS" || {
