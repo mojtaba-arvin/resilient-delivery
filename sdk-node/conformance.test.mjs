@@ -30,6 +30,7 @@ test(sharedCase("origin.loopback_http").title, () => {
   const testCase = sharedCase("origin.loopback_http");
   assert.doesNotThrow(() => createResilientClient({ primaryOrigin: testCase.input.origin }));
   assert.doesNotThrow(() => createResilientClient({ primaryOrigin: testCase.input.ipv6LoopbackOrigin }));
+  assert.doesNotThrow(() => createResilientClient({ primaryOrigin: testCase.input.alternateIPv4LoopbackOrigin }));
 });
 
 test(sharedCase("retry.idempotent_methods").title, async () => {
