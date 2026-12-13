@@ -36,7 +36,7 @@ class SharedConformanceTests(unittest.TestCase):
         case = shared_case("origin.loopback_http")
         client = ResilientClient(case["input"]["origin"])
         self.assertIsNotNone(client)
-        self.assertIsNotNone(ResilientClient("http://[::1]:8080"))
+        self.assertIsNotNone(ResilientClient(case["input"]["ipv6LoopbackOrigin"]))
 
     def test_safe_put_and_delete_fail_over(self):
         case = shared_case("retry.put_delete")
