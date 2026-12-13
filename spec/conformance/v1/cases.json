@@ -97,6 +97,24 @@
       "expected": {
         "maxNetworkCalls": 1,
         "preflightRejectAllowed": true
+      },
+      "runtimeExpectations": {
+        "web": {
+          "networkCalls": 1,
+          "preflightReject": false
+        },
+        "node": {
+          "networkCalls": 0,
+          "preflightReject": true
+        },
+        "python": {
+          "networkCalls": 0,
+          "preflightReject": true
+        },
+        "go": {
+          "networkCalls": 0,
+          "preflightReject": true
+        }
       }
     },
     {
@@ -139,6 +157,24 @@
       "expected": {
         "maxNetworkCalls": 1,
         "preflightRejectAllowed": true
+      },
+      "runtimeExpectations": {
+        "web": {
+          "networkCalls": 1,
+          "preflightReject": false
+        },
+        "node": {
+          "networkCalls": 0,
+          "preflightReject": true
+        },
+        "python": {
+          "networkCalls": 0,
+          "preflightReject": true
+        },
+        "go": {
+          "networkCalls": 1,
+          "preflightReject": false
+        }
       }
     },
     {
