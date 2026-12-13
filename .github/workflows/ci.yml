@@ -179,6 +179,8 @@ jobs:
         env:
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node scripts/conformance/report.mjs
+      - name: Validate compatibility report contents
+        run: node --test scripts/conformance/report.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: sdk-compatibility-report
