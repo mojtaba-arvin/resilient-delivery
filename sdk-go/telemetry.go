@@ -44,7 +44,6 @@ type queuedObservation struct {
 	observation DeliveryObservation
 	key         string
 	createdAt   time.Time
-	attempts    int
 }
 
 // ObservationQueue is a bounded in-memory queue. It starts no goroutines,
@@ -128,14 +127,15 @@ func (q *ObservationQueue) Enqueue(observation DeliveryObservation) (string, err
 	if !q.consent {
 		return "", ErrTelemetryConsentRequired
 	}
-	q.expireLocked(q.now())
+	now := q.now()
+	q.expireLocked(now)
 	if len(q.items) >= q.maxItems {
 		return "", ErrObservationQueueFull
 	}
 	q.items = append(q.items, queuedObservation{
 		observation: observation,
 		key:         key,
-		createdAt:   q.now(),
+		createdAt:   now,
 	})
 	return key, nil
 }
@@ -201,9 +201,6 @@ func (q *ObservationQueue) Flush(ctx context.Context, sender ObservationSender) 
 
 		if err := sender(ctx, item.observation, item.key); err != nil {
 			q.mu.Lock()
-			if len(q.items) > 0 && q.items[0].key == item.key {
-				q.items[0].attempts++
-			}
 			result.Remaining = len(q.items)
 			q.mu.Unlock()
 			return result, err
