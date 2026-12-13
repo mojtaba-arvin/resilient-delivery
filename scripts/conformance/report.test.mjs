@@ -47,3 +47,36 @@ test("real-collector E2E cases are present and passed", () => {
     (spec.e2eCases ?? []).map(testCase => ({ id: testCase.id, runtime: testCase.runtime, status: "passed" })),
   );
 });
+
+test("every applicable shared case is registered by its SDK adapter", () => {
+  const adapterPaths = {
+    web: "sdk-web/test/conformance.test.ts",
+    node: "sdk-node/conformance.test.mjs",
+    python: "sdk-python/tests/test_conformance.py",
+    go: "sdk-go/conformance_test.go",
+  };
+  const patterns = {
+    web: /sharedCase\\("([^"]+)"\\)/g,
+    node: /sharedCase\\("([^"]+)"\\)/g,
+    python: /shared_case\\("([^"]+)"\\)/g,
+    go: /sharedCase\\(t,\\s*"([^"]+)"\\)/g,
+  };
+
+  assert.equal(new Set(spec.cases.map(testCase => testCase.id)).size, spec.cases.length, "case IDs must be unique");
+  for (const runtime of runtimes) {
+    const source = readFileSync(adapterPaths[runtime], "utf8");
+    const referenced = [...source.matchAll(patterns[runtime])].map(match => match[1]).sort();
+    const applicable = spec.cases
+      .filter(testCase => testCase.appliesTo.includes(runtime))
+      .map(testCase => testCase.id)
+      .sort();
+    assert.deepEqual(referenced, applicable, `adapter case coverage drift for ${runtime}`);
+
+    const excluded = spec.cases
+      .filter(testCase => !testCase.appliesTo.includes(runtime))
+      .map(testCase => testCase.id)
+      .sort();
+    assert.deepEqual(Object.keys(spec.notApplicable?.[runtime] ?? {}).sort(), excluded,
+      `every non-applicable case needs an explicit reason for ${runtime}`);
+  }
+});
