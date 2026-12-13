@@ -989,9 +989,9 @@ jobs:
           empty_case = classify([])
           assert docs_case[0] and not docs_case[1] and not docs_case[3]
           assert governance_case[1] and not governance_case[3]
-          assert sdk_case[2]["web-sdk"] and sdk_case[2]["browser-compatibility"] and not sdk_case[3]
-          assert node_case[2]["web-sdk"] and node_case[2]["protocol-expansion"] and not node_case[3]
-          assert python_case[2]["python-sdk"] and not python_case[3]
+          assert sdk_case[2]["web-sdk"] and sdk_case[2]["browser-compatibility"] and sdk_case[2]["sdk-conformance"] and sdk_case[2]["python-sdk"] and sdk_case[2]["go-sdk"] and sdk_case[2]["container-image"] and sdk_case[2]["rust-collector"] and not sdk_case[3]
+          assert node_case[2]["web-sdk"] and node_case[2]["protocol-expansion"] and node_case[2]["sdk-conformance"] and node_case[2]["python-sdk"] and node_case[2]["go-sdk"] and node_case[2]["container-image"] and node_case[2]["rust-collector"] and not node_case[3]
+          assert python_case[2]["python-sdk"] and python_case[2]["sdk-conformance"] and python_case[2]["web-sdk"] and python_case[2]["go-sdk"] and python_case[2]["container-image"] and python_case[2]["rust-collector"] and not python_case[3]
           assert go_case[2]["go-sdk"] and go_case[2]["sdk-conformance"] and not go_case[3]
           assert conformance_case[2]["sdk-conformance"] and conformance_case[2]["web-sdk"] and conformance_case[2]["python-sdk"] and conformance_case[2]["go-sdk"] and conformance_case[2]["container-image"] and conformance_case[2]["rust-collector"] and not conformance_case[3]
           assert e2e_case[2]["sdk-conformance"] and e2e_case[2]["container-image"] and e2e_case[2]["web-sdk"] and e2e_case[2]["rust-collector"] and not e2e_case[3]
