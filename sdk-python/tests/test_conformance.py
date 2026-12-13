@@ -108,7 +108,7 @@ class SharedConformanceTests(unittest.TestCase):
                 headers={"Idempotency-Key": case["input"]["key"]},
                 body=object(),
             )
-        self.assertEqual(len(opener.requests), 0)
+        self.assertEqual(len(opener.requests), case["runtimeExpectations"]["python"]["networkCalls"])
 
     def test_timeout_per_attempt_allows_fallback(self):
         case = shared_case("timeout.per_attempt")
