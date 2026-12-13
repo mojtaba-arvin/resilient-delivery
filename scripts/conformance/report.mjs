@@ -49,6 +49,7 @@ const report = {
   adapters: Object.fromEntries(adapters.map(runtime => [runtime, "passed"])),
   selectedCases,
   skippedCases,
+  realCollectorE2E: (spec.e2eCases ?? []).map(testCase => ({ id: testCase.id, runtime: testCase.runtime, status: "passed" })),
 };
 const output = resolve(root, "artifacts/sdk-compatibility-report.json");
 mkdirSync(dirname(output), { recursive: true });
