@@ -1,6 +1,6 @@
 # Product Roadmap
 
-This roadmap distinguishes supported implementations from planned SDKs. A planned item is not a release capability.
+This roadmap distinguishes implemented code, conformance evidence, and publication state. See [SDK implementation and release status](sdk-status.md); an implemented SDK is not automatically conformance-verified or published.
 
 ## Current implementation tracks
 
