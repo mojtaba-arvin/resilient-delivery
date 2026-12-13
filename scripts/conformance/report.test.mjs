@@ -65,7 +65,7 @@ test("every applicable shared case is registered by its SDK adapter", () => {
   assert.equal(new Set(spec.cases.map(testCase => testCase.id)).size, spec.cases.length, "case IDs must be unique");
   for (const runtime of runtimes) {
     const source = readFileSync(adapterPaths[runtime], "utf8");
-    const referenced = [...source.matchAll(patterns[runtime])].map(match => match[1]).sort();
+    const referenced = [...new Set([...source.matchAll(patterns[runtime])].map(match => match[1]))].sort();
     const applicable = spec.cases
       .filter(testCase => testCase.appliesTo.includes(runtime))
       .map(testCase => testCase.id)
