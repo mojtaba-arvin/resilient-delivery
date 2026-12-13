@@ -121,7 +121,7 @@ func TestSharedConformanceOriginLoopbackHTTP(t *testing.T) {
 }
 
 func TestSharedConformanceSafePUTAndDELETE(t *testing.T) {
-	testCase := sharedCase(t, "retry.put_delete")
+	testCase := sharedCase(t, "retry.idempotent_methods")
 	for _, method := range testCase.Input["methods"].([]any) {
 		methodName := method.(string)
 		firstStatus := caseInt(t, testCase.Input, "firstStatus")
