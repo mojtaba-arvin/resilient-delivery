@@ -238,7 +238,9 @@
       "runtime": "web",
       "input": {
         "method": "POST",
-        "keyPrefix": "web-sdk-"
+        "keyPrefix": "web-sdk-",
+        "eventDurationMs": 19,
+        "conflictingDurationMs": 20
       },
       "expected": {
         "firstStatus": 202,
@@ -246,7 +248,23 @@
         "conflictStatus": 409,
         "duplicateDelta": 1,
         "conflictDelta": 1,
-        "conflictAttempts": 1
+        "conflictAttempts": 1,
+        "observationStatus": 202,
+        "failoverOutcomes": [
+          "network_error",
+          "success"
+        ],
+        "failoverRouteIndices": [
+          0,
+          1
+        ],
+        "maxObservationDurationMs": 600000,
+        "metricsDelta": {
+          "committed": 3,
+          "deduplicated": 3,
+          "events": 4,
+          "conflicts": 1
+        }
       }
     }
   ]
