@@ -7,9 +7,9 @@ const specPath = "spec/conformance/v1/cases.json";
 const spec = JSON.parse(readFileSync(resolve(root, specPath), "utf8"));
 const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const sourcePaths = {
-  web: ["sdk-web/src/client.ts", "sdk-web/src/bandit.ts", "sdk-web/src/types.ts"],
-  node: ["sdk-node/index.mjs"],
-  python: ["sdk-python/resilient_delivery/client.py", "sdk-python/resilient_delivery/__init__.py"],
+  web: ["sdk-web/src/client.ts", "sdk-web/src/bandit.ts", "sdk-web/src/types.ts", "sdk-web/package.json"],
+  node: ["sdk-node/index.mjs", "sdk-node/package.json"],
+  python: ["sdk-python/resilient_delivery/client.py", "sdk-python/resilient_delivery/__init__.py", "sdk-python/pyproject.toml"],
   go: ["sdk-go/client.go", "sdk-go/telemetry.go", "sdk-go/go.mod"],
 };
 const sdkSources = Object.fromEntries(Object.entries(sourcePaths).map(([runtime, paths]) => [
