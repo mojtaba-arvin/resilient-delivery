@@ -12,10 +12,21 @@ function observationDurationMs(started: number, ended: number): number {
   return Math.min(MAX_OBSERVATION_DURATION_MS, Math.max(0, Math.round(elapsed)));
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const host = (hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname).toLowerCase();
+  if (host === "localhost" || host === "::1") return true;
+  const octets = host.split(".");
+  return octets.length === 4 && octets[0] === "127" &&
+    octets.every(part => part.length > 0 && [...part].every(char => char >= "0" && char <= "9") && Number(part) <= 255);
+}
+
 function originOf(value: string): string {
   const u = new URL(value);
-  if (u.protocol !== "https:" && u.hostname !== "localhost" && u.hostname !== "127.0.0.1") {
-    throw new TypeError("Origins must use HTTPS");
+  if (u.protocol !== "https:" && u.protocol !== "http:") {
+    throw new TypeError("Origins must use HTTP or HTTPS");
+  }
+  if (u.protocol !== "https:" && !isLoopbackHost(u.hostname)) {
+    throw new TypeError("Remote origins must use HTTPS; HTTP is allowed only for loopback development");
   }
   if (u.username || u.password || u.pathname !== "/" || u.search || u.hash) {
     throw new TypeError("Expected an origin, not a URL with path or credentials");
@@ -69,7 +80,7 @@ export class ResilientClient {
     if (!this.origins.includes(requested.origin)) {
       throw new TypeError("Request origin is not in the configured allowlist");
     }
-    if (requested.protocol !== "https:" && requested.hostname !== "localhost" && requested.hostname !== "127.0.0.1") {
+    if (requested.protocol !== "https:" && !isLoopbackHost(requested.hostname)) {
       throw new TypeError("Only HTTPS requests are allowed");
     }
     if (requested.username || requested.password) throw new TypeError("URL credentials are not allowed");
@@ -80,7 +91,10 @@ export class ResilientClient {
     const method = (init.method ?? "GET").toUpperCase();
     const headers = new Headers(init.headers);
     const streamingBody = typeof ReadableStream !== "undefined" && init.body instanceof ReadableStream;
-    const canRetry = !streamingBody && (IDEMPOTENT.has(method) || headers.has("Idempotency-Key"));
+    const idempotencyKey = headers.get("Idempotency-Key");
+    const canRetry = !streamingBody && (
+      IDEMPOTENT.has(method) || (idempotencyKey !== null && idempotencyKey.trim().length > 0)
+    );
     const attempts = canRetry ? this.maxAttempts : 1;
     const tried = new Set<number>();
     let lastError: unknown;

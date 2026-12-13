@@ -55,3 +55,52 @@ test("refuses retries for streaming request bodies", async () => {
     /streaming request bodies/,
   );
 });
+
+
+test("retries PUT and DELETE as idempotent methods", async () => {
+  for (const method of ["PUT", "DELETE"]) {
+    const seen = [];
+    const client = createResilientClient({
+      primaryOrigin: "https://api.example.test",
+      fallbackOrigins: ["https://backup.example.test"],
+      fetch: async (_url, init) => {
+        seen.push(init.method);
+        return new Response(null, { status: seen.length === 1 ? 503 : 200 });
+      },
+      timeoutMs: 500,
+    });
+    const response = await client("/v1/items/1", { method });
+    assert.equal(response.status, 200);
+    assert.deepEqual(seen, [method, method]);
+  }
+});
+
+test("rejects remote HTTP origins and accepts loopback HTTP", () => {
+  assert.throws(() => createResilientClient({
+    primaryOrigin: "http://api.example.test",
+    fetch: async () => new Response(),
+  }), /HTTPS/);
+  assert.doesNotThrow(() => createResilientClient({
+    primaryOrigin: "http://127.0.0.1:8080",
+    fetch: async () => new Response(),
+  }));
+  assert.doesNotThrow(() => createResilientClient({
+    primaryOrigin: "http://[::1]:8080",
+    fetch: async () => new Response(),
+  }));
+});
+
+test("rejects empty idempotency keys before unsafe retry", async () => {
+  let calls = 0;
+  const client = createResilientClient({
+    primaryOrigin: "https://api.example.test",
+    fallbackOrigins: ["https://backup.example.test"],
+    fetch: async () => { calls += 1; return new Response(null, { status: 503 }); },
+  });
+  await assert.rejects(client("/v1/orders", {
+    method: "POST",
+    headers: { "Idempotency-Key": "   " },
+    body: "{}",
+  }), /Idempotency-Key/);
+  assert.equal(calls, 0);
+});

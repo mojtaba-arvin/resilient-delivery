@@ -106,3 +106,25 @@ describe("ResilientClient",()=>{
   expect(JSON.stringify(onObservation.mock.calls)).not.toContain("api.test");
  });
 });
+
+
+it("does not retry POST when the idempotency key is empty or whitespace", async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response("unavailable", { status: 503 }));
+  const c = new ResilientClient({
+    primaryOrigin: "https://api.test",
+    fallbackOrigins: ["https://backup.test"],
+    fetch,
+  });
+  const response = await c.fetch("/orders", {
+    method: "POST",
+    headers: { "Idempotency-Key": "   " },
+    body: "{}",
+  });
+  expect(response.status).toBe(503);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("allows loopback IPv6 HTTP and rejects non-HTTP schemes even on localhost", () => {
+  expect(() => new ResilientClient({ primaryOrigin: "http://[::1]:8080" })).not.toThrow();
+  expect(() => new ResilientClient({ primaryOrigin: "ftp://localhost" })).toThrow(/HTTP or HTTPS/);
+});

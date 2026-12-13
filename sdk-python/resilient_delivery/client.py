@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import socket
 import time
@@ -38,7 +39,14 @@ def _normalize_origin(value: str, name: str) -> str:
         raise ValueError(f"{name} must not contain credentials")
     if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
         raise ValueError(f"{name} must contain only an origin")
-    if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+    host = parsed.hostname.lower()
+    is_loopback = host == "localhost"
+    if not is_loopback:
+        try:
+            is_loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            is_loopback = False
+    if parsed.scheme != "https" and not is_loopback:
         raise ValueError("Non-local service origins must use HTTPS")
     try:
         port = parsed.port

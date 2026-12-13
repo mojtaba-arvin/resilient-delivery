@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "suiteVersion": "1.0.0",
+  "contract": "configured-origin-delivery-v1",
+  "runtimes": [
+    "web",
+    "node",
+    "python",
+    "go"
+  ],
+  "cases": [
+    {
+      "id": "origin.unlisted",
+      "title": "Reject unlisted request origins before network I/O",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "url": "https://attacker.example/collect"
+      },
+      "expected": {
+        "maxNetworkCalls": 0,
+        "reject": true
+      }
+    },
+    {
+      "id": "origin.remote_http",
+      "title": "Reject non-loopback HTTP service origins",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "origin": "http://api.example.test"
+      },
+      "expected": {
+        "rejectConfiguration": true
+      }
+    },
+    {
+      "id": "origin.loopback_http",
+      "title": "Allow HTTP only for loopback development",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "origin": "http://127.0.0.1:8080",
+        "ipv6LoopbackOrigin": "http://[::1]:8080",
+        "alternateIPv4LoopbackOrigin": "http://127.0.0.2:8080"
+      },
+      "expected": {
+        "acceptConfiguration": true
+      }
+    },
+    {
+      "id": "retry.idempotent_methods",
+      "title": "Fail over every idempotent HTTP method",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "methods": [
+          "GET",
+          "HEAD",
+          "OPTIONS",
+          "PUT",
+          "DELETE"
+        ],
+        "firstStatus": 503,
+        "finalStatus": 200
+      },
+      "expected": {
+        "attempts": 2,
+        "terminalStatus": 200
+      }
+    },
+    {
+      "id": "retry.post_without_key",
+      "title": "Never replay POST without a non-empty idempotency key",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "method": "POST",
+        "key": "",
+        "firstStatus": 503
+      },
+      "expected": {
+        "maxNetworkCalls": 1,
+        "preflightRejectAllowed": true
+      },
+      "runtimeExpectations": {
+        "web": {
+          "networkCalls": 1,
+          "preflightReject": false
+        },
+        "node": {
+          "networkCalls": 0,
+          "preflightReject": true
+        },
+        "python": {
+          "networkCalls": 0,
+          "preflightReject": true
+        },
+        "go": {
+          "networkCalls": 0,
+          "preflightReject": true
+        }
+      }
+    },
+    {
+      "id": "retry.post_with_key",
+      "title": "Replay a keyed POST with identical key and body",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "method": "POST",
+        "key": "conformance-idempotency-key",
+        "body": "conformance-body",
+        "firstStatus": 503,
+        "finalStatus": 202
+      },
+      "expected": {
+        "attempts": 2,
+        "terminalStatus": 202,
+        "keyPreserved": true,
+        "bodyPreserved": true
+      }
+    },
+    {
+      "id": "retry.streaming_body",
+      "title": "Never replay a non-replayable request body",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "method": "POST",
+        "key": "conformance-stream-key",
+        "firstStatus": 503
+      },
+      "expected": {
+        "maxNetworkCalls": 1,
+        "preflightRejectAllowed": true
+      },
+      "runtimeExpectations": {
+        "web": {
+          "networkCalls": 1,
+          "preflightReject": false
+        },
+        "node": {
+          "networkCalls": 0,
+          "preflightReject": true
+        },
+        "python": {
+          "networkCalls": 0,
+          "preflightReject": true
+        },
+        "go": {
+          "networkCalls": 1,
+          "preflightReject": false
+        }
+      }
+    },
+    {
+      "id": "timeout.per_attempt",
+      "title": "Bound each attempt and allow configured-origin failover",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "timeoutMs": 100,
+        "firstAttempt": "timeout",
+        "finalStatus": 200
+      },
+      "expected": {
+        "attempts": 2,
+        "terminalStatus": 200
+      }
+    },
+    {
+      "id": "redirect.no_follow",
+      "title": "Return redirects without following an untrusted Location",
+      "appliesTo": [
+        "web",
+        "node",
+        "python",
+        "go"
+      ],
+      "input": {
+        "status": 302,
+        "location": "https://attacker.example/private"
+      },
+      "expected": {
+        "terminalStatus": 302,
+        "destinationCalls": 0
+      }
+    },
+    {
+      "id": "cancel.caller",
+      "title": "Caller cancellation stops an in-flight attempt without failover",
+      "appliesTo": [
+        "web",
+        "node",
+        "go"
+      ],
+      "input": {
+        "cancelReason": "caller cancelled"
+      },
+      "expected": {
+        "maxNetworkCalls": 1,
+        "reject": true
+      }
+    },
+    {
+      "id": "telemetry.v1",
+      "title": "Emit or queue only consent-gated minimized telemetry v1 fields",
+      "appliesTo": [
+        "web",
+        "go"
+      ],
+      "input": {
+        "schemaVersion": 1,
+        "routeIndex": 3,
+        "outcome": "success",
+        "durationMs": 19,
+        "status": 200
+      },
+      "expected": {
+        "requiresConsent": true,
+        "allowedFields": [
+          "schemaVersion",
+          "routeIndex",
+          "outcome",
+          "durationMs",
+          "status"
+        ],
+        "maxRouteIndex": 31,
+        "maxDurationMs": 600000
+      }
+    }
+  ],
+  "notApplicable": {
+    "python": {
+      "cancel.caller": "The Python SDK is intentionally synchronous and uses urllib; it exposes bounded socket timeouts but no request-scoped cancellation primitive.",
+      "telemetry.v1": "The Python SDK intentionally does not emit telemetry; applications may send the shared minimized schema explicitly."
+    },
+    "node": {
+      "telemetry.v1": "The Node SDK intentionally does not emit telemetry; applications may send the shared minimized schema explicitly."
+    }
+  },
+  "e2eCases": [
+    {
+      "id": "collector.idempotency",
+      "title": "Real collector acknowledges duplicate replay and rejects conflicting replay through the Web SDK",
+      "runtime": "web",
+      "input": {
+        "method": "POST",
+        "keyPrefix": "web-sdk-",
+        "eventDurationMs": 19,
+        "conflictingDurationMs": 20
+      },
+      "expected": {
+        "firstStatus": 202,
+        "duplicateStatus": 202,
+        "conflictStatus": 409,
+        "duplicateDelta": 1,
+        "conflictDelta": 2,
+        "conflictAttempts": 1,
+        "observationStatus": 202,
+        "failoverOutcomes": [
+          "network_error",
+          "success"
+        ],
+        "failoverRouteIndices": [
+          0,
+          1
+        ],
+        "maxObservationDurationMs": 600000,
+        "metricsDelta": {
+          "committed": 3,
+          "deduplicated": 3,
+          "events": 4,
+          "conflicts": 2
+        },
+        "conflictOutcomes": [
+          "network_error",
+          "http_error"
+        ],
+        "conflictRouteIndices": [
+          0,
+          1
+        ]
+      }
+    }
+  ]
+}

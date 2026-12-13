@@ -1,8 +1,10 @@
 # ADR 0010: Go SDK client and bounded observation queue
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-13
 - Issue: #173
+- Implementation: PR #174, merged 2026-12-13 at `aa48b22c5c6aac809707dbfbb7ec092bfa4d1efe`
+- Conformance follow-up: #175
 
 ## Context
 
@@ -25,4 +27,4 @@ The collector accepts only the versioned `DeliveryObservation` shape in `spec/te
 
 The Go SDK has a clear native cancellation and timeout contract without external dependencies. Streaming request bodies are not replayed. The telemetry queue is intentionally volatile: process restart loses queued observations, and callers decide when and how to send them. A queue sender must reuse the supplied idempotency key when retrying an ambiguous delivery result.
 
-Package registry publication, trusted publishing, provenance, and stable release approval remain separate decisions. Cross-SDK conformance remains a follow-up after the Go implementation is merged.
+Package registry publication, trusted publishing, provenance, and stable release approval remain separate decisions. The implementation is merged and its Go 1.26.x / 1.27.x CI passed. Cross-SDK conformance is tracked separately in Issue #175; the shared suite must verify applicable Web, Node.js, Python, and Go cases before any cross-SDK compatibility claim.

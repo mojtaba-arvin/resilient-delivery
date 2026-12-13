@@ -1,5 +1,7 @@
 # Resilient Delivery
 
+SDK implementation, cross-SDK conformance, and publication states are tracked separately in [the SDK status matrix](docs/sdk-status.md) and [the roadmap](docs/roadmap.md).
+
 A privacy-first delivery SDK for applications that need reliable requests across explicitly configured origins.
 
 **Status: early development; local/self-hosted acceptance is in progress.** The repository includes a TypeScript Web SDK, bounded IndexedDB offline queue, Ed25519 policy verification and publisher, a Rust/Axum collector with transactional DuckDB storage, read-only metrics dashboard, benchmark and network-fault tooling, a Node.js SDK, and an optional OpenTelemetry Collector gateway. OTLP protobuf/gRPC is gateway-based, not native Rust collector support. A local/self-hosted release requires exact-SHA CI, reproducible workstation builds, Docker Compose smoke/recovery, tenant-isolation and backup/restore evidence, and a three-trial workstation benchmark. Internet-facing production deployment is a separate optional profile that additionally requires real DNS/TLS, independent backup storage, target-hardware capacity validation, runtime security review, and operational ownership.

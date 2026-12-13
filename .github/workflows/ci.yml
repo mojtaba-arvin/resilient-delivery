@@ -92,7 +92,7 @@ jobs:
 
   web-sdk:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-web-sdk == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-web-sdk == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -105,7 +105,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - run: node --test sdk-node/index.test.mjs
       - run: pnpm build
       - uses: actions/upload-artifact@v4
         with:
@@ -115,7 +114,7 @@ jobs:
 
   python-sdk:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-python-sdk == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-python-sdk == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -135,7 +134,7 @@ jobs:
 
   go-sdk:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-go-sdk == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-go-sdk == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -158,6 +157,38 @@ jobs:
       - name: Run Go vet
         working-directory: sdk-go
         run: go vet ./...
+
+  sdk-conformance:
+    needs: [change-scope, web-sdk, python-sdk, go-sdk, protocol-expansion, rust-collector, container-image]
+    if: always() && needs.web-sdk.result == 'success' && needs.python-sdk.result == 'success' && needs.go-sdk.result == 'success' && needs.protocol-expansion.result == 'success' && needs.rust-collector.result == 'success' && needs.container-image.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-sdk-conformance == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Generate exact-source SDK compatibility report
+        env:
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CONFORMANCE_NODE_MATRIX: "22"
+          CONFORMANCE_PYTHON_MATRIX: "3.11,3.12,3.13"
+          CONFORMANCE_GO_MATRIX: "1.26.x,1.27.x"
+        run: node scripts/conformance/report.mjs
+      - name: Validate compatibility report contents
+        run: node --test scripts/conformance/report.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-compatibility-report
+          path: artifacts/sdk-compatibility-report.json
+          if-no-files-found: error
 
   policy-publisher:
     needs: change-scope
@@ -207,7 +238,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-container-image == 'true'
+    if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-container-image == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     env:
       COLLECTOR_DOMAIN: localhost
@@ -497,7 +528,7 @@ jobs:
   # on this job rather than recompiling the same Rust test/build graph.
   rust-collector:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-rust-collector == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-rust-collector == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -657,7 +688,7 @@ jobs:
 
   protocol-expansion:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-protocol-expansion == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-protocol-expansion == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -667,6 +698,8 @@ jobs:
       - run: node --check sdk-node/index.mjs
       - run: node --check examples/node-sdk.mjs
       - run: node --check integration/otlp-json-adapter.mjs
+      - name: Run Node SDK unit and shared conformance tests
+        run: npm test --prefix sdk-node
 
   security-hardening:
     needs: [rust-collector, change-scope]
@@ -750,6 +783,7 @@ jobs:
       run-web-sdk: ${{ steps.classify.outputs.run-web-sdk }}
       run-python-sdk: ${{ steps.classify.outputs.run-python-sdk }}
       run-go-sdk: ${{ steps.classify.outputs.run-go-sdk }}
+      run-sdk-conformance: ${{ steps.classify.outputs.run-sdk-conformance }}
       run-policy-publisher: ${{ steps.classify.outputs.run-policy-publisher }}
       run-performance-lab: ${{ steps.classify.outputs.run-performance-lab }}
       run-otlp-integration: ${{ steps.classify.outputs.run-otlp-integration }}
@@ -782,7 +816,7 @@ jobs:
           if [[ "$EVENT_NAME" == "pull_request" && ( "$PR_ACTION" == "ready_for_review" || ( "$PR_ACTION" == "edited" && "$PR_BASE_CHANGED" != "true" ) ) ]]; then
             echo "Metadata-only PR event; commit, branch, and trusted policy checks remain active."
             printf 'docs-only=false\ngovernance-only=false\n' >> "$GITHUB_OUTPUT"
-            for name in web-sdk python-sdk go-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
+            for name in web-sdk python-sdk go-sdk sdk-conformance policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
               printf 'run-%s=false\n' "$name" >> "$GITHUB_OUTPUT"
             done
             echo "run-baseline=false" >> "$GITHUB_OUTPUT"
@@ -799,7 +833,7 @@ jobs:
           else
             echo "No trustworthy comparison range; selecting full validation."
             printf 'docs-only=false\ngovernance-only=false\n' >> "$GITHUB_OUTPUT"
-            for name in web-sdk python-sdk go-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
+            for name in web-sdk python-sdk go-sdk sdk-conformance policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
               printf 'run-%s=false\n' "$name" >> "$GITHUB_OUTPUT"
             done
             echo "run-baseline=true" >> "$GITHUB_OUTPUT"
@@ -817,6 +851,7 @@ jobs:
               "web-sdk",
               "python-sdk",
               "go-sdk",
+              "sdk-conformance",
               "policy-publisher",
               "performance-lab",
               "otlp-integration",
@@ -871,6 +906,8 @@ jobs:
                       matched.add("python-sdk")
                   if path.startswith("sdk-go/"):
                       matched.add("go-sdk")
+                  if path.startswith(("sdk-web/", "sdk-node/", "sdk-python/", "sdk-go/", "spec/conformance/", "scripts/conformance/")):
+                      matched.add("sdk-conformance")
                   if path.startswith("integration/"):
                       matched.update(("otlp-integration", "protocol-expansion"))
                   if path.startswith("collector/"):
@@ -890,11 +927,13 @@ jobs:
                   if path.startswith("scripts/backup-restore"):
                       matched.update(("otlp-integration", "container-image", "security-hardening", "rust-collector"))
                   if path == ".github/workflows/ci.yml":
-                      matched.add("container-image")
+                      matched.update(("container-image", "sdk-conformance"))
                   if path == ".github/workflows/python-sdk.yml":
                       matched.add("python-sdk")
-                  if path in {"scripts/compose-smoke.mjs", "scripts/sdk-collector-integration.mjs"}:
+                  if path == "scripts/compose-smoke.mjs":
                       matched.add("container-image")
+                  if path == "scripts/sdk-collector-integration.mjs":
+                      matched.update(("container-image", "sdk-conformance"))
                   if path.startswith(("docker-compose.", "compose.")):
                       matched.add("container-image")
                   if path in {
@@ -927,6 +966,8 @@ jobs:
 
               if "container-image" in selected:
                   selected.update(("web-sdk", "rust-collector"))
+              if "sdk-conformance" in selected:
+                  selected.update(("web-sdk", "python-sdk", "go-sdk", "rust-collector", "container-image"))
               if "network-resilience-lab" in selected or "security-hardening" in selected:
                   selected.add("rust-collector")
               for name in selected:
@@ -940,6 +981,8 @@ jobs:
           node_case = classify(["sdk-node/index.mjs"])
           python_case = classify(["sdk-python/resilient_delivery/client.py"])
           go_case = classify(["sdk-go/client.go"])
+          conformance_case = classify(["spec/conformance/v1/cases.json"])
+          e2e_case = classify(["scripts/sdk-collector-integration.mjs"])
           python_workflow_case = classify([".github/workflows/python-sdk.yml"])
           collector_case = classify(["collector/src/main.rs"])
           image_case = classify(["Dockerfile"])
@@ -954,10 +997,12 @@ jobs:
           empty_case = classify([])
           assert docs_case[0] and not docs_case[1] and not docs_case[3]
           assert governance_case[1] and not governance_case[3]
-          assert sdk_case[2]["web-sdk"] and sdk_case[2]["browser-compatibility"] and not sdk_case[3]
-          assert node_case[2]["web-sdk"] and node_case[2]["protocol-expansion"] and not node_case[3]
-          assert python_case[2]["python-sdk"] and not python_case[3]
-          assert go_case[2]["go-sdk"] and not go_case[3]
+          assert sdk_case[2]["web-sdk"] and sdk_case[2]["browser-compatibility"] and sdk_case[2]["sdk-conformance"] and sdk_case[2]["python-sdk"] and sdk_case[2]["go-sdk"] and sdk_case[2]["container-image"] and sdk_case[2]["rust-collector"] and not sdk_case[3]
+          assert node_case[2]["web-sdk"] and node_case[2]["protocol-expansion"] and node_case[2]["sdk-conformance"] and node_case[2]["python-sdk"] and node_case[2]["go-sdk"] and node_case[2]["container-image"] and node_case[2]["rust-collector"] and not node_case[3]
+          assert python_case[2]["python-sdk"] and python_case[2]["sdk-conformance"] and python_case[2]["web-sdk"] and python_case[2]["go-sdk"] and python_case[2]["container-image"] and python_case[2]["rust-collector"] and not python_case[3]
+          assert go_case[2]["go-sdk"] and go_case[2]["sdk-conformance"] and not go_case[3]
+          assert conformance_case[2]["sdk-conformance"] and conformance_case[2]["web-sdk"] and conformance_case[2]["python-sdk"] and conformance_case[2]["go-sdk"] and conformance_case[2]["container-image"] and conformance_case[2]["rust-collector"] and not conformance_case[3]
+          assert e2e_case[2]["sdk-conformance"] and e2e_case[2]["container-image"] and e2e_case[2]["web-sdk"] and e2e_case[2]["rust-collector"] and not e2e_case[3]
           assert python_workflow_case[2]["python-sdk"] and not python_workflow_case[3]
           assert collector_case[2]["rust-collector"] and collector_case[2]["container-image"] and collector_case[2]["network-resilience-lab"] and not collector_case[3]
           assert image_case[2]["web-sdk"] and image_case[2]["rust-collector"] and image_case[2]["container-image"]
@@ -968,7 +1013,7 @@ jobs:
           # --no-renames yields the old and new names as delete/add paths; both are classified.
           assert rename_pair_case[2]["web-sdk"] and rename_pair_case[2]["browser-compatibility"] and rename_pair_case[2]["protocol-expansion"] and not rename_pair_case[3]
           assert shared_manifest_case[3] and not any(shared_manifest_case[2].values())
-          assert ci_workflow_case[2]["container-image"] and ci_workflow_case[2]["web-sdk"] and ci_workflow_case[2]["rust-collector"] and not ci_workflow_case[3]
+          assert ci_workflow_case[2]["container-image"] and ci_workflow_case[2]["sdk-conformance"] and ci_workflow_case[2]["web-sdk"] and ci_workflow_case[2]["python-sdk"] and ci_workflow_case[2]["go-sdk"] and ci_workflow_case[2]["rust-collector"] and not ci_workflow_case[3]
           assert unknown_case[3] and empty_case[3]
 
           docs_only, governance_only, scopes, baseline = classify(paths)
@@ -1141,6 +1186,7 @@ jobs:
       - web-sdk
       - python-sdk
       - go-sdk
+      - sdk-conformance
       - policy-publisher
       - performance-lab
       - otlp-integration
@@ -1177,6 +1223,7 @@ jobs:
             ["run-web-sdk", "web-sdk"],
             ["run-python-sdk", "python-sdk"],
             ["run-go-sdk", "go-sdk"],
+            ["run-sdk-conformance", "sdk-conformance"],
             ["run-policy-publisher", "policy-publisher"],
             ["run-performance-lab", "performance-lab"],
             ["run-otlp-integration", "otlp-integration"],
