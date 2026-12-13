@@ -60,7 +60,7 @@
       }
     },
     {
-      "id": "retry.put_delete",
+      "id": "retry.idempotent_methods",
       "title": "Fail over every idempotent HTTP method",
       "appliesTo": [
         "web",
