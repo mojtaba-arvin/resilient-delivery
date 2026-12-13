@@ -3,7 +3,7 @@ use resilient_delivery_collector::{
     export_parquet, open_store, persist_batch, Observation, Outcome, TelemetryBatch,
 };
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::{fs::PermissionsExt, process::CommandExt};
 use std::{
     fs,
     path::PathBuf,
@@ -44,6 +44,14 @@ fn export_parquet_cli_preserves_snapshot_when_destination_directory_is_unwritabl
     let parquet_directory = directory.join("parquet");
     fs::create_dir_all(&database_directory).expect("create database directory");
     fs::create_dir_all(&parquet_directory).expect("create Parquet directory");
+    // The workstation image runs as root with umask 077. Make only the
+    // database path traversable/writable by the unprivileged test child.
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o755))
+        .expect("allow the test child to traverse its parent directory");
+    fs::set_permissions(&database_directory, fs::Permissions::from_mode(0o777))
+        .expect("allow the test child to open the database read-write");
+    fs::set_permissions(&parquet_directory, fs::Permissions::from_mode(0o755))
+        .expect("allow the test child to read the previous snapshot");
     let database = database_directory.join("collector.duckdb");
     let parquet = parquet_directory.join("telemetry.parquet");
 
@@ -61,15 +69,24 @@ fn export_parquet_cli_preserves_snapshot_when_destination_directory_is_unwritabl
     persist_batch(&mut connection, &batch).expect("persist observation");
     export_parquet(&connection, &parquet).expect("write previous valid snapshot");
     drop(connection);
+    fs::set_permissions(&database, fs::Permissions::from_mode(0o666))
+        .expect("allow the test child to open the database read-write");
+    fs::set_permissions(&parquet, fs::Permissions::from_mode(0o644))
+        .expect("allow the test child to read the previous snapshot");
     let previous_snapshot = fs::read(&parquet).expect("read previous snapshot");
 
-    fs::set_permissions(&parquet_directory, fs::Permissions::from_mode(0o500))
-        .expect("make Parquet directory read-only");
-    let result = Command::new(env!("CARGO_BIN_EXE_export_parquet"))
-        .arg(&database)
-        .arg(&parquet)
-        .output()
-        .expect("run export-parquet utility");
+    fs::set_permissions(&parquet_directory, fs::Permissions::from_mode(0o555))
+        .expect("make Parquet directory readable but not writable");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_export_parquet"));
+    command.arg(&database).arg(&parquet);
+    // Root bypasses ordinary directory write bits. Drop only the child
+    // process to an unprivileged UID so the same failure is tested in the
+    // root-based workstation image and in ordinary developer/CI runs.
+    #[cfg(unix)]
+    if unsafe { libc::geteuid() } == 0 {
+        command.uid(65534).gid(65534);
+    }
+    let result = command.output().expect("run export-parquet utility");
     fs::set_permissions(&parquet_directory, fs::Permissions::from_mode(0o700))
         .expect("restore Parquet directory permissions");
 
