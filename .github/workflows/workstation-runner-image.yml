@@ -1,5 +1,5 @@
 name: Publish workstation runner image
-run-name: Publish workstation runner image / ${{ inputs.gateway_request_id || github.sha }}
+run-name: Publish workstation runner image / ${{ inputs.gateway_request_id }}${{ github.event_name == 'push' && github.sha || '' }}
 
 on:
   push:
