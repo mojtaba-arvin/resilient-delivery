@@ -29,7 +29,7 @@ test(sharedCase("origin.remote_http").title, () => {
 test(sharedCase("origin.loopback_http").title, () => {
   const testCase = sharedCase("origin.loopback_http");
   assert.doesNotThrow(() => createResilientClient({ primaryOrigin: testCase.input.origin }));
-  assert.doesNotThrow(() => createResilientClient({ primaryOrigin: "http://[::1]:8080" }));
+  assert.doesNotThrow(() => createResilientClient({ primaryOrigin: testCase.input.ipv6LoopbackOrigin }));
 });
 
 test(sharedCase("retry.put_delete").title, async () => {
