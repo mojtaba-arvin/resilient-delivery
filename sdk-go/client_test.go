@@ -53,9 +53,9 @@ func TestConfiguredFallbackOrderAndResponseBody(t *testing.T) {
 	defer fallback.Close()
 
 	client, err := NewClient(ClientOptions{
-		PrimaryOrigin: primary.URL,
+		PrimaryOrigin:   primary.URL,
 		FallbackOrigins: []string{fallback.URL},
-		Sleep: noSleep,
+		Sleep:           noSleep,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -87,9 +87,9 @@ func TestUnsafeRetryRequiresIdempotencyKey(t *testing.T) {
 	defer server.Close()
 
 	client, err := NewClient(ClientOptions{
-		PrimaryOrigin: server.URL,
+		PrimaryOrigin:   server.URL,
 		FallbackOrigins: []string{"http://127.0.0.1:1"},
-		Sleep: noSleep,
+		Sleep:           noSleep,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -124,9 +124,9 @@ func TestIdempotentPostRetriesReplayableBody(t *testing.T) {
 	defer fallback.Close()
 
 	client, err := NewClient(ClientOptions{
-		PrimaryOrigin: primary.URL,
+		PrimaryOrigin:   primary.URL,
 		FallbackOrigins: []string{fallback.URL},
-		Sleep: noSleep,
+		Sleep:           noSleep,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -159,9 +159,9 @@ func TestNonReplayableBodyIsNotRetried(t *testing.T) {
 	defer fallback.Close()
 
 	client, err := NewClient(ClientOptions{
-		PrimaryOrigin: primary.URL,
+		PrimaryOrigin:   primary.URL,
 		FallbackOrigins: []string{fallback.URL},
-		Sleep: noSleep,
+		Sleep:           noSleep,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -225,10 +225,10 @@ func TestPerAttemptDeadlineAllowsFallback(t *testing.T) {
 	defer fallback.Close()
 
 	client, err := NewClient(ClientOptions{
-		PrimaryOrigin: slow.URL,
+		PrimaryOrigin:   slow.URL,
 		FallbackOrigins: []string{fallback.URL},
-		Timeout: 20 * time.Millisecond,
-		Sleep: noSleep,
+		Timeout:         20 * time.Millisecond,
+		Sleep:           noSleep,
 	})
 	if err != nil {
 		t.Fatal(err)
