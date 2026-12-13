@@ -13,7 +13,7 @@ function observationDurationMs(started: number, ended: number): number {
 }
 
 function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  const host = (hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname).toLowerCase();
   return host === "localhost" || host === "127.0.0.1" || host === "::1";
 }
 
