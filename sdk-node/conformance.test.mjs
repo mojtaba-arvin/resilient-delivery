@@ -32,7 +32,7 @@ test(sharedCase("origin.loopback_http").title, () => {
   assert.doesNotThrow(() => createResilientClient({ primaryOrigin: testCase.input.ipv6LoopbackOrigin }));
 });
 
-test(sharedCase("retry.put_delete").title, async () => {
+test(sharedCase("retry.idempotent_methods").title, async () => {
   const testCase = sharedCase("retry.put_delete");
   for (const method of testCase.input.methods) {
     const seen = [];
