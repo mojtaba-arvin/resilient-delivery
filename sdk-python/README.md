@@ -1,6 +1,6 @@
 # Resilient Delivery Python SDK
 
-See [the SDK status matrix](../docs/sdk-status.md): implementation, cross-SDK conformance, and publication are tracked as separate states. Cross-SDK conformance v1 is in progress under Issue #175.
+See [the SDK status matrix](../docs/sdk-status.md): implementation, cross-SDK conformance, and publication are tracked as separate states. Cross-SDK conformance v1.0.0 is verified in [PR #177](https://github.com/mojtaba-arvin/resilient-delivery/pull/177); see the [exact-source CI report](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49136386240).
 A synchronous, dependency-free Python client for the Resilient Delivery HTTP protocol.
 
 ## Requirements
