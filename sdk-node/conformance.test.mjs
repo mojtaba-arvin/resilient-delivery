@@ -33,7 +33,7 @@ test(sharedCase("origin.loopback_http").title, () => {
 });
 
 test(sharedCase("retry.idempotent_methods").title, async () => {
-  const testCase = sharedCase("retry.put_delete");
+  const testCase = sharedCase("retry.idempotent_methods");
   for (const method of testCase.input.methods) {
     const seen = [];
     const client = createResilientClient({
