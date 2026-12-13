@@ -26,6 +26,7 @@ const integrationSource = {
   gitBlobSha: git(["rev-parse", `HEAD:${integrationSourcePath}`]),
 };
 const runtimes = {
+  web: "Vitest on Node.js " + process.version,
   node: process.version,
   python: execFileSync("python3", ["--version"], { encoding: "utf8" }).trim(),
   go: execFileSync("go", ["version"], { encoding: "utf8" }).trim(),
@@ -46,7 +47,8 @@ const report = {
   schemaVersion: 1,
   suiteVersion: spec.suiteVersion,
   contract: spec.contract,
-  candidateCommit: process.env.GITHUB_SHA ?? git(["rev-parse", "HEAD"]),
+  candidateCommit: process.env.GITHUB_HEAD_SHA ?? process.env.GITHUB_SHA ?? git(["rev-parse", "HEAD"]),
+  checkoutCommit: git(["rev-parse", "HEAD"]),
   workflow: {
     repository,
     runId,
