@@ -92,7 +92,7 @@ try {
   const before = await collectorMetrics();
   const payload = JSON.stringify({
     schemaVersion: 1,
-    events: [{ schemaVersion: 1, routeIndex: 3, outcome: "success", durationMs: 19, status: 200 }],
+    events: [{ schemaVersion: 1, routeIndex: 3, outcome: "success", durationMs: replayCase.input.eventDurationMs, status: 200 }],
   });
 
   const webObservations = [];
@@ -118,11 +118,11 @@ try {
     },
     body: payload,
   });
-  assert.equal(webResponse.status, 202);
-  assert.deepEqual(webObservations.map(event => event.outcome), ["network_error", "success"]);
-  assert.deepEqual(webObservations.map(event => event.routeIndex), [0, 1]);
+  assert.equal(webResponse.status, replayCase.expected.firstStatus);
+  assert.deepEqual(webObservations.map(event => event.outcome), replayCase.expected.failoverOutcomes);
+  assert.deepEqual(webObservations.map(event => event.routeIndex), replayCase.expected.failoverRouteIndices);
   assert.ok(webObservations.every(event =>
-    Number.isInteger(event.durationMs) && event.durationMs >= 0 && event.durationMs <= 600_000
+    Number.isInteger(event.durationMs) && event.durationMs >= 0 && event.durationMs <= replayCase.expected.maxObservationDurationMs
   ));
 
   const nodeClient = createResilientClient({
@@ -141,7 +141,7 @@ try {
     },
     body: payload,
   });
-  assert.equal(nodeResponse.status, 202);
+  assert.equal(nodeResponse.status, replayCase.expected.firstStatus);
 
   await removeFault();
 
@@ -171,7 +171,7 @@ try {
 
   const conflictingPayload = JSON.stringify({
     schemaVersion: 1,
-    events: [{ schemaVersion: 1, routeIndex: 3, outcome: "success", durationMs: 20, status: 200 }],
+    events: [{ schemaVersion: 1, routeIndex: 3, outcome: "success", durationMs: replayCase.input.conflictingDurationMs, status: 200 }],
   });
   const conflictResponse = await replayClient.fetch(collectorEndpoint, {
     method: replayCase.input.method,
@@ -197,7 +197,7 @@ try {
     },
     body: JSON.stringify({ schemaVersion: 1, events: webObservations }),
   });
-  assert.equal(observationResponse.status, 202);
+  assert.equal(observationResponse.status, replayCase.expected.observationStatus);
 
   const after = await collectorMetrics();
   const delta = {
@@ -206,7 +206,7 @@ try {
     events: after.events_committed_total - before.events_committed_total,
     conflicts: after.idempotency_conflicts_total - before.idempotency_conflicts_total,
   };
-  assert.deepEqual(delta, { committed: 3, deduplicated: 3, events: 4, conflicts: replayCase.expected.conflictDelta });
+  assert.deepEqual(delta, replayCase.expected.metricsDelta);
 
   process.stdout.write(JSON.stringify({
     scenario: "web-and-node-sdk-through-toxiproxy-to-real-collector",
