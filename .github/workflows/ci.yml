@@ -825,7 +825,7 @@ jobs:
           else
             echo "No trustworthy comparison range; selecting full validation."
             printf 'docs-only=false\ngovernance-only=false\n' >> "$GITHUB_OUTPUT"
-            for name in web-sdk python-sdk go-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
+            for name in web-sdk python-sdk go-sdk sdk-conformance policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
               printf 'run-%s=false\n' "$name" >> "$GITHUB_OUTPUT"
             done
             echo "run-baseline=true" >> "$GITHUB_OUTPUT"
