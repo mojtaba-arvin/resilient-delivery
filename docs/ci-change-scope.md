@@ -63,6 +63,8 @@ Shared dependency manifests, root-level application code, workflow definitions, 
 
 This policy deliberately favors a full baseline over a false-negative path classification. Extend the mapping only when the focused suite actually covers the changed component and its required artifacts.
 
+The focused Go SDK suite runs race-enabled tests and `go vet` on Go 1.26.x and 1.27.x. The full baseline also runs those checks on Go 1.27.x so mixed or unclassified changes cannot omit the Go package.
+
 ## Workstation runner image publishing
 
 The multi-architecture workstation image is not a general post-push check. It rebuilds only when its baked runtime inputs change: `Dockerfile.workstation`, workstation/root Dockerfiles, Compose and runtime configuration, dependency manifests, `sdk-web/**`, `collector/**`, or the runner's baseline/entrypoint/Compose/benchmark scripts and their imported helpers.
