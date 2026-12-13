@@ -178,6 +178,9 @@ jobs:
       - name: Generate exact-source SDK compatibility report
         env:
           GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CONFORMANCE_NODE_MATRIX: "22"
+          CONFORMANCE_PYTHON_MATRIX: "3.11,3.12,3.13"
+          CONFORMANCE_GO_MATRIX: "1.26.x,1.27.x"
         run: node scripts/conformance/report.mjs
       - name: Validate compatibility report contents
         run: node --test scripts/conformance/report.test.mjs
