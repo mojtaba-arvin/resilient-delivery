@@ -15,13 +15,13 @@ import (
 )
 
 var retryableStatuses = map[int]struct{}{
-	http.StatusRequestTimeout     : {},
-	425                           : {},
-	http.StatusTooManyRequests    : {},
+	http.StatusRequestTimeout:      {},
+	425:                            {},
+	http.StatusTooManyRequests:     {},
 	http.StatusInternalServerError: {},
-	http.StatusBadGateway         : {},
-	http.StatusServiceUnavailable : {},
-	http.StatusGatewayTimeout     : {},
+	http.StatusBadGateway:          {},
+	http.StatusServiceUnavailable:  {},
+	http.StatusGatewayTimeout:      {},
 }
 
 var safeMethods = map[string]struct{}{
