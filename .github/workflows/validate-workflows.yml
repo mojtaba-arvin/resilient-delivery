@@ -119,6 +119,34 @@ jobs:
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
           "$(go env GOPATH)/bin/actionlint" -color
+      - name: Validate Gateway runner dispatch correlation contract
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          workflow = Path(".github/workflows/workstation-runner-image.yml").read_text(encoding="utf-8")
+          run_name = next((line for line in workflow.splitlines() if line.startswith("run-name:")), "")
+          if not re.search(r"\$\{\{\s*inputs\.gateway_request_id\s*\}\}", run_name):
+              raise SystemExit("workstation runner run-name must expose the exact Gateway request ID expression")
+
+          dispatch = re.search(r"(?ms)^  workflow_dispatch:\s*\n(?P<body>.*?)(?=^permissions:|\Z)", workflow)
+          if not dispatch:
+              raise SystemExit("workstation runner must retain workflow_dispatch")
+          request_input = re.search(
+              r"(?ms)^      gateway_request_id:\s*\n(?P<body>.*?)(?=^      [A-Za-z0-9_-]+:|^permissions:|\Z)",
+              dispatch.group("body"),
+          )
+          if not request_input:
+              raise SystemExit("workstation runner must declare the Gateway request ID input")
+          fields = request_input.group("body")
+          if not re.search(r"(?m)^        required:\s*true\s*$", fields):
+              raise SystemExit("Gateway request ID input must remain required")
+          if not re.search(r"(?m)^        type:\s*string\s*$", fields):
+              raise SystemExit("Gateway request ID input must remain a string")
+          print("Workstation runner Gateway dispatch contract validated.")
+          PY
+
       - name: Validate commit identity policy fixtures and PR attribution
         if: needs.scope.outputs.validate == 'true' && github.event_name == 'pull_request'
         env:
