@@ -104,7 +104,7 @@ test(sharedCase("retry.streaming_body").title, async () => {
     headers: { "Idempotency-Key": testCase.input.key },
     body,
   }), /streaming request bodies/);
-  assert.equal(calls, 0);
+  assert.equal(calls, testCase.runtimeExpectations.node.networkCalls);
 });
 
 test(sharedCase("timeout.per_attempt").title, async () => {
