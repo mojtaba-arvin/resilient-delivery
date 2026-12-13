@@ -105,7 +105,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - run: node --test sdk-node/index.test.mjs sdk-node/conformance.test.mjs
+      - run: pnpm --filter resilient-delivery-node-sdk test
       - run: pnpm build
       - uses: actions/upload-artifact@v4
         with:
