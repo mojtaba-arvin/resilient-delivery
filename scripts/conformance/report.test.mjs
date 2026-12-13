@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const report = JSON.parse(readFileSync("artifacts/sdk-compatibility-report.json", "utf8"));
+const spec = JSON.parse(readFileSync("spec/conformance/v1/cases.json", "utf8"));
+const runtimes = ["web", "node", "python", "go"];
+
+test("compatibility report is tied to the exact candidate and source blobs", () => {
+  assert.equal(report.schemaVersion, 1);
+  assert.equal(report.suiteVersion, spec.suiteVersion);
+  assert.ok(report.candidateCommit);
+  assert.ok(report.checkoutCommit);
+  assert.ok(report.conformanceSource.gitBlobSha);
+  assert.ok(report.integrationSource.gitBlobSha);
+  for (const runtime of runtimes) {
+    assert.ok(report.sdkSources[runtime], `missing source revision for ${runtime}`);
+    assert.ok(report.sdkSources[runtime].files.length > 0);
+    for (const file of report.sdkSources[runtime].files) {
+      assert.ok(file.path);
+      assert.match(file.gitBlobSha, /^[0-9a-f]{40}$/);
+    }
+    assert.equal(report.adapters[runtime], "passed");
+    assert.deepEqual(
+      report.selectedCases[runtime],
+      spec.cases.filter(testCase => testCase.appliesTo.includes(runtime)).map(testCase => testCase.id),
+    );
+    assert.deepEqual(report.skippedCases[runtime], spec.notApplicable?.[runtime] ?? {});
+  }
+  assert.ok(report.runtimes.web);
+  assert.ok(report.runtimes.node);
+  assert.ok(report.runtimes.python);
+  assert.ok(report.runtimes.go);
+});
+
+test("real-collector E2E cases are present and passed", () => {
+  assert.deepEqual(
+    report.realCollectorE2E,
+    (spec.e2eCases ?? []).map(testCase => ({ id: testCase.id, runtime: testCase.runtime, status: "passed" })),
+  );
+});
