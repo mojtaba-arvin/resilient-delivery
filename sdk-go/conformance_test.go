@@ -161,6 +161,7 @@ func TestSharedConformanceSafePUTAndDELETE(t *testing.T) {
 
 func TestSharedConformancePOSTWithoutKeyIsNotReplayed(t *testing.T) {
 	testCase := sharedCase(t, "retry.post_without_key")
+	if testCase.RuntimeExpectations["go"].(map[string]any)["preflightReject"] != true { t.Fatal("shared spec must allow Go preflight rejection") }
 	transport := &countingRoundTripper{}
 	client, err := NewClient(ClientOptions{
 		PrimaryOrigin: "https://primary.example.test",
@@ -212,6 +213,7 @@ func TestSharedConformancePOSTWithKeyPreservesBodyAndKey(t *testing.T) {
 
 func TestSharedConformanceStreamingBodyIsNotReplayed(t *testing.T) {
 	testCase := sharedCase(t, "retry.streaming_body")
+	if testCase.RuntimeExpectations["go"].(map[string]any)["preflightReject"] != false { t.Fatal("shared spec expects Go to send non-replayable body once") }
 	firstStatus := caseInt(t, testCase.Input, "firstStatus")
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
