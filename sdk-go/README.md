@@ -1,5 +1,6 @@
 # Resilient Delivery Go SDK
 
+See [the SDK status matrix](../docs/sdk-status.md): implementation, cross-SDK conformance, and publication are tracked as separate states. Cross-SDK conformance v1 is in progress under Issue #175.
 A standard-library-only Go client for explicit-origin failover, caller cancellation, per-attempt deadlines, and replay-safe retries.
 
 ## Requirements
