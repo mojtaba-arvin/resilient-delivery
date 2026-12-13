@@ -113,6 +113,26 @@ jobs:
           path: sdk-web/dist
           if-no-files-found: error
 
+  python-sdk:
+    needs: change-scope
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-python-sdk == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install local package
+        run: python -m pip install ./sdk-python
+      - name: Run unit tests
+        run: python -m unittest discover -s sdk-python/tests -v
+
   policy-publisher:
     needs: change-scope
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-policy-publisher == 'true'
@@ -700,6 +720,7 @@ jobs:
       docs-only: ${{ steps.classify.outputs.docs-only }}
       governance-only: ${{ steps.classify.outputs.governance-only }}
       run-web-sdk: ${{ steps.classify.outputs.run-web-sdk }}
+      run-python-sdk: ${{ steps.classify.outputs.run-python-sdk }}
       run-policy-publisher: ${{ steps.classify.outputs.run-policy-publisher }}
       run-performance-lab: ${{ steps.classify.outputs.run-performance-lab }}
       run-otlp-integration: ${{ steps.classify.outputs.run-otlp-integration }}
@@ -732,7 +753,7 @@ jobs:
           if [[ "$EVENT_NAME" == "pull_request" && ( "$PR_ACTION" == "ready_for_review" || ( "$PR_ACTION" == "edited" && "$PR_BASE_CHANGED" != "true" ) ) ]]; then
             echo "Metadata-only PR event; commit, branch, and trusted policy checks remain active."
             printf 'docs-only=false\ngovernance-only=false\n' >> "$GITHUB_OUTPUT"
-            for name in web-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
+            for name in web-sdk python-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
               printf 'run-%s=false\n' "$name" >> "$GITHUB_OUTPUT"
             done
             echo "run-baseline=false" >> "$GITHUB_OUTPUT"
@@ -765,6 +786,7 @@ jobs:
           paths = [p.decode("utf-8", errors="strict") for p in raw.split(b"\0") if p]
           scope_names = (
               "web-sdk",
+              "python-sdk",
               "policy-publisher",
               "performance-lab",
               "otlp-integration",
@@ -815,6 +837,8 @@ jobs:
                       matched.update(("web-sdk", "browser-compatibility"))
                   if path.startswith("sdk-node/"):
                       matched.update(("web-sdk", "protocol-expansion"))
+                  if path.startswith("sdk-python/"):
+                      matched.add("python-sdk")
                   if path.startswith("integration/"):
                       matched.update(("otlp-integration", "protocol-expansion"))
                   if path.startswith("collector/"):
@@ -835,6 +859,8 @@ jobs:
                       matched.update(("otlp-integration", "container-image", "security-hardening", "rust-collector"))
                   if path == ".github/workflows/ci.yml":
                       matched.add("container-image")
+                  if path == ".github/workflows/python-sdk.yml":
+                      matched.add("python-sdk")
                   if path in {"scripts/compose-smoke.mjs", "scripts/sdk-collector-integration.mjs"}:
                       matched.add("container-image")
                   if path.startswith(("docker-compose.", "compose.")):
@@ -880,6 +906,8 @@ jobs:
           governance_case = classify(["AGENTS.md", ".github/engineering-policy.json"])
           sdk_case = classify(["sdk-web/src/client.ts"])
           node_case = classify(["sdk-node/index.mjs"])
+          python_case = classify(["sdk-python/resilient_delivery/client.py"])
+          python_workflow_case = classify([".github/workflows/python-sdk.yml"])
           collector_case = classify(["collector/src/main.rs"])
           image_case = classify(["Dockerfile"])
           publisher_case = classify(["scripts/policy-publisher.mjs"])
@@ -895,6 +923,8 @@ jobs:
           assert governance_case[1] and not governance_case[3]
           assert sdk_case[2]["web-sdk"] and sdk_case[2]["browser-compatibility"] and not sdk_case[3]
           assert node_case[2]["web-sdk"] and node_case[2]["protocol-expansion"] and not node_case[3]
+          assert python_case[2]["python-sdk"] and not python_case[3]
+          assert python_workflow_case[2]["python-sdk"] and not python_workflow_case[3]
           assert collector_case[2]["rust-collector"] and collector_case[2]["container-image"] and collector_case[2]["network-resilience-lab"] and not collector_case[3]
           assert image_case[2]["web-sdk"] and image_case[2]["rust-collector"] and image_case[2]["container-image"]
           assert publisher_case[2]["policy-publisher"] and not publisher_case[3]
@@ -1068,6 +1098,7 @@ jobs:
     needs:
       - commit-message-validation
       - web-sdk
+      - python-sdk
       - policy-publisher
       - performance-lab
       - otlp-integration
@@ -1102,6 +1133,7 @@ jobs:
             ["governance-only", "governance-only-validation"],
             ["run-baseline", "pull-request-baseline"],
             ["run-web-sdk", "web-sdk"],
+            ["run-python-sdk", "python-sdk"],
             ["run-policy-publisher", "policy-publisher"],
             ["run-performance-lab", "performance-lab"],
             ["run-otlp-integration", "otlp-integration"],
