@@ -22,6 +22,14 @@ This roadmap distinguishes implemented code, conformance evidence, and publicati
 4. **Cross-SDK conformance v1 — complete (PR #177):** all applicable shared cases pass for Web, Node.js, Python, and Go; runtime-specific non-applicability is documented; controlled-fault real-collector replay/conflict checks and the exact-source compatibility report passed. This does not authorize SDK package publication.
 5. **Mobile SDKs:** only after the shared protocol, consent model, offline semantics, and security review are stable. Android and iOS implementations should use native persistence and platform background scheduling; neither should persist bearer credentials in a shared worker.
 
+## Remaining gated work
+
+- **Collector candidate image evidence — Issue #100:** the immutable-digest publication workflow is implemented on `main` (PR #109), but its operational acceptance still requires an explicitly authorized version-tag run and read-back of the digest/provenance draft-release assets. The workstation evidence-runner image is separate from the collector candidate image. No collector version tag or candidate release was created as part of SDK conformance.
+- **Local/self-hosted acceptance — Issues #24 and #31:** owner Linux workstation Stages 0, 1, and 3 receipts remain outstanding. Hosted CI, the published workstation runner image, and its GitHub-hosted preflight do not substitute for receipts from the owner's actual Linux host. The local release path requires no paid cloud account or public domain.
+- **Mobile SDKs:** Android and iOS remain planned. Start only with platform-specific persistence/background-execution design, consent/security review, and real-device offline/restart validation; do not infer mobile compatibility from the Web/Node/Python/Go conformance result.
+- **Optional external production profile — Issue #97:** not started. No provider, domain, paid infrastructure, public pilot, or external deployment is authorized or required for the local/self-hosted path.
+- **SDK package publication:** Node.js, Python, and Go remain unpublished; conformance verification is not a package-release authorization.
+
 ## Release principles
 
 - Native SDKs are separate releases; their absence does not block the core web/collector release.
