@@ -272,12 +272,23 @@ func TestSharedConformanceRedirectIsNotFollowed(t *testing.T) {
 func TestSharedConformanceCallerCancellation(t *testing.T) {
 	testCase := sharedCase(t, "cancel.caller")
 	started := make(chan struct{})
+	var primaryCalls, fallbackCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		primaryCalls.Add(1)
 		close(started)
 		<-r.Context().Done()
 	}))
 	defer server.Close()
-	client, err := NewClient(ClientOptions{PrimaryOrigin: server.URL, Timeout: time.Second})
+	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fallbackCalls.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer fallback.Close()
+	client, err := NewClient(ClientOptions{
+		PrimaryOrigin: server.URL,
+		FallbackOrigins: []string{fallback.URL},
+		Timeout: time.Second,
+	})
 	if err != nil { t.Fatal(err) }
 	ctx, cancel := context.WithCancel(context.Background())
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/health", nil)
@@ -294,7 +305,12 @@ func TestSharedConformanceCallerCancellation(t *testing.T) {
 		if !errors.Is(requestErr, context.Canceled) { t.Fatalf("expected caller cancellation, got %v", requestErr) }
 	case <-time.After(time.Second): t.Fatal("request did not stop after cancellation")
 	}
-	_ = testCase
+	if got := int(primaryCalls.Load()); got != testCase.Expected["maxNetworkCalls"].(float64) {
+		t.Fatalf("unexpected primary attempts after cancellation: %d", got)
+	}
+	if got := int(fallbackCalls.Load()); got != 0 {
+		t.Fatalf("caller cancellation incorrectly failed over: %d", got)
+	}
 }
 
 func TestSharedConformanceTelemetryV1(t *testing.T) {
