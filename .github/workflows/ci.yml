@@ -133,6 +133,29 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s sdk-python/tests -v
 
+  go-sdk:
+    needs: change-scope
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-go-sdk == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["1.26.x", "1.27.x"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: sdk-go/go.mod
+      - name: Run race-enabled Go tests
+        working-directory: sdk-go
+        run: go test -race ./...
+      - name: Run Go vet
+        working-directory: sdk-go
+        run: go vet ./...
+
   policy-publisher:
     needs: change-scope
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-policy-publisher == 'true'
@@ -721,6 +744,7 @@ jobs:
       governance-only: ${{ steps.classify.outputs.governance-only }}
       run-web-sdk: ${{ steps.classify.outputs.run-web-sdk }}
       run-python-sdk: ${{ steps.classify.outputs.run-python-sdk }}
+      run-go-sdk: ${{ steps.classify.outputs.run-go-sdk }}
       run-policy-publisher: ${{ steps.classify.outputs.run-policy-publisher }}
       run-performance-lab: ${{ steps.classify.outputs.run-performance-lab }}
       run-otlp-integration: ${{ steps.classify.outputs.run-otlp-integration }}
@@ -753,7 +777,7 @@ jobs:
           if [[ "$EVENT_NAME" == "pull_request" && ( "$PR_ACTION" == "ready_for_review" || ( "$PR_ACTION" == "edited" && "$PR_BASE_CHANGED" != "true" ) ) ]]; then
             echo "Metadata-only PR event; commit, branch, and trusted policy checks remain active."
             printf 'docs-only=false\ngovernance-only=false\n' >> "$GITHUB_OUTPUT"
-            for name in web-sdk python-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
+            for name in web-sdk python-sdk go-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
               printf 'run-%s=false\n' "$name" >> "$GITHUB_OUTPUT"
             done
             echo "run-baseline=false" >> "$GITHUB_OUTPUT"
@@ -770,7 +794,7 @@ jobs:
           else
             echo "No trustworthy comparison range; selecting full validation."
             printf 'docs-only=false\ngovernance-only=false\n' >> "$GITHUB_OUTPUT"
-            for name in web-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
+            for name in web-sdk python-sdk go-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
               printf 'run-%s=false\n' "$name" >> "$GITHUB_OUTPUT"
             done
             echo "run-baseline=true" >> "$GITHUB_OUTPUT"
@@ -787,6 +811,7 @@ jobs:
           scope_names = (
               "web-sdk",
               "python-sdk",
+              "go-sdk",
               "policy-publisher",
               "performance-lab",
               "otlp-integration",
@@ -839,6 +864,8 @@ jobs:
                       matched.update(("web-sdk", "protocol-expansion"))
                   if path.startswith("sdk-python/"):
                       matched.add("python-sdk")
+                  if path.startswith("sdk-go/"):
+                      matched.add("go-sdk")
                   if path.startswith("integration/"):
                       matched.update(("otlp-integration", "protocol-expansion"))
                   if path.startswith("collector/"):
@@ -907,6 +934,7 @@ jobs:
           sdk_case = classify(["sdk-web/src/client.ts"])
           node_case = classify(["sdk-node/index.mjs"])
           python_case = classify(["sdk-python/resilient_delivery/client.py"])
+          go_case = classify(["sdk-go/client.go"])
           python_workflow_case = classify([".github/workflows/python-sdk.yml"])
           collector_case = classify(["collector/src/main.rs"])
           image_case = classify(["Dockerfile"])
@@ -924,6 +952,7 @@ jobs:
           assert sdk_case[2]["web-sdk"] and sdk_case[2]["browser-compatibility"] and not sdk_case[3]
           assert node_case[2]["web-sdk"] and node_case[2]["protocol-expansion"] and not node_case[3]
           assert python_case[2]["python-sdk"] and not python_case[3]
+          assert go_case[2]["go-sdk"] and not go_case[3]
           assert python_workflow_case[2]["python-sdk"] and not python_workflow_case[3]
           assert collector_case[2]["rust-collector"] and collector_case[2]["container-image"] and collector_case[2]["network-resilience-lab"] and not collector_case[3]
           assert image_case[2]["web-sdk"] and image_case[2]["rust-collector"] and image_case[2]["container-image"]
@@ -1099,6 +1128,7 @@ jobs:
       - commit-message-validation
       - web-sdk
       - python-sdk
+      - go-sdk
       - policy-publisher
       - performance-lab
       - otlp-integration
@@ -1134,6 +1164,7 @@ jobs:
             ["run-baseline", "pull-request-baseline"],
             ["run-web-sdk", "web-sdk"],
             ["run-python-sdk", "python-sdk"],
+            ["run-go-sdk", "go-sdk"],
             ["run-policy-publisher", "policy-publisher"],
             ["run-performance-lab", "performance-lab"],
             ["run-otlp-integration", "otlp-integration"],
