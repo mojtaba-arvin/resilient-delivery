@@ -30,7 +30,7 @@ describe("shared delivery conformance v" + spec.suiteVersion + " (Web)", () => {
   });
 
   it(sharedCase("retry.idempotent_methods").title, async () => {
-    const testCase = sharedCase("retry.put_delete");
+    const testCase = sharedCase("retry.idempotent_methods");
     for (const method of testCase.input.methods) {
       const fetch = vi.fn()
         .mockResolvedValueOnce(new Response(null, { status: testCase.input.firstStatus }))
