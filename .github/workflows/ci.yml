@@ -92,7 +92,7 @@ jobs:
 
   web-sdk:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-web-sdk == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-web-sdk == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -114,7 +114,7 @@ jobs:
 
   python-sdk:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-python-sdk == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-python-sdk == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -134,7 +134,7 @@ jobs:
 
   go-sdk:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-go-sdk == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-go-sdk == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -238,7 +238,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-container-image == 'true'
+    if: always() && needs.web-sdk.result == 'success' && needs.rust-collector.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-container-image == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     env:
       COLLECTOR_DOMAIN: localhost
@@ -528,7 +528,7 @@ jobs:
   # on this job rather than recompiling the same Rust test/build graph.
   rust-collector:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-rust-collector == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-rust-collector == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
