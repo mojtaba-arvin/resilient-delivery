@@ -1,5 +1,13 @@
 const RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
 
+function isLoopbackHost(hostname) {
+  const host = (hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname).toLowerCase();
+  if (host === "localhost" || host === "::1") return true;
+  const octets = host.split(".");
+  return octets.length === 4 && octets[0] === "127" &&
+    octets.every(part => part.length > 0 && Number.isInteger(Number(part)) && Number(part) >= 0 && Number(part) <= 255);
+}
+
 function normalizeOrigin(value, name) {
   if (typeof value !== "string" && !(value instanceof URL)) {
     throw new TypeError(`${name} must be an absolute URL`);
@@ -18,8 +26,7 @@ function normalizeOrigin(value, name) {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new TypeError(`${name} must use HTTP or HTTPS`);
   }
-  const hostname = (url.hostname.startsWith("[") && url.hostname.endsWith("]") ? url.hostname.slice(1, -1) : url.hostname).toLowerCase();
-  if (url.protocol !== "https:" && !["localhost", "127.0.0.1", "::1"].includes(hostname)) {
+  if (url.protocol !== "https:" && !isLoopbackHost(url.hostname)) {
     throw new TypeError("Remote origins must use HTTPS; HTTP is allowed only for loopback development");
   }
   return url.origin;
