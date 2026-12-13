@@ -56,10 +56,10 @@ test("every applicable shared case is registered by its SDK adapter", () => {
     go: "sdk-go/conformance_test.go",
   };
   const patterns = {
-    web: /sharedCase\\("([^"]+)"\\)/g,
-    node: /sharedCase\\("([^"]+)"\\)/g,
-    python: /shared_case\\("([^"]+)"\\)/g,
-    go: /sharedCase\\(t,\\s*"([^"]+)"\\)/g,
+    web: /sharedCase\("([^"]+)"\)/g,
+    node: /sharedCase\("([^"]+)"\)/g,
+    python: /shared_case\("([^"]+)"\)/g,
+    go: /sharedCase\(t,\s*"([^"]+)"\)/g,
   };
 
   assert.equal(new Set(spec.cases.map(testCase => testCase.id)).size, spec.cases.length, "case IDs must be unique");
