@@ -25,8 +25,8 @@ const response = await resilientFetch("/v1/items", {
 });
 ```
 
-The client never discovers origins implicitly. It tries only the primary origin and the fallback origins supplied by the application owner. Production origins must use HTTPS and must be origin-only URLs.
+The client never discovers origins implicitly. It tries only the primary origin and the fallback origins supplied by the application owner. Remote origins always require HTTPS; HTTP is allowed only for localhost or loopback IPs. Origins must be origin-only URLs.
 
-Retries are limited to GET, HEAD, and OPTIONS requests, or requests carrying a non-empty `Idempotency-Key`. Streaming request bodies are not replayed. Redirects are rejected so a request cannot silently leave the configured origin set.
+Retries are limited to GET, HEAD, OPTIONS, PUT, and DELETE requests, or other requests carrying a non-empty `Idempotency-Key`. Streaming request bodies are not replayed. Redirects are rejected so a request cannot silently leave the configured origin set.
 
 The package currently remains private while its public registry name and trusted-publishing configuration are confirmed. The declarations and package export map are included in the package surface and validated in CI.
