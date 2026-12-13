@@ -149,6 +149,9 @@ jobs:
         with:
           go-version: ${{ matrix.go-version }}
           cache-dependency-path: sdk-go/go.mod
+      - name: Verify Go formatting
+        working-directory: sdk-go
+        run: test -z "$(gofmt -l .)"
       - name: Run race-enabled Go tests
         working-directory: sdk-go
         run: go test -race ./...
