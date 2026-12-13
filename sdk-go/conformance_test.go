@@ -318,7 +318,7 @@ func TestSharedConformanceCallerCancellation(t *testing.T) {
 		if !errors.Is(requestErr, context.Canceled) { t.Fatalf("expected caller cancellation, got %v", requestErr) }
 	case <-time.After(time.Second): t.Fatal("request did not stop after cancellation")
 	}
-	if got := int(primaryCalls.Load()); got != testCase.Expected["maxNetworkCalls"].(float64) {
+	if got := int(primaryCalls.Load()); got != int(testCase.Expected["maxNetworkCalls"].(float64)) {
 		t.Fatalf("unexpected primary attempts after cancellation: %d", got)
 	}
 	if got := int(fallbackCalls.Load()); got != 0 {
