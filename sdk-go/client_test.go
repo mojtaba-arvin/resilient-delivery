@@ -104,10 +104,10 @@ func TestUnsafeRetryRequiresIdempotencyKey(t *testing.T) {
 }
 
 func TestIdempotentPostRetriesReplayableBody(t *testing.T) {
-	var primaryBody string
+	primaryBody := make(chan string, 1)
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		primaryBody = string(body)
+		primaryBody <- string(body)
 		if r.Header.Get("Idempotency-Key") != "order-17" {
 			t.Errorf("idempotency key was not forwarded")
 		}
@@ -115,10 +115,10 @@ func TestIdempotentPostRetriesReplayableBody(t *testing.T) {
 	}))
 	defer primary.Close()
 
-	var fallbackBody string
+	fallbackBody := make(chan string, 1)
 	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		fallbackBody = string(body)
+		fallbackBody <- string(body)
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer fallback.Close()
@@ -138,8 +138,10 @@ func TestIdempotentPostRetriesReplayableBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = response.Body.Close()
-	if response.StatusCode != http.StatusAccepted || primaryBody != "payload" || fallbackBody != "payload" {
-		t.Fatalf("request was not replayed safely: status=%d primary=%q fallback=%q", response.StatusCode, primaryBody, fallbackBody)
+	primaryValue := <-primaryBody
+	fallbackValue := <-fallbackBody
+	if response.StatusCode != http.StatusAccepted || primaryValue != "payload" || fallbackValue != "payload" {
+		t.Fatalf("request was not replayed safely: status=%d primary=%q fallback=%q", response.StatusCode, primaryValue, fallbackValue)
 	}
 }
 
@@ -249,8 +251,8 @@ func TestRedirectIsReturnedWithoutFollowing(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer destination.Close()
-	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Redirect(w, nil, destination.URL+"/private", http.StatusFound)
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, destination.URL+"/private", http.StatusFound)
 	}))
 	defer source.Close()
 
