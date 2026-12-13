@@ -287,7 +287,7 @@
         "duplicateStatus": 202,
         "conflictStatus": 409,
         "duplicateDelta": 1,
-        "conflictDelta": 1,
+        "conflictDelta": 2,
         "conflictAttempts": 1,
         "observationStatus": 202,
         "failoverOutcomes": [
@@ -303,8 +303,16 @@
           "committed": 3,
           "deduplicated": 3,
           "events": 4,
-          "conflicts": 1
-        }
+          "conflicts": 2
+        },
+        "conflictOutcomes": [
+          "network_error",
+          "http_error"
+        ],
+        "conflictRouteIndices": [
+          0,
+          1
+        ]
       }
     }
   ]
