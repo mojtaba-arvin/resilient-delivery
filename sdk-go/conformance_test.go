@@ -123,15 +123,18 @@ func TestSharedConformanceSafePUTAndDELETE(t *testing.T) {
 	testCase := sharedCase(t, "retry.put_delete")
 	for _, method := range testCase.Input["methods"].([]any) {
 		methodName := method.(string)
+		firstStatus := caseInt(t, testCase.Input, "firstStatus")
+		terminalStatus := caseInt(t, testCase.Expected, "terminalStatus")
 		t.Run(methodName, func(t *testing.T) {
-			var primaryCalls atomic.Int32
+			var primaryCalls, fallbackCalls atomic.Int32
 			primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				primaryCalls.Add(1)
-				w.WriteHeader(caseInt(t, testCase.Input, "firstStatus"))
+				w.WriteHeader(firstStatus)
 			}))
 			defer primary.Close()
 			fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(caseInt(t, testCase.Expected, "terminalStatus"))
+				fallbackCalls.Add(1)
+				w.WriteHeader(terminalStatus)
 			}))
 			defer fallback.Close()
 			client, err := NewClient(ClientOptions{
@@ -145,10 +148,10 @@ func TestSharedConformanceSafePUTAndDELETE(t *testing.T) {
 			response, err := client.Do(req)
 			if err != nil { t.Fatal(err) }
 			_ = response.Body.Close()
-			if response.StatusCode != caseInt(t, testCase.Expected, "terminalStatus") {
+			if response.StatusCode != terminalStatus {
 				t.Fatalf("unexpected terminal status: %d", response.StatusCode)
 			}
-			if got := int(primaryCalls.Load()) + 1; got != caseInt(t, testCase.Expected, "attempts") {
+			if got := int(primaryCalls.Load() + fallbackCalls.Load()); got != caseInt(t, testCase.Expected, "attempts") {
 				t.Fatalf("unexpected total attempts: %d", got)
 			}
 		})
@@ -176,37 +179,42 @@ func TestSharedConformancePOSTWithoutKeyIsNotReplayed(t *testing.T) {
 
 func TestSharedConformancePOSTWithKeyPreservesBodyAndKey(t *testing.T) {
 	testCase := sharedCase(t, "retry.post_with_key")
+	expectedBody := caseString(t, testCase, "body")
+	expectedKey := caseString(t, testCase, "key")
+	firstStatus := caseInt(t, testCase.Input, "firstStatus")
+	terminalStatus := caseInt(t, testCase.Expected, "terminalStatus")
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		if string(body) != caseString(t, testCase, "body") { t.Errorf("primary body changed: %q", body) }
-		if r.Header.Get("Idempotency-Key") != caseString(t, testCase, "key") { t.Error("primary idempotency key changed") }
-		w.WriteHeader(caseInt(t, testCase.Input, "firstStatus"))
+		if string(body) != expectedBody { t.Errorf("primary body changed: %q", body) }
+		if r.Header.Get("Idempotency-Key") != expectedKey { t.Error("primary idempotency key changed") }
+		w.WriteHeader(firstStatus)
 	}))
 	defer primary.Close()
 	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		if string(body) != caseString(t, testCase, "body") { t.Errorf("fallback body changed: %q", body) }
-		if r.Header.Get("Idempotency-Key") != caseString(t, testCase, "key") { t.Error("fallback idempotency key changed") }
-		w.WriteHeader(caseInt(t, testCase.Expected, "terminalStatus"))
+		if string(body) != expectedBody { t.Errorf("fallback body changed: %q", body) }
+		if r.Header.Get("Idempotency-Key") != expectedKey { t.Error("fallback idempotency key changed") }
+		w.WriteHeader(terminalStatus)
 	}))
 	defer fallback.Close()
 	client, err := NewClient(ClientOptions{PrimaryOrigin: primary.URL, FallbackOrigins: []string{fallback.URL}, Sleep: noSleep})
 	if err != nil { t.Fatal(err) }
-	req, err := http.NewRequest(caseString(t, testCase, "method"), "/v1/orders", strings.NewReader(caseString(t, testCase, "body")))
+	req, err := http.NewRequest(caseString(t, testCase, "method"), "/v1/orders", strings.NewReader(expectedBody))
 	if err != nil { t.Fatal(err) }
-	req.Header.Set("Idempotency-Key", caseString(t, testCase, "key"))
+	req.Header.Set("Idempotency-Key", expectedKey)
 	response, err := client.Do(req)
 	if err != nil { t.Fatal(err) }
 	_ = response.Body.Close()
-	if response.StatusCode != caseInt(t, testCase.Expected, "terminalStatus") { t.Fatalf("unexpected status: %d", response.StatusCode) }
+	if response.StatusCode != terminalStatus { t.Fatalf("unexpected status: %d", response.StatusCode) }
 }
 
 func TestSharedConformanceStreamingBodyIsNotReplayed(t *testing.T) {
 	testCase := sharedCase(t, "retry.streaming_body")
+	firstStatus := caseInt(t, testCase.Input, "firstStatus")
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
-		w.WriteHeader(caseInt(t, testCase.Input, "firstStatus"))
+		w.WriteHeader(firstStatus)
 	}))
 	defer server.Close()
 	client, err := NewClient(ClientOptions{PrimaryOrigin: server.URL, FallbackOrigins: []string{"http://127.0.0.1:1"}, Sleep: noSleep})
@@ -225,16 +233,18 @@ func TestSharedConformanceStreamingBodyIsNotReplayed(t *testing.T) {
 
 func TestSharedConformancePerAttemptTimeout(t *testing.T) {
 	testCase := sharedCase(t, "timeout.per_attempt")
+	timeout := time.Duration(caseInt(t, testCase.Input, "timeoutMs")) * time.Millisecond
+	terminalStatus := caseInt(t, testCase.Expected, "terminalStatus")
 	slow := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 	defer slow.Close()
 	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(caseInt(t, testCase.Expected, "terminalStatus"))
+		w.WriteHeader(terminalStatus)
 	}))
 	defer fallback.Close()
 	client, err := NewClient(ClientOptions{
 		PrimaryOrigin: slow.URL,
 		FallbackOrigins: []string{fallback.URL},
-		Timeout: time.Duration(caseInt(t, testCase.Input, "timeoutMs")) * time.Millisecond,
+		Timeout: timeout,
 		Sleep: noSleep,
 	})
 	if err != nil { t.Fatal(err) }
@@ -243,11 +253,14 @@ func TestSharedConformancePerAttemptTimeout(t *testing.T) {
 	response, err := client.Do(req)
 	if err != nil { t.Fatal(err) }
 	_ = response.Body.Close()
-	if response.StatusCode != caseInt(t, testCase.Expected, "terminalStatus") { t.Fatalf("unexpected status: %d", response.StatusCode) }
+	if response.StatusCode != terminalStatus { t.Fatalf("unexpected status: %d", response.StatusCode) }
 }
 
 func TestSharedConformanceRedirectIsNotFollowed(t *testing.T) {
 	testCase := sharedCase(t, "redirect.no_follow")
+	redirectStatus := caseInt(t, testCase.Input, "status")
+	terminalStatus := caseInt(t, testCase.Expected, "terminalStatus")
+	expectedDestinationCalls := caseInt(t, testCase.Expected, "destinationCalls")
 	var destinationCalls atomic.Int32
 	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		destinationCalls.Add(1)
@@ -255,7 +268,7 @@ func TestSharedConformanceRedirectIsNotFollowed(t *testing.T) {
 	}))
 	defer destination.Close()
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, destination.URL+"/private", caseInt(t, testCase.Input, "status"))
+		http.Redirect(w, r, destination.URL+"/private", redirectStatus)
 	}))
 	defer source.Close()
 	client, err := NewClient(ClientOptions{PrimaryOrigin: source.URL})
@@ -265,8 +278,8 @@ func TestSharedConformanceRedirectIsNotFollowed(t *testing.T) {
 	response, err := client.Do(req)
 	if err != nil { t.Fatal(err) }
 	_ = response.Body.Close()
-	if response.StatusCode != caseInt(t, testCase.Expected, "terminalStatus") { t.Fatalf("unexpected status: %d", response.StatusCode) }
-	if got := int(destinationCalls.Load()); got != caseInt(t, testCase.Expected, "destinationCalls") { t.Fatalf("redirect destination called %d times", got) }
+	if response.StatusCode != terminalStatus { t.Fatalf("unexpected status: %d", response.StatusCode) }
+	if got := int(destinationCalls.Load()); got != expectedDestinationCalls { t.Fatalf("redirect destination called %d times", got) }
 }
 
 func TestSharedConformanceCallerCancellation(t *testing.T) {
