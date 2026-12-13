@@ -25,6 +25,21 @@ const integrationSource = {
   path: integrationSourcePath,
   gitBlobSha: git(["rev-parse", `HEAD:${integrationSourcePath}`]),
 };
+const adapterPaths = {
+  web: "sdk-web/test/conformance.test.ts",
+  node: "sdk-node/conformance.test.mjs",
+  python: "sdk-python/tests/test_conformance.py",
+  go: "sdk-go/conformance_test.go",
+};
+const adapterSources = Object.fromEntries(Object.entries(adapterPaths).map(([runtime, path]) => [
+  runtime,
+  { path, gitBlobSha: git(["rev-parse", `HEAD:${path}`]) },
+]));
+const workflowSourcePath = ".github/workflows/ci.yml";
+const workflowSource = {
+  path: workflowSourcePath,
+  gitBlobSha: git(["rev-parse", `HEAD:${workflowSourcePath}`]),
+};
 const runtimes = {
   web: "Vitest on Node.js " + process.version,
   node: process.version,
@@ -59,6 +74,8 @@ const report = {
   sdkSources,
   conformanceSource,
   integrationSource,
+  adapterSources,
+  workflowSource,
   adapters: Object.fromEntries(adapters.map(runtime => [runtime, "passed"])),
   selectedCases,
   skippedCases,
