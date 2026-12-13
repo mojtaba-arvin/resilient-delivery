@@ -62,7 +62,7 @@ describe("shared delivery conformance v" + spec.suiteVersion + " (Web)", () => {
       body: "{}",
     });
     expect(response.status).toBe(testCase.input.firstStatus);
-    expect(fetch.mock.calls.length).toBeLessThanOrEqual(testCase.expected.maxNetworkCalls);
+    expect(fetch.mock.calls.length).toBe(testCase.runtimeExpectations.web.networkCalls);
   });
 
   it(sharedCase("retry.post_with_key").title, async () => {
