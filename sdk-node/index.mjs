@@ -18,8 +18,9 @@ function normalizeOrigin(value, name) {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new TypeError(`${name} must use HTTP or HTTPS`);
   }
-  if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
-    throw new TypeError("Production origins must use HTTPS");
+  const hostname = url.hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  if (url.protocol !== "https:" && !["localhost", "127.0.0.1", "::1"].includes(hostname)) {
+    throw new TypeError("Remote origins must use HTTPS; HTTP is allowed only for loopback development");
   }
   return url.origin;
 }
@@ -66,7 +67,7 @@ export function createResilientClient(options) {
     const method = (init.method ?? "GET").toUpperCase();
     const headers = new Headers(init.headers);
     const idempotencyKey = headers.get("idempotency-key");
-    const safe = ["GET", "HEAD", "OPTIONS"].includes(method) ||
+    const safe = ["GET", "HEAD", "OPTIONS", "PUT", "DELETE"].includes(method) ||
       (idempotencyKey !== null && idempotencyKey.trim().length > 0);
     if (!safe && requestedAttempts > 1) {
       throw new TypeError("Retries for non-idempotent requests require a non-empty Idempotency-Key");
