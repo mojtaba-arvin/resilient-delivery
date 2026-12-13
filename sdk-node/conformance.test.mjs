@@ -64,7 +64,7 @@ test(sharedCase("retry.post_without_key").title, async () => {
     headers: { "Idempotency-Key": testCase.input.key },
     body: "{}",
   }), /Idempotency-Key/);
-  assert.equal(calls, 0);
+  assert.equal(calls, testCase.runtimeExpectations.node.networkCalls);
 });
 
 test(sharedCase("retry.post_with_key").title, async () => {
