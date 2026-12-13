@@ -67,7 +67,7 @@ class SharedConformanceTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "Idempotency-Key"):
             client.request("/v1/orders", method=case["input"]["method"], body=b"{}")
-        self.assertEqual(len(opener.requests), 0)
+        self.assertEqual(len(opener.requests), case["runtimeExpectations"]["python"]["networkCalls"])
 
     def test_post_with_key_replays_identical_body_and_key(self):
         case = shared_case("retry.post_with_key")
