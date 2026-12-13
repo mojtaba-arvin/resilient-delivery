@@ -35,6 +35,8 @@ Markdown documentation may accompany these files. The shared change-scope job ru
 | --- | --- |
 | `sdk-web/**` | Web SDK + browser compatibility |
 | `sdk-node/**` | Web SDK + protocol expansion |
+| `sdk-python/**` | Python SDK |
+| `sdk-go/**` | Go SDK (Go 1.26.x and 1.27.x) |
 | `integration/**` | OTLP integration + protocol expansion |
 | `collector/**` | Rust collector + container image + security hardening + network resilience + OTLP integration (and required web SDK artifact) |
 | `scripts/policy-publisher*` | Policy publisher |
@@ -60,6 +62,8 @@ Shared dependency manifests, root-level application code, workflow definitions, 
 - Rust caches are still written only by pushes to `main`; pull requests restore but do not publish branch-specific caches.
 
 This policy deliberately favors a full baseline over a false-negative path classification. Extend the mapping only when the focused suite actually covers the changed component and its required artifacts.
+
+The focused Go SDK suite runs race-enabled tests and `go vet` on Go 1.26.x and 1.27.x. The full baseline also runs those checks on Go 1.27.x so mixed or unclassified changes cannot omit the Go package.
 
 ## Workstation runner image publishing
 

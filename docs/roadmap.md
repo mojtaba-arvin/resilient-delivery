@@ -16,7 +16,7 @@ This roadmap distinguishes supported implementations from planned SDKs. A planne
 
 1. **Node.js implementation and CI stabilization — complete (PR #157):** typed declarations, semantic-version compatibility tests, failover/retry behavior, and CI integration are merged. The package remains private and is not published to npm; public package distribution and package-level provenance remain separate future release decisions.
 2. **Python SDK — implementation complete (PR #170):** standard-library HTTP client, explicit origin allowlists, no implicit proxy/origin discovery, timeout and retry safety, and Python 3.11–3.13 CI matrix. PyPI publication and package provenance are not included.
-3. **Go SDK:** context cancellation, request deadlines, replay-safe retry, and bounded telemetry queue.
+3. **Go SDK — implementation in progress (Issue #173):** standard-library client, caller context cancellation, per-attempt deadlines, replay-safe retry, and an explicitly consented bounded in-memory telemetry queue. Go 1.26.x and 1.27.x are the CI targets; module publication remains deferred.
 4. **Mobile SDKs:** only after the shared protocol, consent model, offline semantics, and security review are stable. Android and iOS implementations should use native persistence and platform background scheduling; neither should persist bearer credentials in a shared worker.
 5. **Cross-SDK conformance:** run the same versioned contract vectors against every SDK before declaring compatibility.
 

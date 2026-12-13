@@ -16,6 +16,10 @@ Start with `docker compose --profile otlp up --build`. Configure an OTLP SDK exp
 
 `sdk-node/index.mjs` exports `createResilientClient`. It uses only Node's Fetch API, restricts requests to application-owner-configured HTTPS origins in production, blocks redirects, enforces deadlines, and retries only safe methods or requests carrying an Idempotency-Key. It intentionally does not persist credentials or infer additional origins.
 
+## Go SDK
+
+The source module in `sdk-go/` provides a standard-library-only HTTP client with caller `context.Context` cancellation, per-attempt deadlines, configured-origin failover, idempotency-aware retries, and redirect refusal. Its opt-in observation queue is bounded by item count and age, stores only the minimized telemetry v1 shape, and performs no automatic delivery. Go 1.26.x and 1.27.x are the CI compatibility targets. Implementation is tracked in Issue #173; module publication remains separate.
+
 ## Compatibility contract
 
-The browser and Node SDKs use the same finite origin allowlist and idempotency requirements. OTLP translation is deliberately minimized; arbitrary log bodies, resource attributes, and customer identifiers are not forwarded.
+The browser, Node, Python, and Go SDKs share the finite origin allowlist, minimized telemetry schema, and idempotency requirements. OTLP translation is deliberately minimized; arbitrary log bodies, resource attributes, and customer identifiers are not forwarded.

@@ -21,7 +21,7 @@ Backoff uses bounded full-jitter-style delays (50–150% of the exponential ceil
 
 Signed policy verification uses Ed25519 and may only narrow the application's configured origin allowlist. The IndexedDB policy-version adapter advances versions transactionally and fails closed when persistent browser storage is unavailable. Browser storage eviction or user deletion remains outside the SDK's control.
 
-Implemented on separate workstreams: bounded IndexedDB offline queue with optional Service Worker wake-up, Ed25519 policy publishing/distribution, authenticated metrics and read-only dashboard, benchmark and network-fault tooling, Node.js SDK, and optional OTLP gateway. The gateway accepts OTLP/HTTP and OTLP/gRPC and translates minimized logs; the Rust collector remains JSON-ingestion-only. Native Python/Go/mobile SDKs and transports such as HTTP/3/WebTransport remain future work.
+Implemented on separate workstreams: bounded IndexedDB offline queue with optional Service Worker wake-up, Ed25519 policy publishing/distribution, authenticated metrics and read-only dashboard, benchmark and network-fault tooling, Node.js and Python SDKs, and optional OTLP gateway. The gateway accepts OTLP/HTTP and OTLP/gRPC and translates minimized logs; the Rust collector remains JSON-ingestion-only. The Go SDK is in implementation under Issue #173; mobile SDKs and transports such as HTTP/3/WebTransport remain future work.
 
 ## Rust collector ingestion edge
 
