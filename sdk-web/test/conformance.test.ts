@@ -26,7 +26,7 @@ describe("shared delivery conformance v" + spec.suiteVersion + " (Web)", () => {
   it(sharedCase("origin.loopback_http").title, () => {
     const testCase = sharedCase("origin.loopback_http");
     expect(() => new ResilientClient({ primaryOrigin: testCase.input.origin })).not.toThrow();
-    expect(() => new ResilientClient({ primaryOrigin: "http://[::1]:8080" })).not.toThrow();
+    expect(() => new ResilientClient({ primaryOrigin: testCase.input.ipv6LoopbackOrigin })).not.toThrow();
   });
 
   it(sharedCase("retry.put_delete").title, async () => {
