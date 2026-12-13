@@ -29,7 +29,7 @@ describe("shared delivery conformance v" + spec.suiteVersion + " (Web)", () => {
     expect(() => new ResilientClient({ primaryOrigin: testCase.input.ipv6LoopbackOrigin })).not.toThrow();
   });
 
-  it(sharedCase("retry.put_delete").title, async () => {
+  it(sharedCase("retry.idempotent_methods").title, async () => {
     const testCase = sharedCase("retry.put_delete");
     for (const method of testCase.input.methods) {
       const fetch = vi.fn()
