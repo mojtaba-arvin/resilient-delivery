@@ -775,6 +775,7 @@ jobs:
       run-web-sdk: ${{ steps.classify.outputs.run-web-sdk }}
       run-python-sdk: ${{ steps.classify.outputs.run-python-sdk }}
       run-go-sdk: ${{ steps.classify.outputs.run-go-sdk }}
+      run-sdk-conformance: ${{ steps.classify.outputs.run-sdk-conformance }}
       run-policy-publisher: ${{ steps.classify.outputs.run-policy-publisher }}
       run-performance-lab: ${{ steps.classify.outputs.run-performance-lab }}
       run-otlp-integration: ${{ steps.classify.outputs.run-otlp-integration }}
@@ -807,7 +808,7 @@ jobs:
           if [[ "$EVENT_NAME" == "pull_request" && ( "$PR_ACTION" == "ready_for_review" || ( "$PR_ACTION" == "edited" && "$PR_BASE_CHANGED" != "true" ) ) ]]; then
             echo "Metadata-only PR event; commit, branch, and trusted policy checks remain active."
             printf 'docs-only=false\ngovernance-only=false\n' >> "$GITHUB_OUTPUT"
-            for name in web-sdk python-sdk go-sdk policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
+            for name in web-sdk python-sdk go-sdk sdk-conformance policy-publisher performance-lab otlp-integration container-image rust-collector network-resilience-lab protocol-expansion security-hardening browser-compatibility release-documentation; do
               printf 'run-%s=false\n' "$name" >> "$GITHUB_OUTPUT"
             done
             echo "run-baseline=false" >> "$GITHUB_OUTPUT"
