@@ -17,7 +17,7 @@ function isLoopbackHost(hostname: string): boolean {
   if (host === "localhost" || host === "::1") return true;
   const octets = host.split(".");
   return octets.length === 4 && octets[0] === "127" &&
-    octets.every(part => part.length > 0 && Number.isInteger(Number(part)) && Number(part) >= 0 && Number(part) <= 255);
+    octets.every(part => part.length > 0 && [...part].every(char => char >= "0" && char <= "9") && Number(part) <= 255);
 }
 
 function originOf(value: string): string {
