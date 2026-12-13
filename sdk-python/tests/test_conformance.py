@@ -1,5 +1,7 @@
 import json
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from resilient_delivery import ResilientClient
@@ -129,11 +131,45 @@ class SharedConformanceTests(unittest.TestCase):
 
     def test_redirect_is_returned_without_following(self):
         case = shared_case("redirect.no_follow")
-        opener = FakeOpener([FakeResponse(case["input"]["status"], headers={"Location": case["input"]["location"]})])
-        client = ResilientClient("https://api.example.test", opener=opener)
-        response = client.get("/private")
-        self.assertEqual(response.status, case["expected"]["terminalStatus"])
-        self.assertEqual(len(opener.requests), case["expected"]["destinationCalls"] + 1)
+        destination_calls = []
+
+        class DestinationHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                destination_calls.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *_args):
+                pass
+
+        destination = ThreadingHTTPServer(("127.0.0.1", 0), DestinationHandler)
+        destination_thread = threading.Thread(target=destination.serve_forever, daemon=True)
+        destination_thread.start()
+
+        class SourceHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(case["input"]["status"])
+                self.send_header("Location", f"http://127.0.0.1:{destination.server_port}/private")
+                self.end_headers()
+
+            def log_message(self, *_args):
+                pass
+
+        source = ThreadingHTTPServer(("127.0.0.1", 0), SourceHandler)
+        source_thread = threading.Thread(target=source.serve_forever, daemon=True)
+        source_thread.start()
+        try:
+            client = ResilientClient(f"http://127.0.0.1:{source.server_port}")
+            response = client.get("/private")
+            self.assertEqual(response.status, case["expected"]["terminalStatus"])
+            self.assertEqual(len(destination_calls), case["expected"]["destinationCalls"])
+        finally:
+            source.shutdown()
+            destination.shutdown()
+            source.server_close()
+            destination.server_close()
+            source_thread.join(timeout=1)
+            destination_thread.join(timeout=1)
 
 
 if __name__ == "__main__":
