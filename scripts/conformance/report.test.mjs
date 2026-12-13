@@ -11,7 +11,8 @@ test("compatibility report is tied to the exact candidate and source blobs", () 
   assert.equal(report.suiteVersion, spec.suiteVersion);
   assert.ok(report.candidateCommit);
   assert.ok(report.checkoutCommit);
-  assert.ok(report.conformanceSource.gitBlobSha);
+  assert.match(report.conformanceSource.gitBlobSha, /^[0-9a-f]{40}$/);
+  assert.match(report.telemetrySchemaSource.gitBlobSha, /^[0-9a-f]{40}$/);
   assert.ok(report.integrationSource.gitBlobSha);
   assert.match(report.workflowSource.gitBlobSha, /^[0-9a-f]{40}$/);
   for (const runtime of runtimes) {
