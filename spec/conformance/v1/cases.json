@@ -230,5 +230,24 @@
     "node": {
       "telemetry.v1": "The Node SDK intentionally does not emit telemetry; applications may send the shared minimized schema explicitly."
     }
-  }
+  },
+  "e2eCases": [
+    {
+      "id": "collector.idempotency",
+      "title": "Real collector acknowledges duplicate replay and rejects conflicting replay through the Web SDK",
+      "runtime": "web",
+      "input": {
+        "method": "POST",
+        "keyPrefix": "web-sdk-"
+      },
+      "expected": {
+        "firstStatus": 202,
+        "duplicateStatus": 202,
+        "conflictStatus": 409,
+        "duplicateDelta": 1,
+        "conflictDelta": 1,
+        "conflictAttempts": 1
+      }
+    }
+  ]
 }
