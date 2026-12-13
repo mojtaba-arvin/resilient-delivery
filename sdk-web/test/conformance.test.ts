@@ -50,6 +50,7 @@ describe("shared delivery conformance v" + spec.suiteVersion + " (Web)", () => {
 
   it(sharedCase("retry.post_without_key").title, async () => {
     const testCase = sharedCase("retry.post_without_key");
+    expect(testCase.runtimeExpectations.web.preflightReject).toBe(false);
     const fetch = vi.fn().mockResolvedValue(new Response(null, { status: testCase.input.firstStatus }));
     const client = new ResilientClient({
       primaryOrigin: "https://primary.example.test",
@@ -91,6 +92,7 @@ describe("shared delivery conformance v" + spec.suiteVersion + " (Web)", () => {
 
   it(sharedCase("retry.streaming_body").title, async () => {
     const testCase = sharedCase("retry.streaming_body");
+    expect(testCase.runtimeExpectations.web.preflightReject).toBe(false);
     const fetch = vi.fn().mockResolvedValue(new Response(null, { status: testCase.input.firstStatus }));
     const client = new ResilientClient({
       primaryOrigin: "https://primary.example.test",
