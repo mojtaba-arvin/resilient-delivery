@@ -53,6 +53,7 @@ test(sharedCase("retry.put_delete").title, async () => {
 
 test(sharedCase("retry.post_without_key").title, async () => {
   const testCase = sharedCase("retry.post_without_key");
+  assert.equal(testCase.runtimeExpectations.node.preflightReject, true);
   let calls = 0;
   const client = createResilientClient({
     primaryOrigin: "https://primary.example.test",
@@ -92,6 +93,7 @@ test(sharedCase("retry.post_with_key").title, async () => {
 
 test(sharedCase("retry.streaming_body").title, async () => {
   const testCase = sharedCase("retry.streaming_body");
+  assert.equal(testCase.runtimeExpectations.node.preflightReject, true);
   let calls = 0;
   const client = createResilientClient({
     primaryOrigin: "https://primary.example.test",
