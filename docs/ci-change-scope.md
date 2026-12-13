@@ -35,6 +35,8 @@ Markdown documentation may accompany these files. The shared change-scope job ru
 | --- | --- |
 | `sdk-web/**` | Web SDK + browser compatibility |
 | `sdk-node/**` | Web SDK + protocol expansion |
+| `sdk-python/**` | Python SDK |
+| `sdk-go/**` | Go SDK (Go 1.26.x and 1.27.x) |
 | `integration/**` | OTLP integration + protocol expansion |
 | `collector/**` | Rust collector + container image + security hardening + network resilience + OTLP integration (and required web SDK artifact) |
 | `scripts/policy-publisher*` | Policy publisher |
