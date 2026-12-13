@@ -31,10 +31,14 @@ test("compatibility report is tied to the exact candidate and source blobs", () 
     );
     assert.deepEqual(report.skippedCases[runtime], spec.notApplicable?.[runtime] ?? {});
   }
-  assert.ok(report.runtimes.web);
-  assert.ok(report.runtimes.node);
-  assert.ok(report.runtimes.python);
-  assert.ok(report.runtimes.go);
+  assert.ok(report.runtimes.web.testHostMatrix.length > 0);
+  assert.ok(report.runtimes.web.reportRunner);
+  assert.ok(report.runtimes.node.versions.length > 0);
+  assert.ok(report.runtimes.node.reportRunner);
+  assert.ok(report.runtimes.python.versions.length > 0);
+  assert.ok(report.runtimes.python.reportRunner);
+  assert.ok(report.runtimes.go.versions.length > 0);
+  assert.ok(report.runtimes.go.reportRunner);
 });
 
 test("real-collector E2E cases are present and passed", () => {
