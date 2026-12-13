@@ -13,6 +13,7 @@ test("compatibility report is tied to the exact candidate and source blobs", () 
   assert.ok(report.checkoutCommit);
   assert.ok(report.conformanceSource.gitBlobSha);
   assert.ok(report.integrationSource.gitBlobSha);
+  assert.match(report.workflowSource.gitBlobSha, /^[0-9a-f]{40}$/);
   for (const runtime of runtimes) {
     assert.ok(report.sdkSources[runtime], `missing source revision for ${runtime}`);
     assert.ok(report.sdkSources[runtime].files.length > 0);
@@ -21,6 +22,8 @@ test("compatibility report is tied to the exact candidate and source blobs", () 
       assert.match(file.gitBlobSha, /^[0-9a-f]{40}$/);
     }
     assert.equal(report.adapters[runtime], "passed");
+    assert.ok(report.adapterSources[runtime].path);
+    assert.match(report.adapterSources[runtime].gitBlobSha, /^[0-9a-f]{40}$/);
     assert.deepEqual(
       report.selectedCases[runtime],
       spec.cases.filter(testCase => testCase.appliesTo.includes(runtime)).map(testCase => testCase.id),
