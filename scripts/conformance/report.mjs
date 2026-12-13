@@ -25,6 +25,11 @@ const integrationSource = {
   path: integrationSourcePath,
   gitBlobSha: git(["rev-parse", `HEAD:${integrationSourcePath}`]),
 };
+const telemetrySchemaPath = "spec/telemetry-v1.schema.json";
+const telemetrySchemaSource = {
+  path: telemetrySchemaPath,
+  gitBlobSha: git(["rev-parse", `HEAD:${telemetrySchemaPath}`]),
+};
 const adapterPaths = {
   web: "sdk-web/test/conformance.test.ts",
   node: "sdk-node/conformance.test.mjs",
@@ -73,6 +78,7 @@ const report = {
   runtimes,
   sdkSources,
   conformanceSource,
+  telemetrySchemaSource,
   integrationSource,
   adapterSources,
   workflowSource,
