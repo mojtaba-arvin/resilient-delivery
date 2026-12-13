@@ -39,7 +39,7 @@ class SharedConformanceTests(unittest.TestCase):
         self.assertIsNotNone(ResilientClient(case["input"]["ipv6LoopbackOrigin"]))
         self.assertIsNotNone(ResilientClient(case["input"]["alternateIPv4LoopbackOrigin"]))
 
-    def test_safe_put_and_delete_fail_over(self):
+    def test_idempotent_methods_fail_over(self):
         case = shared_case("retry.idempotent_methods")
         for method in case["input"]["methods"]:
             opener = FakeOpener([
