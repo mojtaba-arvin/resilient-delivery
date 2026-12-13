@@ -224,13 +224,11 @@
   ],
   "notApplicable": {
     "python": {
-      "cancel.caller": "The Python SDK is intentionally synchronous and uses urllib; it exposes bounded socket timeouts but no request-scoped cancellation primitive."
+      "cancel.caller": "The Python SDK is intentionally synchronous and uses urllib; it exposes bounded socket timeouts but no request-scoped cancellation primitive.",
+      "telemetry.v1": "The Python SDK intentionally does not emit telemetry; applications may send the shared minimized schema explicitly."
     },
     "node": {
       "telemetry.v1": "The Node SDK intentionally does not emit telemetry; applications may send the shared minimized schema explicitly."
-    },
-    "pythonTelemetry": {
-      "telemetry.v1": "The Python SDK intentionally does not emit telemetry; applications may send the shared minimized schema explicitly."
     }
   }
 }
