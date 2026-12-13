@@ -143,12 +143,14 @@ try {
   });
   assert.equal(nodeResponse.status, replayCase.expected.firstStatus);
 
-  await removeFault();
-
-  const replayObservations = [];
-  const replayClient = new ResilientClient({
-    primaryOrigin: collectorOrigin,
-    fallbackOrigins: [proxyOrigin],
+  const conflictingPayload = JSON.stringify({
+    schemaVersion: 1,
+    events: [{ schemaVersion: 1, routeIndex: 3, outcome: "success", durationMs: replayCase.input.conflictingDurationMs, status: 200 }],
+  });
+  const conflictObservations = [];
+  const conflictClient = new ResilientClient({
+    primaryOrigin: proxyOrigin,
+    fallbackOrigins: [collectorOrigin],
     maxAttempts: 2,
     timeoutMs: 500,
     retryBaseDelayMs: 1,
@@ -156,24 +158,9 @@ try {
     random: () => 0.5,
     sleep: async () => {},
     telemetryConsent: true,
-    onObservation: observation => replayObservations.push(observation),
+    onObservation: observation => conflictObservations.push(observation),
   });
-  const duplicateResponse = await replayClient.fetch(collectorEndpoint, {
-    method: replayCase.input.method,
-    headers: {
-      authorization: "Bearer " + token,
-      "content-type": "application/json",
-      "idempotency-key": webIdempotencyKey,
-    },
-    body: payload,
-  });
-  assert.equal(duplicateResponse.status, replayCase.expected.duplicateStatus);
-
-  const conflictingPayload = JSON.stringify({
-    schemaVersion: 1,
-    events: [{ schemaVersion: 1, routeIndex: 3, outcome: "success", durationMs: replayCase.input.conflictingDurationMs, status: 200 }],
-  });
-  const conflictResponse = await replayClient.fetch(collectorEndpoint, {
+  const conflictResponse = await conflictClient.fetch(new URL(collectorEndpoint.pathname, proxyOrigin), {
     method: replayCase.input.method,
     headers: {
       authorization: "Bearer " + token,
@@ -183,10 +170,32 @@ try {
     body: conflictingPayload,
   });
   assert.equal(conflictResponse.status, replayCase.expected.conflictStatus);
+  assert.deepEqual(conflictObservations.map(event => event.outcome), replayCase.expected.conflictOutcomes);
+  assert.deepEqual(conflictObservations.map(event => event.routeIndex), replayCase.expected.conflictRouteIndices);
   assert.equal(
-    replayObservations.filter(event => event.status === replayCase.expected.conflictStatus).length,
+    conflictObservations.filter(event => event.status === replayCase.expected.conflictStatus).length,
     replayCase.expected.conflictAttempts,
   );
+
+  await removeFault();
+  const duplicateClient = new ResilientClient({
+    primaryOrigin: collectorOrigin,
+    fallbackOrigins: [proxyOrigin],
+    maxAttempts: 2,
+    timeoutMs: 500,
+    random: () => 0.5,
+    sleep: async () => {},
+  });
+  const duplicateResponse = await duplicateClient.fetch(collectorEndpoint, {
+    method: replayCase.input.method,
+    headers: {
+      authorization: "Bearer " + token,
+      "content-type": "application/json",
+      "idempotency-key": webIdempotencyKey,
+    },
+    body: payload,
+  });
+  assert.equal(duplicateResponse.status, replayCase.expected.duplicateStatus);
 
   const observationResponse = await fetch(collectorEndpoint, {
     method: "POST",
@@ -215,7 +224,8 @@ try {
     realCollectorReplay: {
       duplicateStatus: duplicateResponse.status,
       conflictStatus: conflictResponse.status,
-      conflictAttempts: replayObservations.filter(event => event.status === replayCase.expected.conflictStatus).length,
+      conflictOutcomes: conflictObservations.map(event => event.outcome),
+      conflictAttempts: conflictObservations.filter(event => event.status === replayCase.expected.conflictStatus).length,
     },
     collectorDelta: delta,
   }, null, 2) + "\n");
