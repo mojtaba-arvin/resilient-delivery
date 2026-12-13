@@ -159,8 +159,8 @@ jobs:
         run: go vet ./...
 
   sdk-conformance:
-    needs: [change-scope, web-sdk, python-sdk, go-sdk, rust-collector, container-image]
-    if: always() && needs.web-sdk.result == 'success' && needs.python-sdk.result == 'success' && needs.go-sdk.result == 'success' && needs.rust-collector.result == 'success' && needs.container-image.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-sdk-conformance == 'true'
+    needs: [change-scope, web-sdk, python-sdk, go-sdk, protocol-expansion, rust-collector, container-image]
+    if: always() && needs.web-sdk.result == 'success' && needs.python-sdk.result == 'success' && needs.go-sdk.result == 'success' && needs.protocol-expansion.result == 'success' && needs.rust-collector.result == 'success' && needs.container-image.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-sdk-conformance == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -688,7 +688,7 @@ jobs:
 
   protocol-expansion:
     needs: change-scope
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-protocol-expansion == 'true'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && (needs.change-scope.outputs.run-protocol-expansion == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -698,6 +698,8 @@ jobs:
       - run: node --check sdk-node/index.mjs
       - run: node --check examples/node-sdk.mjs
       - run: node --check integration/otlp-json-adapter.mjs
+      - name: Run Node SDK unit and shared conformance tests
+        run: npm test --prefix sdk-node
 
   security-hardening:
     needs: [rust-collector, change-scope]
