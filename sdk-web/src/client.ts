@@ -14,7 +14,10 @@ function observationDurationMs(started: number, ended: number): number {
 
 function isLoopbackHost(hostname: string): boolean {
   const host = (hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname).toLowerCase();
-  return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  if (host === "localhost" || host === "::1") return true;
+  const octets = host.split(".");
+  return octets.length === 4 && octets[0] === "127" &&
+    octets.every(part => part.length > 0 && Number.isInteger(Number(part)) && Number(part) >= 0 && Number(part) <= 255);
 }
 
 function originOf(value: string): string {
