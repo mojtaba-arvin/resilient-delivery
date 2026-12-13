@@ -110,10 +110,13 @@ The optional Caddy profile terminates HTTPS and proxies to the collector over th
 ```sh
 export COLLECTOR_DOMAIN=telemetry.example.com
 : "${COLLECTOR_BEARER_TOKEN:?load the token from the approved secret manager first}"
+# Optional host-side mappings; Caddy continues to listen on 80/443 inside Compose.
+export COLLECTOR_TLS_HTTP_HOST_PORT=80
+export COLLECTOR_TLS_HTTPS_HOST_PORT=443
 docker compose --profile tls up -d
 ```
 
-Caddy obtains and renews certificates automatically. Load the bearer token into the environment from the approved secret manager before running the command; do not type a literal secret into shell history. Keep ports 80/443 reachable for ACME validation. The collector's direct host port remains loopback-only; public traffic should enter through Caddy. For environments with an external ingress, do not enable the Caddy profile and configure the ingress to forward to the private collector service.
+The host-side TLS mappings default to 80/TCP and 443/TCP+UDP. Override them when those host ports are occupied or when a local/NAT setup requires alternate host ports; the container-side Caddy listeners remain 80/443. For public ACME validation, the public ports 80 and 443 must still reach the configured host-side mappings. Caddy obtains and renews certificates automatically. Load the bearer token into the environment from the approved secret manager before running the command; do not type a literal secret into shell history. Keep ports 80/443 reachable for ACME validation. The collector's direct host port remains loopback-only; public traffic should enter through Caddy. For environments with an external ingress, do not enable the Caddy profile and configure the ingress to forward to the private collector service.
 
 ## Upgrade and schema migration
 

@@ -68,9 +68,9 @@ services:
     command:
       - 'test -n "$COLLECTOR_DOMAIN" || { echo "TLS profile requires COLLECTOR_DOMAIN to be set to an operator-owned public DNS name" >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "${COLLECTOR_TLS_HTTP_HOST_PORT:-80}:80"
+      - "${COLLECTOR_TLS_HTTPS_HOST_PORT:-443}:443"
+      - "${COLLECTOR_TLS_HTTPS_HOST_PORT:-443}:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

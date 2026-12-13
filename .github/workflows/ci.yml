@@ -348,6 +348,8 @@ jobs:
         env:
           COLLECTOR_DOMAIN: localhost
           COLLECTOR_BEARER_TOKEN: ci-only-not-a-real-secret-0123456789
+          COLLECTOR_TLS_HTTP_HOST_PORT: "18083"
+          COLLECTOR_TLS_HTTPS_HOST_PORT: "18443"
         run: |
           set -euo pipefail
           docker compose --profile tls up -d collector caddy
@@ -356,8 +358,8 @@ jobs:
             sleep 2
           done
           docker cp "$(docker compose ps -q caddy)":/data/caddy/pki/authorities/local/root.crt /tmp/caddy-root.crt
-          curl --fail --silent --show-error --cacert /tmp/caddy-root.crt --resolve localhost:443:127.0.0.1 https://localhost/healthz
-          status=$(curl --silent --show-error --output /tmp/collector-tls-response.json --write-out '%{http_code}' --cacert /tmp/caddy-root.crt --resolve localhost:443:127.0.0.1 -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" -H 'Content-Type: application/json' -H 'Idempotency-Key: tls-smoke-test' --data '{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":1,"outcome":"success","durationMs":1,"status":200}]}' https://localhost/v1/telemetry/batches)
+          curl --fail --silent --show-error --cacert /tmp/caddy-root.crt --resolve localhost:18443:127.0.0.1 https://localhost:18443/healthz
+          status=$(curl --silent --show-error --output /tmp/collector-tls-response.json --write-out '%{http_code}' --cacert /tmp/caddy-root.crt --resolve localhost:18443:127.0.0.1 -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" -H 'Content-Type: application/json' -H 'Idempotency-Key: tls-smoke-test' --data '{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":1,"outcome":"success","durationMs":1,"status":200}]}' https://localhost:18443/v1/telemetry/batches)
           test "$status" = 202
       - name: Stop TLS integration stack
         if: always()
