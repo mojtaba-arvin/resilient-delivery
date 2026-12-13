@@ -19,6 +19,7 @@ type sharedConformanceCase struct {
 	AppliesTo []string       `json:"appliesTo"`
 	Input     map[string]any `json:"input"`
 	Expected  map[string]any `json:"expected"`
+	RuntimeExpectations map[string]any `json:"runtimeExpectations"`
 }
 
 type sharedConformanceSpec struct {
@@ -172,7 +173,7 @@ func TestSharedConformancePOSTWithoutKeyIsNotReplayed(t *testing.T) {
 	if _, err := client.Do(req); err == nil || !strings.Contains(err.Error(), "Idempotency-Key") {
 		t.Fatalf("expected preflight idempotency rejection, got %v", err)
 	}
-	if got := int(transport.calls.Load()); got != 0 || got > caseInt(t, testCase.Expected, "maxNetworkCalls") {
+	if got := int(transport.calls.Load()); got != int(testCase.RuntimeExpectations["go"].(map[string]any)["networkCalls"].(float64)) {
 		t.Fatalf("unsafe request reached network: %d", got)
 	}
 }
@@ -226,7 +227,7 @@ func TestSharedConformanceStreamingBodyIsNotReplayed(t *testing.T) {
 	response, err := client.Do(req)
 	if err != nil { t.Fatal(err) }
 	_ = response.Body.Close()
-	if got := int(calls.Load()); got != 1 || got > caseInt(t, testCase.Expected, "maxNetworkCalls") {
+	if got := int(calls.Load()); got != int(testCase.RuntimeExpectations["go"].(map[string]any)["networkCalls"].(float64)) {
 		t.Fatalf("streaming request was replayed: %d calls", got)
 	}
 }
