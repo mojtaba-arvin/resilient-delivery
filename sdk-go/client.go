@@ -15,13 +15,13 @@ import (
 )
 
 var retryableStatuses = map[int]struct{}{
-	http.StatusRequestTimeout: {},
-	425:                       {},
-	http.StatusTooManyRequests: {},
-	http.StatusInternalServerError: {},
-	http.StatusBadGateway:          {},
-	http.StatusServiceUnavailable:  {},
-	http.StatusGatewayTimeout:      {},
+	http.StatusRequestTimeout:                               {}
+	425:                               {}
+	http.StatusTooManyRequests:                               {}
+	http.StatusInternalServerError:                               {}
+	http.StatusBadGateway:                               {}
+	http.StatusServiceUnavailable:                               {}
+	http.StatusGatewayTimeout:                               {}
 }
 
 var safeMethods = map[string]struct{}{
@@ -33,10 +33,10 @@ var safeMethods = map[string]struct{}{
 }
 
 const (
-	defaultTimeout       = 5 * time.Second
-	defaultRetryDelay    = 100 * time.Millisecond
-	defaultMaxRetryDelay = time.Second
-	maxAttemptTimeout    = 60 * time.Second
+	defaultTimeout        = 5 * time.Second
+	defaultRetryDelay     = 100 * time.Millisecond
+	defaultMaxRetryDelay  = time.Second
+	maxAttemptTimeout     = 60 * time.Second
 	maxRetryResponseDrain = 64 * 1024
 )
 
