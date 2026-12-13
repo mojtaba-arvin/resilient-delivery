@@ -7,15 +7,24 @@ const specPath = "spec/conformance/v1/cases.json";
 const spec = JSON.parse(readFileSync(resolve(root, specPath), "utf8"));
 const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const sourcePaths = {
-  web: "sdk-web/src/client.ts",
-  node: "sdk-node/index.mjs",
-  python: "sdk-python/resilient_delivery/client.py",
-  go: "sdk-go/client.go",
+  web: ["sdk-web/src/client.ts", "sdk-web/src/bandit.ts", "sdk-web/src/types.ts"],
+  node: ["sdk-node/index.mjs"],
+  python: ["sdk-python/resilient_delivery/client.py", "sdk-python/resilient_delivery/__init__.py"],
+  go: ["sdk-go/client.go", "sdk-go/telemetry.go", "sdk-go/go.mod"],
 };
-const sdkSources = Object.fromEntries(Object.entries(sourcePaths).map(([runtime, path]) => [
+const sdkSources = Object.fromEntries(Object.entries(sourcePaths).map(([runtime, paths]) => [
   runtime,
-  { path, gitBlobSha: git(["rev-parse", `HEAD:${path}`]) },
+  { files: paths.map(path => ({ path, gitBlobSha: git(["rev-parse", `HEAD:${path}`]) })) },
 ]));
+const conformanceSource = {
+  path: specPath,
+  gitBlobSha: git(["rev-parse", `HEAD:${specPath}`]),
+};
+const integrationSourcePath = "scripts/sdk-collector-integration.mjs";
+const integrationSource = {
+  path: integrationSourcePath,
+  gitBlobSha: git(["rev-parse", `HEAD:${integrationSourcePath}`]),
+};
 const runtimes = {
   node: process.version,
   python: execFileSync("python3", ["--version"], { encoding: "utf8" }).trim(),
@@ -46,6 +55,8 @@ const report = {
   },
   runtimes,
   sdkSources,
+  conformanceSource,
+  integrationSource,
   adapters: Object.fromEntries(adapters.map(runtime => [runtime, "passed"])),
   selectedCases,
   skippedCases,
