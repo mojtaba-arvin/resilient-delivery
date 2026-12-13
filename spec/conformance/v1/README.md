@@ -29,7 +29,7 @@ A change to any implemented SDK or this directory selects all four adapters in C
 
 ## Real collector acceptance
 
-The `collector.idempotency` E2E case runs through the Web SDK against the real collector with Toxiproxy latency fault injection. It verifies successful first delivery, duplicate acknowledgement for an identical key/payload replay, a 409 for conflicting replay, and exactly one SDK attempt for the conflict response.
+The `collector.idempotency` E2E case runs through the Web SDK against the real collector with Toxiproxy latency fault injection. It verifies successful first delivery, duplicate acknowledgement for an identical key/payload replay, a conflicting replay under injected response latency, a 409 returned by the fallback, and that the SDK does not retry that 409.
 
 ## Compatibility boundary
 
