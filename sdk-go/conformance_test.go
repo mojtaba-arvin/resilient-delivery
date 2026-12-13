@@ -115,7 +115,7 @@ func TestSharedConformanceOriginLoopbackHTTP(t *testing.T) {
 	if _, err := NewClient(ClientOptions{PrimaryOrigin: caseString(t, testCase, "origin")}); err != nil {
 		t.Fatalf("loopback HTTP should be accepted: %v", err)
 	}
-	if _, err := NewClient(ClientOptions{PrimaryOrigin: "http://[::1]:8080"}); err != nil {
+	if _, err := NewClient(ClientOptions{PrimaryOrigin: caseString(t, testCase, "ipv6LoopbackOrigin")}); err != nil {
 		t.Fatalf("IPv6 loopback HTTP should be accepted: %v", err)
 	}
 }
