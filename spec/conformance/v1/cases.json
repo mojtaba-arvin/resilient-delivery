@@ -61,7 +61,7 @@
     },
     {
       "id": "retry.put_delete",
-      "title": "Fail over PUT and DELETE as idempotent methods",
+      "title": "Fail over every idempotent HTTP method",
       "appliesTo": [
         "web",
         "node",
