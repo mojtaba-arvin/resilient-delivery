@@ -46,10 +46,22 @@ const workflowSource = {
   gitBlobSha: git(["rev-parse", `HEAD:${workflowSourcePath}`]),
 };
 const runtimes = {
-  web: "Vitest on Node.js " + process.version,
-  node: process.version,
-  python: execFileSync("python3", ["--version"], { encoding: "utf8" }).trim(),
-  go: execFileSync("go", ["version"], { encoding: "utf8" }).trim(),
+  web: {
+    testHostMatrix: (process.env.CONFORMANCE_NODE_MATRIX ?? "22").split(","),
+    reportRunner: process.version,
+  },
+  node: {
+    versions: (process.env.CONFORMANCE_NODE_MATRIX ?? "22").split(","),
+    reportRunner: process.version,
+  },
+  python: {
+    versions: (process.env.CONFORMANCE_PYTHON_MATRIX ?? "3.11,3.12,3.13").split(","),
+    reportRunner: execFileSync("python3", ["--version"], { encoding: "utf8" }).trim(),
+  },
+  go: {
+    versions: (process.env.CONFORMANCE_GO_MATRIX ?? "1.26.x,1.27.x").split(","),
+    reportRunner: execFileSync("go", ["version"], { encoding: "utf8" }).trim(),
+  },
 };
 const adapters = ["web", "node", "python", "go"];
 const selectedCases = Object.fromEntries(adapters.map(runtime => [
