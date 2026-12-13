@@ -103,6 +103,9 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile
+      - name: Validate Go SDK in the full baseline
+        working-directory: sdk-go
+        run: go test -race ./... && go vet ./...
       - run: pnpm typecheck
       - run: pnpm test
       - run: node --test sdk-node/index.test.mjs
@@ -680,6 +683,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: sdk-go/go.mod
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.9
