@@ -1,5 +1,6 @@
 # Resilient Delivery Node SDK
 
+See [the SDK status matrix](../docs/sdk-status.md): implementation, cross-SDK conformance, and publication are tracked as separate states. Cross-SDK conformance v1 is in progress under Issue #175.
 A dependency-free Node.js Fetch client with explicit-origin failover, per-attempt deadlines, and conservative retry rules.
 
 ## Requirements
