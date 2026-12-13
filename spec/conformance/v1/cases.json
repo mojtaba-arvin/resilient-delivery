@@ -52,7 +52,8 @@
         "go"
       ],
       "input": {
-        "origin": "http://127.0.0.1:8080"
+        "origin": "http://127.0.0.1:8080",
+        "ipv6LoopbackOrigin": "http://[::1]:8080"
       },
       "expected": {
         "acceptConfiguration": true
