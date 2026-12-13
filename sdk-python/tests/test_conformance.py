@@ -59,6 +59,7 @@ class SharedConformanceTests(unittest.TestCase):
 
     def test_post_without_key_is_never_replayed(self):
         case = shared_case("retry.post_without_key")
+        self.assertTrue(case["runtimeExpectations"]["python"]["preflightReject"])
         opener = FakeOpener([])
         client = ResilientClient(
             "https://primary.example.test",
@@ -95,6 +96,7 @@ class SharedConformanceTests(unittest.TestCase):
 
     def test_streaming_body_is_not_replayed(self):
         case = shared_case("retry.streaming_body")
+        self.assertTrue(case["runtimeExpectations"]["python"]["preflightReject"])
         opener = FakeOpener([])
         client = ResilientClient(
             "https://primary.example.test",
