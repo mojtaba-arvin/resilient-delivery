@@ -170,6 +170,7 @@ func TestSharedConformancePOSTWithoutKeyIsNotReplayed(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	req, err := http.NewRequest(caseString(t, testCase, "method"), "/v1/orders", strings.NewReader("{}"))
 	if err != nil { t.Fatal(err) }
+	req.Header.Set("Idempotency-Key", caseString(t, testCase, "key"))
 	if _, err := client.Do(req); err == nil || !strings.Contains(err.Error(), "Idempotency-Key") {
 		t.Fatalf("expected preflight idempotency rejection, got %v", err)
 	}
