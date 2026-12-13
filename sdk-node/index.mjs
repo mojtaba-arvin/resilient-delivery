@@ -18,7 +18,7 @@ function normalizeOrigin(value, name) {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new TypeError(`${name} must use HTTP or HTTPS`);
   }
-  const hostname = url.hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  const hostname = (url.hostname.startsWith("[") && url.hostname.endsWith("]") ? url.hostname.slice(1, -1) : url.hostname).toLowerCase();
   if (url.protocol !== "https:" && !["localhost", "127.0.0.1", "::1"].includes(hostname)) {
     throw new TypeError("Remote origins must use HTTPS; HTTP is allowed only for loopback development");
   }
