@@ -54,6 +54,11 @@ fn export_parquet_cli_preserves_snapshot_when_destination_directory_is_unwritabl
         .expect("allow the test child to read the previous snapshot");
     let database = database_directory.join("collector.duckdb");
     let parquet = parquet_directory.join("telemetry.parquet");
+    let export_binary = directory.join("export_parquet");
+    fs::copy(env!("CARGO_BIN_EXE_export_parquet"), &export_binary)
+        .expect("copy export utility for the unprivileged child");
+    fs::set_permissions(&export_binary, fs::Permissions::from_mode(0o755))
+        .expect("make copied export utility executable by the test child");
 
     let mut connection = open_store(&database).expect("create collector database");
     let batch = TelemetryBatch {
@@ -77,8 +82,8 @@ fn export_parquet_cli_preserves_snapshot_when_destination_directory_is_unwritabl
 
     fs::set_permissions(&parquet_directory, fs::Permissions::from_mode(0o555))
         .expect("make Parquet directory readable but not writable");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_export_parquet"));
-    command.arg(&database).arg(&parquet);
+    let mut command = Command::new(&export_binary);
+    command.arg(&database).arg(&parquet).env("HOME", "/tmp");
     // Root bypasses ordinary directory write bits. Drop only the child
     // process to an unprivileged UID so the same failure is tested in the
     // root-based workstation image and in ordinary developer/CI runs.
