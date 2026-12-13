@@ -176,6 +176,8 @@ jobs:
         with:
           go-version: "1.26.x"
       - name: Generate exact-source SDK compatibility report
+        env:
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node scripts/conformance/report.mjs
       - uses: actions/upload-artifact@v4
         with:
