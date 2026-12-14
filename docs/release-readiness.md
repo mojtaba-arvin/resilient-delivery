@@ -30,7 +30,7 @@ The current repository remains early development until the local/self-hosted tra
 - [ ] Rust formatting, Clippy with warnings denied, serialized tests, and release build pass.
 - [ ] Dependency/security audit passes without suppressing yanked-package warnings or broadening advisory exceptions.
 - [ ] Container/Compose, tenant-isolation, backup/restore, abrupt-stop recovery, and network-resilience regression jobs pass.
-- [ ] Review exact job logs and artifacts; retain run links and the image ID/digest associated with the candidate SHA.
+- [ ] Review exact job logs and artifacts; retain run links and the image ID/digest associated with the candidate SHA. For a version-tag candidate, verify the SBOM and signed GitHub artifact attestation against the exact OCI digest, tag source SHA/ref, and release workflow identity; retain the attestation URL in the release manifest.
 
 ### 2. Reproducible workstation baseline
 
