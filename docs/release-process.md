@@ -4,6 +4,21 @@
 
 The root package and Rust collector versions must match. Releases use annotated tags named `vMAJOR.MINOR.PATCH`. The release manifest records the tag, commit, and component versions.
 
+## Collector candidate image evidence
+
+A version-tag run publishes the collector image to GHCR and captures the registry digest returned by Buildx. The workflow enables BuildKit SBOM and provenance generation, then creates a signed GitHub artifact attestation whose subject is the exact image repository and digest.
+
+Before generating the release manifest, the workflow verifies the attestation against all of the following:
+
+- the exact OCI image name and SHA-256 digest;
+- the full source commit SHA associated with the version tag;
+- the exact `refs/tags/vX.Y.Z` source ref; and
+- `.github/workflows/release.yml` as the signer workflow.
+
+The release manifest's `image.provenance` field contains the GitHub attestation URL, not merely the Actions run URL. The manifest also records the immutable `repository@sha256:...` reference and source commit. The workflow then pulls and exercises that exact digest with the Compose ingestion, authentication, idempotency replay/conflict, and restart checks before creating a draft release.
+
+A successful image build or attestation does not approve a stable release. The draft remains subject to the local/self-hosted acceptance gates above, including the owner-workstation receipts. Do not create a version tag solely to test this path without explicit release-owner authorization.
+
 ## Linux workstation evidence runner
 
 The `workstation-runner-image.yml` workflow publishes a multi-architecture Linux runner to GHCR from `Dockerfile.workstation`. The image contains a source-pinned repository snapshot and the complete test toolchain. The operator does not clone or mount the repository; the host needs Bash, curl, Docker Engine and a GitHub PAT. The launcher fetches one Bash entrypoint, authenticates to private GHCR using an ephemeral Docker config, and runs the image with the Docker socket. It executes Stages 0, 1 and 3, then uploads sanitized JSON receipts to a uniquely tagged **draft prerelease** and comments on Issue #31. A post-publish GitHub-hosted preflight runs the same no-checkout command and validates the upload path, but is not owner-hardware evidence. This evidence release is not a product release and does not bypass the normal stable-release gates.
