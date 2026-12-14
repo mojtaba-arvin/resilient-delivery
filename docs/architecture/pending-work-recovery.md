@@ -1,7 +1,7 @@
 # Pending Work Recovery and Auto-merge Lifecycle
 
-**Status:** Accepted implementation decision
-**Scope:** New template repositories, schema-v2 template updates, and first-time adoption of existing repositories
+**Status:** Accepted implementation decision  
+**Scope:** New template repositories, schema-v2 template updates, and first-time adoption of existing repositories  
 **Implementation:** `.github/workflows/pending-actions.yml`, `.github/workflows/pending-actions-manual.yml`, `scripts/github-repository-bootstrap/pending_actions.py`, `schemas/pending-actions-v2.schema.json`, and `scripts/github-repository-bootstrap/configure_auto_merge.py`
 
 ## 1. Problem and outcome
@@ -95,7 +95,7 @@ Each run reconstructs current state rather than applying event deltas. Collectio
 
 ## 6. Concurrency and least privilege
 
-The refresh job uses a repository-scoped concurrency group with `cancel-in-progress: false`, so an active refresh is not cancelled by a newer event. GitHub permits only one pending run in a concurrency group; a newer pending run may replace an older pending run, so this is not a FIFO queue. Each run rebuilds current state, and scheduled/manual refreshes repair missed events. Independent agent starts use the deterministic Issue ref and GitHub's atomic create-ref operation as their claim boundary. The concurrency setting applies only to this job.
+The refresh job uses a repository-scoped concurrency group with `queue: single` and `cancel-in-progress: false`, so only one refresh writer can publish at a time; retries then read and repair the same reserved Issue rather than creating a parallel state record. Independent agent starts use the deterministic Issue ref and GitHub's atomic create-ref operation as their claim boundary. Because each refresh rebuilds current state, an older pending run may be replaced by the newest pending run while the active run is allowed to finish. This setting applies only to this job.
 
 The workflow requires only:
 - `contents: read` to check out trusted default-branch source;
