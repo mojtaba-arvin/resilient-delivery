@@ -40,7 +40,7 @@
     "trusted_actor_ids": []
   },
   "verification": {
-    "last_verified_at": "2026-12-14T09:37:04Z",
+    "last_verified_at": "2026-12-10T17:35:02Z",
     "state": "VERIFIED",
     "evidence": {
       "destination_readback": {
@@ -142,7 +142,8 @@
           "skill": "51fd7be99528e0ff7e9b3656888313ffb23081569ede4b7c06f93976cf1c3f7e",
           "capability_catalog": "0694198e992c887d50aeeb936a535b7fcbd6e614e399e2fa7f954b7078941f27",
           "routing_document": "eeefc764102d69dadabfdb31033d4fcc9a796d4c104ea615abce8d6f6c7f3d42"
-        }
+        },
+        "qualified_at": "2026-12-14T09:37:04Z"
       }
     }
   },
