@@ -44,10 +44,12 @@ jobs:
 
       - name: Report snapshot publication
         if: always()
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
         run: |
           {
-            echo "### Pending work index"
-            echo ' - Storage: the open GitHub Issue labeled bootstrap:state'
-            echo ' - Manual refresh request: ${{ inputs.request_id }}'
-            echo ' - The state Issue is machine-maintained and is not an event trigger.'
+            printf '%s\n' '### Pending work index'
+            printf '%s\n' 'Storage: the open GitHub Issue labeled bootstrap:state'
+            printf '%s\n' "- Manual refresh request: $REQUEST_ID"
+            printf '%s\n' 'The state Issue is machine-maintained and is not an event trigger.'
           } >> "$GITHUB_STEP_SUMMARY"
