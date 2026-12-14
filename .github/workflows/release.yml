@@ -149,14 +149,53 @@ jobs:
           tags: ghcr.io/mojtaba-arvin/resilient-delivery-collector:${{ github.ref_name }}
           cache-from: type=gha,scope=resilient-delivery-collector
           cache-to: type=gha,scope=resilient-delivery-collector,mode=max
+          sbom: true
           provenance: mode=max
+      - name: Generate signed GitHub provenance attestation
+        id: attest
+        uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/mojtaba-arvin/resilient-delivery-collector
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Verify provenance against the exact tag source and workflow identity
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_NAME: ghcr.io/mojtaba-arvin/resilient-delivery-collector
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+          VERSION_TAG: ${{ github.ref_name }}
+        run: |
+          set -Eeuo pipefail
+          gh attestation verify "oci://$IMAGE_NAME@$IMAGE_DIGEST" \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-digest "$GITHUB_SHA" \
+            --source-ref "refs/tags/$VERSION_TAG" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --format json > "$RUNNER_TEMP/provenance-verification.json"
+          python3 - "$RUNNER_TEMP/provenance-verification.json" "$IMAGE_NAME" "$IMAGE_DIGEST" <<'PY'
+          import json, sys
+          path, image_name, digest = sys.argv[1:]
+          expected = digest.removeprefix("sha256:")
+          entries = json.load(open(path, encoding="utf-8"))
+          if not isinstance(entries, list) or not entries:
+              raise SystemExit("No verified GitHub provenance attestation was returned.")
+          matched = False
+          for entry in entries:
+              statement = entry.get("verificationResult", {}).get("statement", {})
+              for subject in statement.get("subject", []):
+                  if subject.get("name") == image_name and subject.get("digest", {}).get("sha256") == expected:
+                      matched = True
+          if not matched:
+              raise SystemExit("Verified provenance does not bind the exact collector image name and digest.")
+          PY
       - name: Generate immutable release evidence
         id: evidence
         env:
           GITHUB_SHA: ${{ github.sha }}
           RELEASE_IMAGE_REPOSITORY: ghcr.io/mojtaba-arvin/resilient-delivery-collector
           RELEASE_IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
-          RELEASE_IMAGE_PROVENANCE: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RELEASE_IMAGE_PROVENANCE: ${{ steps.attest.outputs.attestation-url }}
         run: |
           export RELEASE_VERSION="${GITHUB_REF_NAME#v}"
           node scripts/release-manifest.mjs > release-manifest.json

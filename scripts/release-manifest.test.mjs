@@ -132,3 +132,36 @@ test("release workflow passes the Buildx digest through without double-prefixing
     /RELEASE_IMAGE_DIGEST:\s*sha256:\s*\$\{\{\s*steps\.image\.outputs\.digest\s*\}\}/,
   );
 });
+
+
+test("release workflow emits SBOM and verifies signed provenance for the exact tag image", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(workflow, /sbom:\s*true/);
+  assert.match(workflow, /uses:\s*actions\/attest@v4/);
+  assert.match(
+    workflow,
+    /subject-digest:\s*\$\{\{\s*steps\.image\.outputs\.digest\s*\}\}/,
+  );
+  assert.match(workflow, /push-to-registry:\s*true/);
+  assert.match(
+    workflow,
+    /gh attestation verify "oci:\/\/\$IMAGE_NAME@\$IMAGE_DIGEST"/,
+  );
+  assert.match(workflow, /--source-digest "\$GITHUB_SHA"/);
+  assert.match(workflow, /--source-ref "refs\/tags\/\$VERSION_TAG"/);
+  assert.match(
+    workflow,
+    /--signer-workflow "\$GITHUB_REPOSITORY\/\.github\/workflows\/release\.yml"/,
+  );
+  assert.match(
+    workflow,
+    /RELEASE_IMAGE_PROVENANCE:\s*\$\{\{\s*steps\.attest\.outputs\.attestation-url\s*\}\}/,
+  );
+  assert.match(
+    workflow,
+    /subject\.get\("name"\) == image_name and subject\.get\("digest", \{\}\)\.get\("sha256"\) == expected/,
+  );
+});
