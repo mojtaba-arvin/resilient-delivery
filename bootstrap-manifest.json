@@ -10,7 +10,7 @@
   "bootstrap": {},
   "gateway": {
     "repository": "mojtaba-arvin/github-agent-gateway",
-    "commit": "29586ae1812de18759eea13b35877711d67be4bb",
+    "commit": "72b81a9ec8310aa73dbd326dd56f411b64bac384",
     "enabled_task_types": [
       "inspect",
       "test",
@@ -34,7 +34,7 @@
     "repository_id": 1485549376,
     "app_id": 6081322,
     "visibility": "public",
-    "skill_version": "0.1.0-dev.16"
+    "skill_version": "0.1.0-rc.5"
   },
   "identity": {
     "trusted_actor_ids": []
@@ -106,7 +106,45 @@
         ]
       },
       "tracking_issue": 134,
-      "verification_pr": 135
+      "verification_pr": 135,
+      "gateway_instance_qualification": {
+        "status": "GATEWAY_INSTANCE_QUALIFIED",
+        "gateway_issue": 5658,
+        "request_id": "branchdel-resilient-delivery-20261214-rc5-001",
+        "workflow_run_url": "https://github.com/mojtaba-arvin/github-agent-gateway/actions/runs/49255813666",
+        "gateway": {
+          "repository": "mojtaba-arvin/github-agent-gateway",
+          "repository_id": 1485549376,
+          "ref": "72b81a9ec8310aa73dbd326dd56f411b64bac384",
+          "skill_version": "0.1.0-rc.5",
+          "visibility": "public"
+        },
+        "target": {
+          "repository": "mojtaba-arvin/resilient-delivery",
+          "repository_id": 1467436971,
+          "visibility": "public"
+        },
+        "installation": {
+          "app_id": 6081322,
+          "installation_id": 189590100,
+          "verified": true,
+          "permissions": {
+            "metadata": "read",
+            "contents": "write",
+            "administration": "read",
+            "pull_requests": "read",
+            "issues": "read",
+            "actions": "read"
+          }
+        },
+        "attestation_sha256": "b89f55756e61f3ddc59630005f12e79ec85bc3c523c9084a9ebc999bd9e83fab",
+        "source_sha256": {
+          "skill": "51fd7be99528e0ff7e9b3656888313ffb23081569ede4b7c06f93976cf1c3f7e",
+          "capability_catalog": "0694198e992c887d50aeeb936a535b7fcbd6e614e399e2fa7f954b7078941f27",
+          "routing_document": "eeefc764102d69dadabfdb31033d4fcc9a796d4c104ea615abce8d6f6c7f3d42"
+        },
+        "qualified_at": "2026-12-14T09:37:04Z"
+      }
     }
   },
   "template_provenance": {
