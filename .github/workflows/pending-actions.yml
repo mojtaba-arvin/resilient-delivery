@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 8
     concurrency:
       group: pending-actions-${{ github.repository }}
+      queue: single
       cancel-in-progress: false
     permissions:
       contents: read
@@ -56,7 +57,7 @@ jobs:
         run: |
           {
             echo "### Pending work index"
-            echo ' - Storage: the open GitHub Issue labeled bootstrap:state'
-            echo ' - Routine state-Issue events are excluded; close/delete/edit/unlabel events are admitted for recovery.'
-            echo ' - This is an eventually consistent read model, not a real-time event ledger.'
+            echo "- Storage: the open Issue labeled `bootstrap:state`"
+            echo "- Routine state-Issue events are excluded; close/delete/edit/unlabel events are admitted for recovery."
+            echo "- This is an eventually consistent read model, not a real-time event ledger."
           } >> "$GITHUB_STEP_SUMMARY"
