@@ -21,19 +21,30 @@ The web dependency install in the full-baseline sample completed in about 3 seco
 
 ## Experiment: disable Rust incremental compilation
 
-The candidate sets `CARGO_INCREMENTAL=0` consistently for collector compilation in CI and release validation, and changes the shared Rust cache namespace to `rust-collector-no-incremental-v1`. The namespace change prevents reuse of the previous incremental-enabled cache contents.
+The merged policy sets `CARGO_INCREMENTAL=0` consistently for collector compilation in CI and release validation, and changes the shared Rust cache namespace to `rust-collector-no-incremental-v1`. The namespace change prevents reuse of the previous incremental-enabled cache contents.
 
-This is an experiment, not a pre-claimed optimization. Acceptance requires:
-- successful exact-candidate full-baseline validation and stable required-check aggregation;
-- no change to serialized Rust test execution, security boundaries, release isolation, or supported platform coverage;
-- a post-merge default-branch run that populates the new cache, followed by a comparable warm-cache run;
-- comparison of archive size, restore/save duration, Rust compile/test step duration, full-baseline critical path, and runner-minutes.
+### First protected-main cache-population run
 
-If the smaller cache does not reduce total critical-path or runner cost, or compilation regresses materially, restore the previous cache policy rather than retaining a cosmetic cache-size reduction.
+- Source: `55df9674f27ee32493d4ffff20b4e6e7e85deeb7`.
+- Full-baseline CI: [run #49487213211](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49487213211); required-check aggregation passed.
+- Workflow syntax: [run #49487213205](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49487213205); passed.
+- The new Rust cache namespace had no reusable entry. The cache action cleaned the target directory and populated a new cache.
+- New archive: 2,497,669,868 bytes (about 2,498 MB), approximately 4.5% larger than the prior 2,391 MB archive.
+- Cache upload ran from 08:08:05.596Z to 08:08:55.232Z (about 50 seconds).
+- The full-baseline job ran from 07:21:27.120Z to 08:08:56.420Z (about 47m29s). The run passed, but this cold-cache result is not comparable to the prior warm-cache baselines.
+- The serialized Rust test contract, full validation, and required-check aggregation were preserved.
+
+This observation does not demonstrate a cache-size or execution-time improvement. It is the cache-population checkpoint only; no speedup is claimed.
+
+### Required follow-up measurement
+
+- Collect at least one comparable warm-cache full-baseline run on the same runner class and unchanged CI policy.
+- Compare cache restore/save duration, Rust compile/test step duration, full-baseline critical-path wall time, and runner-minutes.
+- Separate queue time from execution time and report sample count and variability.
+- If comparable warm-cache results show material regression or no useful total-cost benefit, restore the previous cache policy through a reviewed PR. Do not make an unmeasured rollback.
 
 ## Unmeasured scenarios
 
 - A multi-sample median/range for equivalent full-baseline PR runs is not yet available.
-- Cold-cache behavior under the new namespace is not yet measured.
-- The warm-cache result for the new namespace is pending its first protected default-branch cache save.
-- No speedup is claimed until these measurements are available.
+- The warm-cache result for the new namespace is pending; the first protected-main run above populated the new cache.
+- No speedup is claimed until comparable warm-cache measurements are available.
