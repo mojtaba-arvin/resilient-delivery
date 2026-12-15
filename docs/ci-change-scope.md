@@ -59,7 +59,7 @@ Shared dependency manifests, root-level application code, workflow definitions, 
 - Workflow syntax/actionlint validation runs when `.github/workflows/**` or its trusted validator scripts change; its lightweight scope detector still runs for other PRs.
 - Path classification uses a NUL-delimited complete diff, runs `git diff --check` once in the shared classifier job, and includes executable boundary assertions for docs, governance, each representative product area, mixed unknown paths, and empty diffs.
 - Missing comparison data never means “no changes”: it selects the full baseline.
-- Rust caches are still written only by pushes to `main`; pull requests restore but do not publish branch-specific caches.
+- Rust caches are still written only by pushes to `main`; pull requests restore but do not publish branch-specific caches. The collector cache namespace is versioned when compiler-output policy changes, and `CARGO_INCREMENTAL=0` is applied consistently to CI and release consumers so incremental-enabled artifacts are not mixed with the new cache. See [CI performance baseline and experiments](ci-performance-baseline.md).
 
 This policy deliberately favors a full baseline over a false-negative path classification. Extend the mapping only when the focused suite actually covers the changed component and its required artifacts.
 

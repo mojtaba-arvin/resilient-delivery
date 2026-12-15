@@ -18,6 +18,7 @@ jobs:
     env:
       CXXFLAGS: -include cstdint
       CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: 0
       CMAKE_BUILD_PARALLEL_LEVEL: 2
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +37,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: collector -> target
-          shared-key: rust-collector
+          shared-key: rust-collector-no-incremental-v1
           save-if: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
