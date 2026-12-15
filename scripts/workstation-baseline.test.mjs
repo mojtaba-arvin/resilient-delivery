@@ -1,7 +1,7 @@
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { collectorArtifactInstallCommands, collectorImageBuildArgs, isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
+import { collectorArtifactInstallCommands, collectorComposeBuildEnvironment, collectorImageBuildArgs, isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
 
 test("defaults to metadata-only without inventing a source or output path", () => {
   assert.deepEqual(parseArgs([]), { runChecks: false, outputPath: "workstation-baseline.json" });
