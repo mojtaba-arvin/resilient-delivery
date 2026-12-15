@@ -4,6 +4,8 @@ All notable changes to Resilient Delivery are documented here.
 
 ## Unreleased
 
+## [0.1.0-rc.1] - 2026-12-15
+
 ### Added
 - Isolated network fault lab using Toxiproxy and Linux netem runbook.
 - Optional OpenTelemetry Collector Contrib gateway for OTLP/gRPC and OTLP/HTTP.
