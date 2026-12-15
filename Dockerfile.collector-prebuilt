@@ -9,9 +9,9 @@ RUN apt-get update \
     && useradd --system --uid 10001 --create-home collector \
     && mkdir -p /data \
     && chown collector:collector /data
-COPY --from=collector-binaries /resilient-delivery-collector /usr/local/bin/collector
-COPY --from=collector-binaries /compact /usr/local/bin/compact
-COPY --from=collector-binaries /export-parquet /usr/local/bin/export-parquet
+COPY resilient-delivery-collector /usr/local/bin/collector
+COPY compact /usr/local/bin/compact
+COPY export-parquet /usr/local/bin/export-parquet
 USER 10001:10001
 ENV COLLECTOR_BIND=0.0.0.0:8080 \
     COLLECTOR_DATABASE_PATH=/data/collector.duckdb \
