@@ -8,11 +8,6 @@ const validDigest = `sha256:${"a".repeat(64)}`;
 const validRepository = "ghcr.io/mojtaba-arvin/resilient-delivery-collector";
 const validCommit = "0123456789abcdef0123456789abcdef01234567";
 const validProvenance = "https://github.com/mojtaba-arvin/resilient-delivery/attestations";
-const packageVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
-const webSdkVersion = JSON.parse(readFileSync(new URL("../sdk-web/package.json", import.meta.url), "utf8")).version;
-const nodeSdkVersion = JSON.parse(readFileSync(new URL("../sdk-node/package.json", import.meta.url), "utf8")).version;
-const collectorVersion = readFileSync(new URL("../collector/Cargo.toml", import.meta.url), "utf8").match(/^version\s*=\s*"([^"]+)"/m)?.[1];
-const releaseTag = `v${packageVersion}`;
 
 function run(extra = {}) {
   return spawnSync(process.execPath, [script], {
@@ -34,10 +29,9 @@ test("release manifest validates component version parity", () => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
   const manifest = JSON.parse(result.stdout);
-  assert.equal(manifest.version, packageVersion);
-  assert.equal(manifest.components.webSdk, webSdkVersion);
-  assert.equal(manifest.components.nodeSdk, nodeSdkVersion);
-  assert.equal(manifest.components.collector, collectorVersion);
+  assert.equal(manifest.version, "0.1.0");
+  assert.equal(manifest.components.webSdk, "0.1.0");
+  assert.equal(manifest.components.nodeSdk, "0.1.0");
   assert.equal(manifest.components.collector, manifest.components.webSdk);
   assert.ok(manifest.releaseChecks.includes("backup-restore"));
   assert.ok(manifest.releaseChecks.includes("compose-smoke"));
@@ -53,20 +47,20 @@ test("release manifest validates component version parity", () => {
   assert.equal(manifest.image, undefined);
 });
 
-test("tagged releases preserve actual SDK component package versions", () => {
+test("prerelease tags keep actual SDK component package versions", () => {
   const result = run(imageEvidence({
-    RELEASE_VERSION: packageVersion,
+    RELEASE_VERSION: "0.1.0-rc.1",
     GITHUB_REF_TYPE: "tag",
-    GITHUB_REF_NAME: releaseTag,
+    GITHUB_REF_NAME: "v0.1.0-rc.1",
   }));
   assert.equal(result.status, 0, result.stderr);
   const manifest = JSON.parse(result.stdout);
-  assert.equal(manifest.version, packageVersion);
-  assert.equal(manifest.tag, releaseTag);
-  assert.equal(manifest.components.webSdk, webSdkVersion);
-  assert.equal(manifest.components.nodeSdk, nodeSdkVersion);
-  assert.equal(manifest.components.collector, collectorVersion);
-  assert.equal(manifest.image.tag, releaseTag);
+  assert.equal(manifest.version, "0.1.0-rc.1");
+  assert.equal(manifest.tag, "v0.1.0-rc.1");
+  assert.equal(manifest.components.webSdk, "0.1.0");
+  assert.equal(manifest.components.nodeSdk, "0.1.0");
+  assert.equal(manifest.components.collector, "0.1.0");
+  assert.equal(manifest.image.tag, "v0.1.0-rc.1");
 });
 
 test("release manifest records immutable image digest and full source SHA", () => {
@@ -77,7 +71,7 @@ test("release manifest records immutable image digest and full source SHA", () =
     repository: validRepository,
     digest: validDigest,
     reference: `${validRepository}@${validDigest}`,
-    tag: releaseTag,
+    tag: "v0.1.0",
     sourceCommit: validCommit,
     provenance: validProvenance,
   });
