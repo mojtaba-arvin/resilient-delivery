@@ -65,18 +65,18 @@ test("workstation image publish scope includes the image recipe and baked runtim
   assert.ok(!workflow.includes('      - ".github/workflows/**"'), "workflow-only changes must not publish a new image");
 });
 
-test("stages only the three release binaries as a minimal named build context", () => {
-  assert.deepEqual(collectorArtifactInstallCommands("/tmp/cargo-target", "/tmp/collector-artifacts"), [
-    ["stage collector runtime binary resilient-delivery-collector", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/resilient-delivery-collector", "/tmp/collector-artifacts/resilient-delivery-collector"]],
-    ["stage collector runtime binary compact", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/compact", "/tmp/collector-artifacts/compact"]],
-    ["stage collector runtime binary export_parquet", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/export_parquet", "/tmp/collector-artifacts/export-parquet"]],
+test("stages only the three release binaries and Dockerfile in a minimal local build context", () => {
+  assert.deepEqual(collectorArtifactInstallCommands("/tmp/cargo-target", "/tmp/collector-context"), [
+    ["stage collector runtime binary resilient-delivery-collector", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/resilient-delivery-collector", "/tmp/collector-context/resilient-delivery-collector"]],
+    ["stage collector runtime binary compact", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/compact", "/tmp/collector-context/compact"]],
+    ["stage collector runtime binary export_parquet", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/export_parquet", "/tmp/collector-context/export-parquet"]],
+    ["stage prebuilt collector Dockerfile", "install", ["-D", "-m", "0644", "Dockerfile.collector-prebuilt", "/tmp/collector-context/Dockerfile"]],
   ]);
 });
 
 test("builds the workstation collector runtime from already validated release binaries", () => {
-  assert.deepEqual(collectorImageBuildArgs("resilient-delivery-collector:local", "/tmp/collector-artifacts"), [
-    "buildx", "build", "--load", "--build-context", "collector-binaries=/tmp/collector-artifacts",
-    "--file", "Dockerfile.collector-prebuilt", "--tag", "resilient-delivery-collector:local", ".",
+  assert.deepEqual(collectorImageBuildArgs("resilient-delivery-collector:local", "/tmp/collector-context"), [
+    "build", "--tag", "resilient-delivery-collector:local", "/tmp/collector-context",
   ]);
 });
 
@@ -84,9 +84,9 @@ test("prebuilt workstation runtime preserves the production collector image cont
   const dockerfile = await readFile(new URL("../Dockerfile.collector-prebuilt", import.meta.url), "utf8");
   for (const fragment of [
     "FROM debian:bookworm-slim",
-    "COPY --from=collector-binaries /resilient-delivery-collector /usr/local/bin/collector",
-    "COPY --from=collector-binaries /compact /usr/local/bin/compact",
-    "COPY --from=collector-binaries /export-parquet /usr/local/bin/export-parquet",
+    "COPY resilient-delivery-collector /usr/local/bin/collector",
+    "COPY compact /usr/local/bin/compact",
+    "COPY export-parquet /usr/local/bin/export-parquet",
     "USER 10001:10001",
     "VOLUME [\"/data\"]",
     "HEALTHCHECK",
