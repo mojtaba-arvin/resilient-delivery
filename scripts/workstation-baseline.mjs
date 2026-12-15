@@ -47,6 +47,22 @@ export function collectorComposeBuildEnvironment() {
   return { COLLECTOR_BEARER_TOKEN: "workstation-build-placeholder" };
 }
 
+export function collectorBaselineCommands() {
+  return [
+    ["pnpm typecheck", "pnpm", ["typecheck"]],
+    ["pnpm test", "pnpm", ["test"]],
+    ["pnpm build", "pnpm", ["build"]],
+    ["cargo audit --no-fetch --file collector/Cargo.lock --deny warnings --ignore RUSTSEC-2026-0543", "cargo", ["audit", "--no-fetch", "--file", "collector/Cargo.lock", "--deny", "warnings", "--ignore", "RUSTSEC-2026-0543"]],
+    ["cargo fmt --manifest-path collector/Cargo.toml -- --check", "cargo", ["fmt", "--manifest-path", "collector/Cargo.toml", "--", "--check"]],
+    ["cargo clippy --locked --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--locked", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
+    ["cargo test --locked --manifest-path collector/Cargo.toml -- --test-threads=1", "cargo", ["test", "--locked", "--manifest-path", "collector/Cargo.toml", "--", "--test-threads=1"]],
+    ["cargo build --locked --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--locked", "--release", "--manifest-path", "collector/Cargo.toml"]],
+    ...collectorArtifactInstallCommands(),
+    [`docker build -t ${image} /tmp/resilient-delivery-collector-context`, "docker", collectorImageBuildArgs(image)],
+    ["docker compose build dashboard", "docker", ["compose", "build", "dashboard"], collectorComposeBuildEnvironment()],
+  ];
+}
+
 export function parseArgs(values) {
   const output = values.find(value => value.startsWith("--output="));
   return { runChecks: values.includes("--run"), outputPath: output?.slice(9) || "workstation-baseline.json" };
@@ -69,7 +85,7 @@ async function execute(command, argv = [], { capture = true, env = process.env }
     if (!capture) {
       if (error.stdout) process.stdout.write(error.stdout);
       if (error.stderr) process.stderr.write(error.stderr);
-      process.stderr.write(`Command failed: ${command} ${argv.join(" ")} (exit ${error.code ?? "unknown"})\n`);
+      process.stderr.write(`Command failed: ${command} ${argv.join(" ")} (exit ${error.code ?? "unknown"})\\n`);
     }
     return { code: typeof error.code === "number" ? error.code : 1, stdout: "", duration_ms: Date.now() - started };
   }
@@ -105,21 +121,8 @@ async function main() {
   ]) metadata.tools[name] = await version(command, argv);
 
   if (runChecks) {
-    const commands = [
-      ["pnpm typecheck", "pnpm", ["typecheck"]],
-      ["pnpm test", "pnpm", ["test"]],
-      ["pnpm build", "pnpm", ["build"]],
-      ["cargo audit --no-fetch --file collector/Cargo.lock --deny warnings --ignore RUSTSEC-2026-0543", "cargo", ["audit", "--no-fetch", "--file", "collector/Cargo.lock", "--deny", "warnings", "--ignore", "RUSTSEC-2026-0543"]],
-      ["cargo fmt --manifest-path collector/Cargo.toml -- --check", "cargo", ["fmt", "--manifest-path", "collector/Cargo.toml", "--", "--check"]],
-      ["cargo clippy --locked --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--locked", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
-      ["cargo test --locked --manifest-path collector/Cargo.toml -- --test-threads=1", "cargo", ["test", "--locked", "--manifest-path", "collector/Cargo.toml", "--", "--test-threads=1"]],
-      ["cargo build --locked --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--locked", "--release", "--manifest-path", "collector/Cargo.toml"]],
-      ...collectorArtifactInstallCommands(),
-      [`docker build -t ${image} /tmp/resilient-delivery-collector-context`, "docker", collectorImageBuildArgs(image)],
-      ["docker compose build dashboard", "docker", ["compose", "build", "dashboard"], collectorComposeBuildEnvironment()],
-    ];
-    for (const [label, command, argv, env] of commands) {
-      process.stderr.write(`\n==> ${label}\n`);
+    for (const [label, command, argv, env] of collectorBaselineCommands()) {
+      process.stderr.write(`\\n==> ${label}\\n`);
       const result = await execute(command, argv, { capture: false, ...(env ? { env } : {}) });
       metadata.checks.push(summarizeCommand(label, result));
     }
@@ -133,11 +136,11 @@ async function main() {
     && metadata.worktree.clean
     && Object.values(metadata.tools).every(tool => tool.exit_code === 0)
     && (!runChecks || metadata.checks.every(check => check.exit_code === 0) && Boolean(metadata.container.image_id));
-  await writeFile(outputPath, JSON.stringify(metadata, null, 2) + "\n", { mode: 0o600 });
-  process.stdout.write(JSON.stringify({ output: outputPath, source_commit: metadata.source_commit, clean_worktree: metadata.worktree.clean, mode: metadata.mode, success: metadata.success, checks: metadata.checks.length, image_id: metadata.container.image_id }, null, 2) + "\n");
+  await writeFile(outputPath, JSON.stringify(metadata, null, 2) + "\\n", { mode: 0o600 });
+  process.stdout.write(JSON.stringify({ output: outputPath, source_commit: metadata.source_commit, clean_worktree: metadata.worktree.clean, mode: metadata.mode, success: metadata.success, checks: metadata.checks.length, image_id: metadata.container.image_id }, null, 2) + "\\n");
   if (!metadata.success) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(error => { process.stderr.write(`${error.message}\n`); process.exitCode = 1; });
+  main().catch(error => { process.stderr.write(`${error.message}\\n`); process.exitCode = 1; });
 }
