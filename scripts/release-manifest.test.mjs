@@ -11,7 +11,7 @@ const validProvenance = "https://github.com/mojtaba-arvin/resilient-delivery/att
 const packageVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const webSdkVersion = JSON.parse(readFileSync(new URL("../sdk-web/package.json", import.meta.url), "utf8")).version;
 const nodeSdkVersion = JSON.parse(readFileSync(new URL("../sdk-node/package.json", import.meta.url), "utf8")).version;
-const collectorVersion = readFileSync(new URL("../collector/Cargo.toml", import.meta.url), "utf8").match(/^version\s*=\\s*"([^"]+)"/m)?.[1];
+const collectorVersion = readFileSync(new URL("../collector/Cargo.toml", import.meta.url), "utf8").match(/^version\s*=\s*"([^"]+)"/m)?.[1];
 const releaseTag = `v${packageVersion}`;
 
 function run(extra = {}) {
