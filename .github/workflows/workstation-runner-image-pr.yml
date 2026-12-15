@@ -5,6 +5,7 @@ on:
     paths:
       - "Dockerfile.workstation"
       - "Dockerfile"
+      - "Dockerfile.collector-prebuilt"
       - "Dockerfile.dashboard"
       - ".dockerignore"
       - "compose.yaml"
