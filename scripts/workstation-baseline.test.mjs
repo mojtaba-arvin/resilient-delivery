@@ -83,7 +83,7 @@ test("builds the workstation collector runtime from already validated release bi
 test("prebuilt workstation runtime preserves the production collector image contract", async () => {
   const dockerfile = await readFile(new URL("../Dockerfile.collector-prebuilt", import.meta.url), "utf8");
   for (const fragment of [
-    "FROM debian:bookworm-slim",
+    "FROM debian:trixie-slim",
     "COPY resilient-delivery-collector /usr/local/bin/collector",
     "COPY compact /usr/local/bin/compact",
     "COPY export-parquet /usr/local/bin/export-parquet",
