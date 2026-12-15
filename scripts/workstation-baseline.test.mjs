@@ -1,7 +1,7 @@
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
+import { collectorArtifactInstallCommands, collectorImageBuildArgs, isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
 
 test("defaults to metadata-only without inventing a source or output path", () => {
   assert.deepEqual(parseArgs([]), { runChecks: false, outputPath: "workstation-baseline.json" });
@@ -63,4 +63,41 @@ test("workstation image publish scope includes the image recipe and baked runtim
   }
   assert.ok(!workflow.includes('      - "docs/**"'), "documentation must not trigger workstation image publication");
   assert.ok(!workflow.includes('      - ".github/workflows/**"'), "workflow-only changes must not publish a new image");
+});
+
+test("stages only the three release binaries as a minimal named build context", () => {
+  assert.deepEqual(collectorArtifactInstallCommands("/tmp/cargo-target", "/tmp/collector-artifacts"), [
+    ["stage collector runtime binary resilient-delivery-collector", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/resilient-delivery-collector", "/tmp/collector-artifacts/resilient-delivery-collector"]],
+    ["stage collector runtime binary compact", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/compact", "/tmp/collector-artifacts/compact"]],
+    ["stage collector runtime binary export_parquet", "install", ["-D", "-m", "0755", "/tmp/cargo-target/release/export_parquet", "/tmp/collector-artifacts/export-parquet"]],
+  ]);
+});
+
+test("builds the workstation collector runtime from already validated release binaries", () => {
+  assert.deepEqual(collectorImageBuildArgs("resilient-delivery-collector:local", "/tmp/collector-artifacts"), [
+    "buildx", "build", "--load", "--build-context", "collector-binaries=/tmp/collector-artifacts",
+    "--file", "Dockerfile.collector-prebuilt", "--tag", "resilient-delivery-collector:local", ".",
+  ]);
+});
+
+test("prebuilt workstation runtime preserves the production collector image contract", async () => {
+  const dockerfile = await readFile(new URL("../Dockerfile.collector-prebuilt", import.meta.url), "utf8");
+  for (const fragment of [
+    "FROM debian:bookworm-slim",
+    "COPY --from=collector-binaries /resilient-delivery-collector /usr/local/bin/collector",
+    "COPY --from=collector-binaries /compact /usr/local/bin/compact",
+    "COPY --from=collector-binaries /export-parquet /usr/local/bin/export-parquet",
+    "USER 10001:10001",
+    "VOLUME [\"/data\"]",
+    "HEALTHCHECK",
+    "ENTRYPOINT [\"/usr/local/bin/collector\"]",
+  ]) assert.ok(dockerfile.includes(fragment), `missing runtime contract: ${fragment}`);
+  assert.ok(!dockerfile.includes("cargo build"), "prebuilt runtime must not compile Rust a second time");
+});
+
+test("workstation image workflows rebuild when the prebuilt collector runtime recipe changes", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/workstation-runner-image.yml", import.meta.url), "utf8");
+  const prWorkflow = await readFile(new URL("../.github/workflows/workstation-runner-image-pr.yml", import.meta.url), "utf8");
+  assert.ok(workflow.includes('      - "Dockerfile.collector-prebuilt"'));
+  assert.ok(prWorkflow.includes('      - "Dockerfile.collector-prebuilt"'));
 });
