@@ -1,7 +1,7 @@
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { collectorArtifactInstallCommands, collectorComposeBuildEnvironment, collectorImageBuildArgs, isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
+import { collectorArtifactInstallCommands, collectorBaselineCommands, collectorComposeBuildEnvironment, collectorImageBuildArgs, isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
 
 test("defaults to metadata-only without inventing a source or output path", () => {
   assert.deepEqual(parseArgs([]), { runChecks: false, outputPath: "workstation-baseline.json" });
@@ -18,14 +18,14 @@ test("summarizes command results without retaining raw error output", () => {
 });
 
 test("bounds captured version output", () => {
-  const summary = summarizeCommand("node --version", { code: 0, stdout: "v22.1.0\n", duration_ms: 4 });
+  const summary = summarizeCommand("node --version", { code: 0, stdout: "v22.1.0\\n", duration_ms: 4 });
   assert.equal(summary.output, "v22.1.0");
 });
 
 test("marks a worktree clean only when git status succeeds and reports no changes", () => {
   assert.equal(isCleanWorktree({ code: 0, stdout: "" }), true);
-  assert.equal(isCleanWorktree({ code: 0, stdout: "\n" }), true);
-  assert.equal(isCleanWorktree({ code: 0, stdout: " M README.md\n" }), false);
+  assert.equal(isCleanWorktree({ code: 0, stdout: "\\n" }), true);
+  assert.equal(isCleanWorktree({ code: 0, stdout: " M README.md\\n" }), false);
   assert.equal(isCleanWorktree({ code: 128, stdout: "" }), false);
 });
 
@@ -88,9 +88,9 @@ test("prebuilt workstation runtime preserves the production collector image cont
     "COPY compact /usr/local/bin/compact",
     "COPY export-parquet /usr/local/bin/export-parquet",
     "USER 10001:10001",
-    "VOLUME [\"/data\"]",
+    "VOLUME [\\"/data\\"]",
     "HEALTHCHECK",
-    "ENTRYPOINT [\"/usr/local/bin/collector\"]",
+    "ENTRYPOINT [\\"/usr/local/bin/collector\\"]",
   ]) assert.ok(dockerfile.includes(fragment), `missing runtime contract: ${fragment}`);
   assert.ok(!dockerfile.includes("cargo build"), "prebuilt runtime must not compile Rust a second time");
 });
@@ -116,4 +116,18 @@ test("dashboard build supplies a non-secret Compose interpolation token", () => 
   assert.deepEqual(collectorComposeBuildEnvironment(), {
     COLLECTOR_BEARER_TOKEN: "workstation-build-placeholder",
   });
+});
+
+test("only the dashboard Compose build receives the non-secret interpolation environment", () => {
+  const commands = collectorBaselineCommands();
+  const dashboardBuild = commands.find(([label]) => label === "docker compose build dashboard");
+  assert.ok(dashboardBuild, "dashboard build command must remain in the full workstation baseline");
+  assert.deepEqual(dashboardBuild[3], {
+    COLLECTOR_BEARER_TOKEN: "workstation-build-placeholder",
+  });
+  for (const [label, , , env] of commands) {
+    if (label !== "docker compose build dashboard") {
+      assert.equal(env, undefined, `Compose placeholder must not be passed to ${label}`);
+    }
+  }
 });
