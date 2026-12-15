@@ -54,7 +54,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
     steps:
       - name: Require protected main and a Gateway request for manual publication
         if: github.event_name == 'workflow_dispatch'
