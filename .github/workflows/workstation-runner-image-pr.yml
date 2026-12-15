@@ -54,6 +54,7 @@ jobs:
         run: |
           python3 scripts/validate-workstation-image-lock.py
           python3 scripts/validate-workstation-image-lock.py --self-test
+          python3 scripts/workstation-evidence-manifest.py --self-test
       - uses: docker/setup-buildx-action@v3
       - name: Build the exact PR workstation image locally (no registry push)
         uses: docker/build-push-action@v6
