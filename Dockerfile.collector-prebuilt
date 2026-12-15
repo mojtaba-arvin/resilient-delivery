@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
-# Workstation-only runtime image. The three binaries are built and tested by
-# workstation-baseline.mjs before this image is assembled. The normal Dockerfile
-# remains the source-build path used by CI and collector releases.
-FROM debian:bookworm-slim
+# Workstation-only runtime image. The runner toolchain is Debian Trixie, so the
+# runtime matches its glibc baseline when reusing the already-built executables.
+# The normal Dockerfile remains the source-build path for CI and Collector releases.
+FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libstdc++6 curl \
     && rm -rf /var/lib/apt/lists/* \
