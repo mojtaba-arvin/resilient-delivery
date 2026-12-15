@@ -267,7 +267,7 @@ def main() -> None:
     parser.add_argument("--status", choices=("passed", "failed"))
     parser.add_argument("--exit-code", type=int)
     parser.add_argument("--failed-stage", default="")
-    parser.add_argument("--execution-mode", choices=("bounded-preflight", "workstation-acceptance"))
+    parser.add_argument("--execution-mode", choices=("bounded-preflight", "workstation-acceptance", "hosted-final-image-runtime-ci"))
     parser.add_argument("--execution-context", default="owner Linux workstation")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
