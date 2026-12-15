@@ -20,6 +20,28 @@ export function summarizeCommand(command, result) {
   };
 }
 
+export function collectorArtifactInstallCommands(targetDir = process.env.CARGO_TARGET_DIR || "target", artifactsDir = "/tmp/resilient-delivery-collector-artifacts") {
+  return [
+    ["resilient-delivery-collector", "resilient-delivery-collector"],
+    ["compact", "compact"],
+    ["export_parquet", "export-parquet"],
+  ].map(([source, destination]) => [
+    `stage collector runtime binary ${source}`,
+    "install",
+    ["-D", "-m", "0755", `${targetDir}/release/${source}`, `${artifactsDir}/${destination}`],
+  ]);
+}
+
+export function collectorImageBuildArgs(image, artifactsDir = "/tmp/resilient-delivery-collector-artifacts") {
+  return [
+    "buildx", "build", "--load",
+    "--build-context", `collector-binaries=${artifactsDir}`,
+    "--file", "Dockerfile.collector-prebuilt",
+    "--tag", image,
+    ".",
+  ];
+}
+
 export function parseArgs(values) {
   const output = values.find(value => value.startsWith("--output="));
   return { runChecks: values.includes("--run"), outputPath: output?.slice(9) || "workstation-baseline.json" };
@@ -74,7 +96,7 @@ async function main() {
     ["node", "node", ["--version"]], ["pnpm", "pnpm", ["--version"]],
     ["rustc", "rustc", ["--version"]], ["cargo", "cargo", ["--version"]],
     ["docker", "docker", ["version", "--format", "{{.Client.Version}} / {{.Server.Version}}"]],
-    ["docker_compose", "docker", ["compose", "version", "--short"]],
+    ["docker_compose", "docker", ["compose", "version", "--short"]], ["docker_buildx", "docker", ["buildx", "version"]],
   ]) metadata.tools[name] = await version(command, argv);
 
   if (runChecks) {
@@ -87,7 +109,8 @@ async function main() {
       ["cargo clippy --locked --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--locked", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
       ["cargo test --locked --manifest-path collector/Cargo.toml -- --test-threads=1", "cargo", ["test", "--locked", "--manifest-path", "collector/Cargo.toml", "--", "--test-threads=1"]],
       ["cargo build --locked --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--locked", "--release", "--manifest-path", "collector/Cargo.toml"]],
-      [`docker build -t ${image} .`, "docker", ["build", "-t", image, "."]],
+      ...collectorArtifactInstallCommands(),
+      [`docker buildx build --load -f Dockerfile.collector-prebuilt -t ${image} .`, "docker", collectorImageBuildArgs(image)],
       ["docker compose build dashboard", "docker", ["compose", "build", "dashboard"]],
     ];
     for (const [label, command, argv] of commands) {
