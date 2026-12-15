@@ -942,7 +942,7 @@ jobs:
                   if path in {
                       "Dockerfile",
                       "Dockerfile.collector-prebuilt",
-"Dockerfile.dashboard",
+                      "Dockerfile.dashboard",
                       "docker-compose.yml",
                       "docker-compose.yaml",
                       "docker-compose.override.yml",
