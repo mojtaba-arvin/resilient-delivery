@@ -40,6 +40,13 @@ export function collectorImageBuildArgs(image, artifactsDir = "/tmp/resilient-de
   return ["build", "--tag", image, artifactsDir];
 }
 
+export function collectorComposeBuildEnvironment() {
+  // Compose interpolates every service, including optional profiles, before it
+  // selects the requested build target. The OTLP profile requires this value;
+  // a non-secret placeholder is sufficient because this command only builds.
+  return { COLLECTOR_BEARER_TOKEN: "workstation-build-placeholder" };
+}
+
 export function parseArgs(values) {
   const output = values.find(value => value.startsWith("--output="));
   return { runChecks: values.includes("--run"), outputPath: output?.slice(9) || "workstation-baseline.json" };
@@ -49,10 +56,10 @@ export function isCleanWorktree(result) {
   return result.code === 0 && (result.stdout ?? "").trim() === "";
 }
 
-async function execute(command, argv = [], { capture = true } = {}) {
+async function execute(command, argv = [], { capture = true, env = process.env } = {}) {
   const started = Date.now();
   try {
-    const result = await execFile(command, argv, { timeout: 30 * 60 * 1000, maxBuffer: 8 * 1024 * 1024 });
+    const result = await execFile(command, argv, { timeout: 30 * 60 * 1000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, ...env } });
     if (!capture) {
       process.stdout.write(result.stdout);
       process.stderr.write(result.stderr);
@@ -109,11 +116,11 @@ async function main() {
       ["cargo build --locked --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--locked", "--release", "--manifest-path", "collector/Cargo.toml"]],
       ...collectorArtifactInstallCommands(),
       [`docker build -t ${image} /tmp/resilient-delivery-collector-context`, "docker", collectorImageBuildArgs(image)],
-      ["docker compose build dashboard", "docker", ["compose", "build", "dashboard"]],
+      ["docker compose build dashboard", "docker", ["compose", "build", "dashboard"], collectorComposeBuildEnvironment()],
     ];
-    for (const [label, command, argv] of commands) {
+    for (const [label, command, argv, env] of commands) {
       process.stderr.write(`\n==> ${label}\n`);
-      const result = await execute(command, argv, { capture: false });
+      const result = await execute(command, argv, { capture: false, ...(env ? { env } : {}) });
       metadata.checks.push(summarizeCommand(label, result));
     }
     const inspect = await execute("docker", ["image", "inspect", image, "--format", "{{.Id}}"]);
