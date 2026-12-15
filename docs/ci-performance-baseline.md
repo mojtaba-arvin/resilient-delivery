@@ -48,3 +48,19 @@ This observation does not demonstrate a cache-size or execution-time improvement
 - A multi-sample median/range for equivalent full-baseline PR runs is not yet available.
 - The warm-cache result for the new namespace is pending; the first protected-main run above populated the new cache.
 - No speedup is claimed until comparable warm-cache measurements are available.
+
+## Warm-cache follow-up and rollback decision — 2026-12-15
+
+The no-incremental policy was measured on the same GitHub-hosted Ubuntu x64 runner class with full-baseline scope and the same Rust toolchain. Queue/provisioning time is excluded from job execution time.
+
+| Sample | Source / run | Rust cache | Restore | Cargo test | Release build | Full-baseline job |
+|---|---|---:|---:|---:|---:|---:|
+| Previous policy, main | [#49456959897](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49456959897) | 2,507,298,959 B | ~43 s | ~87 s | ~12 s | ~197 s |
+| No-incremental, PR | [#49509417334](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49509417334) | 2,497,669,868 B | ~41 s | ~82 s | ~11 s | ~192 s |
+| No-incremental, main | [#49511058795](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49511058795) | 2,497,669,868 B | ~82 s | ~186 s | ~14 s | ~355 s |
+
+The two no-incremental warm samples vary widely: full-baseline execution ranges from ~192 to ~355 seconds and Cargo test from ~82 to ~186 seconds. The prior-policy sample is ~197 seconds. The no-incremental cache is only about 0.4% smaller, and its restore time is not consistently better. The first namespace-migration cache miss [#49487213211](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49487213211) took ~47m29s to complete and uploaded about 2.50 GB.
+
+**Conclusion:** the measurements do not show a repeatable, useful total-cost benefit from disabling incremental compilation. The cache-policy experiment is being reverted through a reviewed PR. This restores the previous `rust-collector` cache namespace so the existing incremental-enabled cache can be reused. Rust tests remain serialized, all selected checks remain enabled, and no test coverage or security boundary is weakened.
+
+After the rollback merges, the exact-main full-baseline run will verify the old cache key is restored and warm. Do not claim a speedup from the small difference between the two best samples; the observed run-to-run variance is much larger.
