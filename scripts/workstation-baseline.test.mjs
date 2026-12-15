@@ -101,3 +101,13 @@ test("workstation image workflows rebuild when the prebuilt collector runtime re
   assert.ok(workflow.includes('      - "Dockerfile.collector-prebuilt"'));
   assert.ok(prWorkflow.includes('      - "Dockerfile.collector-prebuilt"'));
 });
+
+test("CI and release workflows retain the established incremental Rust cache policy", async () => {
+  const ci = await readFile(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const release = await readFile(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
+  for (const workflow of [ci, release]) {
+    assert.ok(workflow.includes("shared-key: rust-collector"));
+    assert.ok(!workflow.includes("rust-collector-no-incremental-v1"));
+    assert.ok(!workflow.includes("CARGO_INCREMENTAL: 0"));
+  }
+});
