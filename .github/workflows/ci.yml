@@ -534,7 +534,6 @@ jobs:
     env:
       CXXFLAGS: -include cstdint
       CARGO_BUILD_JOBS: 2
-      CARGO_INCREMENTAL: 0
       CMAKE_BUILD_PARALLEL_LEVEL: 2
     steps:
       - uses: actions/checkout@v4
@@ -548,7 +547,7 @@ jobs:
           workspaces: collector -> target
           # Reuse the default-branch collector cache across baseline, focused,
           # security, and release jobs. PRs restore but never publish branch-only caches.
-          shared-key: rust-collector-no-incremental-v1
+          shared-key: rust-collector
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: cargo fmt --manifest-path collector/Cargo.toml -- --check
       - run: cargo clippy --locked --jobs 2 --manifest-path collector/Cargo.toml --all-targets -- -D warnings
@@ -613,7 +612,6 @@ jobs:
     env:
       CXXFLAGS: -include cstdint
       CARGO_BUILD_JOBS: 2
-      CARGO_INCREMENTAL: 0
       CMAKE_BUILD_PARALLEL_LEVEL: 2
       COLLECTOR_BEARER_TOKEN: fault-lab-ci-token-only-0123456789abcdef
       COLLECTOR_DATABASE_PATH: /tmp/fault-collector.duckdb
@@ -711,7 +709,6 @@ jobs:
     env:
       CXXFLAGS: -include cstdint
       CARGO_BUILD_JOBS: 2
-      CARGO_INCREMENTAL: 0
       CMAKE_BUILD_PARALLEL_LEVEL: 2
     steps:
       - uses: actions/checkout@v4
@@ -733,7 +730,7 @@ jobs:
           workspaces: collector -> target
           # Reuse the default-branch collector cache across baseline, focused,
           # security, and release jobs. PRs restore but never publish branch-only caches.
-          shared-key: rust-collector-no-incremental-v1
+          shared-key: rust-collector
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: node scripts/security-check.mjs
       - run: node --test scripts/security-check.test.mjs
@@ -1079,7 +1076,6 @@ jobs:
     env:
       CXXFLAGS: -include cstdint
       CARGO_BUILD_JOBS: 2
-      CARGO_INCREMENTAL: 0
       CMAKE_BUILD_PARALLEL_LEVEL: 2
     steps:
       - uses: actions/checkout@v4
@@ -1103,7 +1099,7 @@ jobs:
           workspaces: collector -> target
           # Reuse the default-branch collector cache across baseline, focused,
           # security, and release jobs. PRs restore but never publish branch-only caches.
-          shared-key: rust-collector-no-incremental-v1
+          shared-key: rust-collector
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
       - name: Validate Go SDK in the full baseline
