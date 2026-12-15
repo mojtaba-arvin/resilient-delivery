@@ -70,7 +70,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("execution run ID must not be empty")
     if args.status not in {"passed", "failed"}:
         raise ValueError("status must be passed or failed")
-    if args.execution_mode not in {"bounded-preflight", "workstation-acceptance"}:
+    if args.execution_mode not in {"bounded-preflight", "workstation-acceptance", "hosted-final-image-runtime-ci"}:
         raise ValueError("unsupported execution mode")
     if args.exit_code < 0:
         raise ValueError("exit code must be non-negative")
@@ -94,7 +94,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         stage for stage in STAGES
         if (evidence_dir / f"{stage}.completed").is_file()
     ]
-    if args.execution_mode == "workstation-acceptance" and args.status == "passed":
+    if args.execution_mode in {"workstation-acceptance", "hosted-final-image-runtime-ci"} and args.status == "passed":
         if completed != list(STAGES):
             raise ValueError("successful workstation acceptance requires Stage 0, 1, and 3 receipts")
 
@@ -133,10 +133,10 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             "exit_code": args.exit_code,
             "failed_stage": args.failed_stage or None,
             "completed_stages": completed,
-            "stage_commands": STAGES if args.execution_mode == "workstation-acceptance" else {},
+            "stage_commands": STAGES if args.execution_mode in {"workstation-acceptance", "hosted-final-image-runtime-ci"} else {},
             "not_run_stages": (
                 [stage for stage in STAGES if stage not in completed]
-                if args.execution_mode == "workstation-acceptance" else list(STAGES)
+                if args.execution_mode in {"workstation-acceptance", "hosted-final-image-runtime-ci"} else list(STAGES)
             ),
             "execution_context": args.execution_context,
         },
@@ -163,6 +163,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             "Linux workstation runner only; this receipt is not macOS acceptance.",
             "Engineering acceptance evidence is not a production SLO or capacity guarantee.",
             "Stage 2 tenant isolation and backup/restore evidence is reviewed from exact-head CI separately.",
+            "GitHub-hosted final-image runtime evidence is not owner-workstation acceptance.",
             "No external production deployment, provider spend, or production domain is authorized by this receipt.",
         ],
     }
@@ -217,6 +218,18 @@ def self_test() -> None:
         )
         manifest = write_manifest(args)
         assert manifest["execution"]["completed_stages"] == list(STAGES)
+        args.execution_mode = "hosted-final-image-runtime-ci"
+        hosted_manifest = build_manifest(args)
+        assert hosted_manifest["execution"]["mode"] == "hosted-final-image-runtime-ci"
+        (root / "stage-3.completed").unlink()
+        try:
+            build_manifest(args)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("hosted final-image pass without all required stages was accepted")
+        (root / "stage-3.completed").write_text("ok\\n", encoding="utf-8")
+        args.execution_mode = "workstation-acceptance"
         assert (root / "manifest.json").is_file()
         checksums = (root / "checksums.sha256").read_text(encoding="utf-8")
         assert "manifest.json" in checksums and "README.txt" in checksums
