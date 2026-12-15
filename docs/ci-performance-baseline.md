@@ -8,10 +8,10 @@ All times below are derived from the GitHub Actions run and job timestamps. Job 
 
 ## Baseline before the Rust cache experiment
 
-| Run | Event / commit | Queue to first job | Full-baseline job | Rust cache step | Cache archive / restore | Cargo test step | Required gate completed |
+| Run | Event / commit | Queue to first job | Full-baseline job | Rust cache step | Cache archive (MiB) / restore | Cargo test step | Required gate completed |
 |---|---|---:|---:|---:|---:|---:|---|
-| [#49362995161](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49362995161) | PR / `6787011ee12d24990817fdf2f99be2f7fc4114e5` | 4 s | 358 s | 87 s | 2,391 MB / about 74 s | 182 s | 18:46:51Z |
-| [#49456959897](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49456959897) | push / `f3b64a16a350f5dd544175c58bda2699717eb99f` | 1 s | 201 s | 42 s | 2,391 MB / about 31 s | 86 s | 03:44:49Z |
+| [#49362995161](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49362995161) | PR / `6787011ee12d24990817fdf2f99be2f7fc4114e5` | 4 s | 358 s | 87 s | 2,391 MiB / about 74 s | 182 s | 18:46:51Z |
+| [#49456959897](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49456959897) | push / `f3b64a16a350f5dd544175c58bda2699717eb99f` | 1 s | 201 s | 42 s | 2,391 MiB / about 31 s | 86 s | 03:44:49Z |
 
 The first run's complete CI critical path (first job start through the required gate) was about 398 seconds; the second was about 225 seconds. Both had short queue waits, so the observed variation is in execution/cache/compile behavior, not evidence of a persistent queue bottleneck.
 
@@ -29,7 +29,7 @@ The merged policy sets `CARGO_INCREMENTAL=0` consistently for collector compilat
 - Full-baseline CI: [run #49487213211](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49487213211); required-check aggregation passed.
 - Workflow syntax: [run #49487213205](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49487213205); passed.
 - The new Rust cache namespace had no reusable entry. The cache action cleaned the target directory and populated a new cache.
-- New archive: 2,497,669,868 bytes (about 2,498 MB), approximately 4.5% larger than the prior 2,391 MB archive.
+- New archive: 2,497,669,868 bytes (about 2,382 MiB), approximately 0.4% smaller than the prior 2,507,298,959-byte (2,391 MiB) archive.
 - Cache upload ran from 08:08:05.596Z to 08:08:55.232Z (about 50 seconds).
 - The full-baseline job ran from 07:21:27.120Z to 08:08:56.420Z (about 47m29s). The run passed, but this cold-cache result is not comparable to the prior warm-cache baselines.
 - The serialized Rust test contract, full validation, and required-check aggregation were preserved.
@@ -43,11 +43,11 @@ This observation does not demonstrate a cache-size or execution-time improvement
 - Separate queue time from execution time and report sample count and variability.
 - If comparable warm-cache results show material regression or no useful total-cost benefit, restore the previous cache policy through a reviewed PR. Do not make an unmeasured rollback.
 
-## Unmeasured scenarios
+## Measurement limitations
 
-- A multi-sample median/range for equivalent full-baseline PR runs is not yet available.
-- The warm-cache result for the new namespace is pending; the first protected-main run above populated the new cache.
-- No speedup is claimed until comparable warm-cache measurements are available.
+- The no-incremental experiment has two warm-cache samples; the observed range is wide enough that no causal speedup can be claimed from this small sample.
+- The previous-policy comparison has one pre-experiment main sample and one post-rollback main sample; results are consistent but are not a large-sample benchmark.
+- Queue/provisioning time is reported separately from job execution time. Runner-to-run variance remains material.
 
 ## Warm-cache follow-up and rollback decision — 2026-12-15
 
@@ -61,6 +61,17 @@ The no-incremental policy was measured on the same GitHub-hosted Ubuntu x64 runn
 
 The two no-incremental warm samples vary widely: full-baseline execution ranges from ~192 to ~355 seconds and Cargo test from ~82 to ~186 seconds. The prior-policy sample is ~197 seconds. The no-incremental cache is only about 0.4% smaller, and its restore time is not consistently better. The first namespace-migration cache miss [#49487213211](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49487213211) took ~47m29s to complete and uploaded about 2.50 GB.
 
-**Conclusion:** the measurements do not show a repeatable, useful total-cost benefit from disabling incremental compilation. The cache-policy experiment is being reverted through a reviewed PR. This restores the previous `rust-collector` cache namespace so the existing incremental-enabled cache can be reused. Rust tests remain serialized, all selected checks remain enabled, and no test coverage or security boundary is weakened.
+**Conclusion:** the measurements do not show a repeatable, useful total-cost benefit from disabling incremental compilation. The cache-policy experiment was reverted through reviewed PR [#217](https://github.com/mojtaba-arvin/resilient-delivery/pull/217). This restores the previous `rust-collector` cache namespace so the existing incremental-enabled cache can be reused. Rust tests remain serialized, all selected checks remain enabled, and no test coverage or security boundary is weakened.
 
-After the rollback merges, the exact-main full-baseline run will verify the old cache key is restored and warm. Do not claim a speedup from the small difference between the two best samples; the observed run-to-run variance is much larger.
+Do not claim a speedup from the small difference between the two best no-incremental samples; the observed run-to-run variance is much larger.
+
+## Rollback verification on protected main — 2026-12-15
+
+- PR [#217](https://github.com/mojtaba-arvin/resilient-delivery/pull/217) merged as `a8f3ea15c8eaa5da2b0e70463cb693047142bcec`.
+- Exact-main full-baseline CI [#49514053339](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49514053339) passed; workflow syntax [#49514053330](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49514053330) passed.
+- The old cache key `v0-rust-rust-collector-Linux-x64-4a0700be-87f45919` was restored as a full match.
+- Restored archive: 2,507,298,959 bytes (~2,391 MiB); restore about 51 s.
+- Cargo test: about 68 s; release build: about 11 s; full-baseline job execution: about 189 s.
+- This is consistent with the pre-experiment main sample (~197 s) and the PR rollback validation (~199 s). The old cache is warm and reusable; no performance gain is claimed.
+
+Issue #212's measurement and rollback acceptance is complete: the no-incremental policy was removed, the previous cache was restored, and exact-main CI verified the restored key without weakening any checks.
