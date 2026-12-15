@@ -107,6 +107,8 @@ EOF
   execution_mode="workstation-acceptance"
   if [[ "${WORKSTATION_CI_PREFLIGHT:-0}" == "1" ]]; then
     execution_mode="bounded-preflight"
+  elif [[ "${WORKSTATION_EXECUTION_CONTEXT:-}" == "github-hosted-final-image-runtime-ci" ]]; then
+    execution_mode="hosted-final-image-runtime-ci"
   fi
   if ! python3 "$workspace/scripts/workstation-evidence-manifest.py" \
       --evidence-dir "$evidence_dir" \

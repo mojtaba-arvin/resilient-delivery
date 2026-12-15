@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+# Workstation-only runtime image. The runner toolchain is Debian Trixie, so the
+# runtime matches its glibc baseline when reusing the already-built executables.
+# The normal Dockerfile remains the source-build path for CI and Collector releases.
+FROM debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libstdc++6 curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home collector \
+    && mkdir -p /data \
+    && chown collector:collector /data
+COPY resilient-delivery-collector /usr/local/bin/collector
+COPY compact /usr/local/bin/compact
+COPY export-parquet /usr/local/bin/export-parquet
+USER 10001:10001
+ENV COLLECTOR_BIND=0.0.0.0:8080 \
+    COLLECTOR_DATABASE_PATH=/data/collector.duckdb \
+    COLLECTOR_PARQUET_PATH=/data/telemetry.parquet
+VOLUME ["/data"]
+EXPOSE 8080
+HEALTHCHECK --interval=20s --timeout=3s --start-period=30s --retries=3 \
+    CMD curl --fail --silent http://127.0.0.1:8080/healthz >/dev/null || exit 1
+ENTRYPOINT ["/usr/local/bin/collector"]

@@ -20,6 +20,26 @@ export function summarizeCommand(command, result) {
   };
 }
 
+export function collectorArtifactInstallCommands(targetDir = process.env.CARGO_TARGET_DIR || "target", artifactsDir = "/tmp/resilient-delivery-collector-context") {
+  const binaries = [
+    ["resilient-delivery-collector", "resilient-delivery-collector"],
+    ["compact", "compact"],
+    ["export_parquet", "export-parquet"],
+  ].map(([source, destination]) => [
+    `stage collector runtime binary ${source}`,
+    "install",
+    ["-D", "-m", "0755", `${targetDir}/release/${source}`, `${artifactsDir}/${destination}`],
+  ]);
+  return [
+    ...binaries,
+    ["stage prebuilt collector Dockerfile", "install", ["-D", "-m", "0644", "Dockerfile.collector-prebuilt", `${artifactsDir}/Dockerfile`]],
+  ];
+}
+
+export function collectorImageBuildArgs(image, artifactsDir = "/tmp/resilient-delivery-collector-context") {
+  return ["build", "--tag", image, artifactsDir];
+}
+
 export function parseArgs(values) {
   const output = values.find(value => value.startsWith("--output="));
   return { runChecks: values.includes("--run"), outputPath: output?.slice(9) || "workstation-baseline.json" };
@@ -87,7 +107,8 @@ async function main() {
       ["cargo clippy --locked --manifest-path collector/Cargo.toml --all-targets -- -D warnings", "cargo", ["clippy", "--locked", "--manifest-path", "collector/Cargo.toml", "--all-targets", "--", "-D", "warnings"]],
       ["cargo test --locked --manifest-path collector/Cargo.toml -- --test-threads=1", "cargo", ["test", "--locked", "--manifest-path", "collector/Cargo.toml", "--", "--test-threads=1"]],
       ["cargo build --locked --release --manifest-path collector/Cargo.toml", "cargo", ["build", "--locked", "--release", "--manifest-path", "collector/Cargo.toml"]],
-      [`docker build -t ${image} .`, "docker", ["build", "-t", image, "."]],
+      ...collectorArtifactInstallCommands(),
+      [`docker build -t ${image} /tmp/resilient-delivery-collector-context`, "docker", collectorImageBuildArgs(image)],
       ["docker compose build dashboard", "docker", ["compose", "build", "dashboard"]],
     ];
     for (const [label, command, argv] of commands) {

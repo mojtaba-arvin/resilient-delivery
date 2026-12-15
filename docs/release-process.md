@@ -19,6 +19,10 @@ The release manifest's `image.provenance` field contains the GitHub attestation 
 
 A successful image build or attestation does not approve a stable release. The draft remains subject to the local/self-hosted acceptance gates above, including the owner-workstation receipts. Do not create a version tag solely to test this path without explicit release-owner authorization.
 
+## SDK package releases
+
+SDK package publication is independent from Collector image publication and from a Stable product release. The root `release.yml` workflow publishes only the version-tagged Collector OCI image and creates a draft GitHub Release with its manifest; it does not publish npm, PyPI, or Go modules. The Web, Node.js, Python, and Go SDKs may be implementation-complete and conformance-verified while remaining unpublished. Each SDK registry publication requires its own explicit release decision, version/provenance checks, and package-specific workflow. A cross-SDK conformance report is not publication authorization.
+
 ## Linux workstation evidence runner
 
 The `workstation-runner-image.yml` workflow publishes a multi-architecture Linux runner to GHCR from `Dockerfile.workstation`. The image contains a source-pinned repository snapshot and the complete test toolchain. The operator does not clone or mount the repository; the host needs Bash, curl, Docker Engine and a GitHub PAT. The launcher fetches one Bash entrypoint, authenticates to private GHCR using an ephemeral Docker config, and runs the image with the Docker socket. It executes Stages 0, 1 and 3, then uploads sanitized JSON receipts to a uniquely tagged **draft prerelease** and comments on Issue #31. A post-publish GitHub-hosted preflight runs the same no-checkout command and validates the upload path, but is not owner-hardware evidence. This evidence release is not a product release and does not bypass the normal stable-release gates.

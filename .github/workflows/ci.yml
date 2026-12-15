@@ -941,6 +941,7 @@ jobs:
                       matched.add("container-image")
                   if path in {
                       "Dockerfile",
+                      "Dockerfile.collector-prebuilt",
                       "Dockerfile.dashboard",
                       "docker-compose.yml",
                       "docker-compose.yaml",
@@ -988,7 +989,7 @@ jobs:
           e2e_case = classify(["scripts/sdk-collector-integration.mjs"])
           python_workflow_case = classify([".github/workflows/python-sdk.yml"])
           collector_case = classify(["collector/src/main.rs"])
-          image_case = classify(["Dockerfile"])
+          image_case = classify(["Dockerfile.collector-prebuilt"])
           publisher_case = classify(["scripts/policy-publisher.mjs"])
           mixed_case = classify(["sdk-web/src/client.ts", "package.json"])
           multi_component_case = classify(["sdk-web/src/client.ts", "integration/otlp-json-adapter.mjs"])
