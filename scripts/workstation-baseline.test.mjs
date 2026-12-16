@@ -112,6 +112,22 @@ test("CI and release workflows retain the established incremental Rust cache pol
   }
 });
 
+test("workstation build-run metadata arguments do not invalidate expensive dependency layers", async () => {
+  const dockerfile = await readFile(new URL("../Dockerfile.workstation", import.meta.url), "utf8");
+  const dependencyLayers = dockerfile.indexOf("ENV CARGO_NET_OFFLINE=true");
+  const buildMetadataArgs = dockerfile.indexOf("ARG BUILD_RUN_ID=");
+  assert.ok(dependencyLayers >= 0, "offline Rust dependency layer must remain explicit");
+  assert.ok(buildMetadataArgs > dependencyLayers, "run-specific build arguments must be declared after expensive toolchain and dependency layers");
+});
+
+test("PR image validation uses a separate BuildKit cache scope from the main multi-architecture build", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/workstation-runner-image.yml", import.meta.url), "utf8");
+  const prWorkflow = await readFile(new URL("../.github/workflows/workstation-runner-image-pr.yml", import.meta.url), "utf8");
+  assert.ok(workflow.includes("cache-from: type=gha,scope=workstation-runner"));
+  assert.ok(prWorkflow.includes("cache-from: type=gha,scope=workstation-runner-pr"));
+  assert.ok(prWorkflow.includes("cache-to: type=gha,mode=max,scope=workstation-runner-pr"));
+});
+
 test("dashboard build supplies a non-secret Compose interpolation token", () => {
   assert.deepEqual(collectorComposeBuildEnvironment(), {
     COLLECTOR_BEARER_TOKEN: "workstation-build-placeholder",
