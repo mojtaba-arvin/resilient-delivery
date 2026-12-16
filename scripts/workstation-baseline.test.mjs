@@ -1,7 +1,7 @@
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { collectorArtifactInstallCommands, collectorImageBuildArgs, isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
+import { collectorArtifactInstallCommands, collectorBaselineCommands, collectorComposeBuildEnvironment, collectorImageBuildArgs, isCleanWorktree, parseArgs, summarizeCommand } from "./workstation-baseline.mjs";
 
 test("defaults to metadata-only without inventing a source or output path", () => {
   assert.deepEqual(parseArgs([]), { runChecks: false, outputPath: "workstation-baseline.json" });
@@ -109,5 +109,25 @@ test("CI and release workflows retain the established incremental Rust cache pol
     assert.ok(workflow.includes("shared-key: rust-collector"));
     assert.ok(!workflow.includes("rust-collector-no-incremental-v1"));
     assert.ok(!workflow.includes("CARGO_INCREMENTAL: 0"));
+  }
+});
+
+test("dashboard build supplies a non-secret Compose interpolation token", () => {
+  assert.deepEqual(collectorComposeBuildEnvironment(), {
+    COLLECTOR_BEARER_TOKEN: "workstation-build-placeholder",
+  });
+});
+
+test("only the dashboard Compose build receives the non-secret interpolation environment", () => {
+  const commands = collectorBaselineCommands();
+  const dashboardBuild = commands.find(([label]) => label === "docker compose build dashboard");
+  assert.ok(dashboardBuild, "dashboard build command must remain in the full workstation baseline");
+  assert.deepEqual(dashboardBuild[3], {
+    COLLECTOR_BEARER_TOKEN: "workstation-build-placeholder",
+  });
+  for (const [label, , , env] of commands) {
+    if (label !== "docker compose build dashboard") {
+      assert.equal(env, undefined, `Compose placeholder must not be passed to ${label}`);
+    }
   }
 });

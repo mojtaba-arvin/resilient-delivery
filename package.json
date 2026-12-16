@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "pnpm --filter @resilient-delivery/web build",
-    "test": "pnpm --filter @resilient-delivery/web test && pnpm --filter resilient-delivery-node-sdk test",
+    "test": "node --test scripts/workstation-baseline.test.mjs && pnpm --filter @resilient-delivery/web test && pnpm --filter resilient-delivery-node-sdk test",
     "typecheck": "pnpm --filter @resilient-delivery/web typecheck && pnpm --filter resilient-delivery-node-sdk typecheck",
     "check": "pnpm typecheck && pnpm test && pnpm build"
   },
