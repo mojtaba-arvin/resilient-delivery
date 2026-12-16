@@ -120,7 +120,7 @@ test("workstation build-run metadata arguments do not invalidate expensive depen
   assert.ok(buildMetadataArgs > dependencyLayers, "run-specific build arguments must be declared after expensive toolchain and dependency layers");
 });
 
-test("PR image validation warms the same BuildKit cache used by the main multi-architecture build", async () => {
+test("PR image validation uses a separate BuildKit cache scope from the main multi-architecture build", async () => {
   const workflow = await readFile(new URL("../.github/workflows/workstation-runner-image.yml", import.meta.url), "utf8");
   const prWorkflow = await readFile(new URL("../.github/workflows/workstation-runner-image-pr.yml", import.meta.url), "utf8");
   assert.ok(workflow.includes("cache-from: type=gha,scope=workstation-runner"));
