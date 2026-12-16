@@ -207,6 +207,7 @@ smoke_port="$(free_port)"
 smoke_token="$(openssl rand -hex 32)"
 COMPOSE_SMOKE_NO_BUILD=1 COLLECTOR_HOST_PORT="$smoke_port" COLLECTOR_BEARER_TOKEN="$smoke_token" \
   node scripts/compose-smoke.mjs > "$evidence_dir/workstation-compose-smoke.json"
+touch "$evidence_dir/stage-1.completed"
 unset smoke_token
 
 # Stage 3: dedicated disposable Compose collector and three measured trials.
