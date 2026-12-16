@@ -179,3 +179,14 @@ owner_approval: ""
 ```
 
 All artifacts must be retrievable by reviewers. For artifacts stored outside Git, record immutable object/version identifiers, SHA-256, byte size, access owner and retrieval instructions. Redact secrets and personal host paths. A statement that a test ran, a local filesystem path, or a checksum without retrievable bytes is insufficient.
+
+
+## Verified execution checkpoint — 2026-12-16 (supersedes earlier repository-state snapshots)
+
+- Protected `main` at the time of this record is `9c7e9e91da0f7c2f5274b6acefcf289801127cfb`. Exact-main CI [#49734675469](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49734675469) and workflow syntax [#49734675378](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49734675378) passed on this SHA.
+- PR [#232](https://github.com/mojtaba-arvin/resilient-delivery/pull/232) merged at `fd18cabe4e162e53fbc673dc38ca1aea9f1ef991`. Its fix adds only the four workflow fixtures needed by workstation baseline tests, runs `pnpm test` in the exact PR-built image, and separates PR BuildKit cache scope from protected-main cache.
+- Workstation runner image/final-image workflow [#49727531931](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49727531931) is tied to `fd18...`, not the later `9c7e...` main SHA, and remains in progress at the time of this record. No Stage 0/1/3 completion, final evidence artifact, immutable lock, or checksum is claimed from an in-progress run. Rebuild and validate against current protected main after the workflow definition changes are incorporated.
+- CI on `9c7e...` is a passing repository CI run; it does not prove that the owner Linux workstation completed Stages 0, 1, and 3. Owner-host receipts remain outstanding. Keep Issues #24 and #31 open until the exact image digest and receipts are attached and independently reviewed.
+- Collector candidate publication (#100) remains separate from workstation evidence. No collector version tag, candidate collector image, Stable release, external deployment, target-hardware benchmark, independent off-host backup, runtime security review, or rollback drill is established by the runs above.
+- The earlier `49c253...` and `fd18...` snapshots in this document are historical checkpoints, not the current protected-main SHA. Never substitute their run results for evidence bound to a newer SHA.
+- PR #231's documentation changes are being superseded by this current-main-based update because the PR branch remained behind after main advanced. The Gateway update-branch request [#7041](https://github.com/mojtaba-arvin/github-agent-gateway/issues/7041) is still queued; its queue-drain run returned an empty admitted-request list despite the durable queue comment. No update-branch operation or merge is claimed here.
