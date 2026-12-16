@@ -65,11 +65,10 @@ jobs:
           load: true
           platforms: linux/amd64
           tags: local/resilient-delivery-workstation:pr-validation
+          cache-from: type=gha,scope=workstation-runner
+          cache-to: type=gha,mode=max,scope=workstation-runner
           build-args: |
             SOURCE_COMMIT=${{ github.event.pull_request.head.sha }}
-            BUILD_RUN_ID=${{ github.run_id }}
-            BUILD_RUN_ATTEMPT=${{ github.run_attempt }}
-            BUILD_RUN_URL=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - name: Run workstation baseline and SDK tests inside the built image
         run: |
           set -Eeuo pipefail
