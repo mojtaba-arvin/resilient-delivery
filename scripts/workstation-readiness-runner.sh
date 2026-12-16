@@ -65,6 +65,14 @@ project=""
 run_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 run_id="${WORKSTATION_RUN_ID:-$(date -u +%Y%m%dT%H%M%S%N)}"
 current_stage=""
+timings_file="$evidence_dir/stage-timings.tsv"
+printf 'stage\tstarted_at\tended_at\tduration_ms\n' > "$timings_file"
+record_stage_timing() {
+  local stage="$1" started_ms="$2" ended_ms ended_at
+  ended_ms="$(date +%s%3N)"
+  ended_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  printf '%s\t%s\t%s\t%s\n' "$stage" "$stage_started_at" "$ended_at" "$((ended_ms - started_ms))" >> "$timings_file"
+}
 
 cleanup_benchmark() {
   if [[ -n "$project" ]]; then
@@ -194,13 +202,18 @@ if [[ "${WORKSTATION_CI_PREFLIGHT:-0}" == "1" ]]; then
 fi
 # Stage 0: SDK, Rust, dependency audit and local collector image baseline.
 current_stage="stage-0"
+stage_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+stage_started_ms="$(date +%s%3N)"
 node scripts/workstation-baseline.mjs --run --output="$evidence_dir/workstation-baseline.json"
 touch "$evidence_dir/stage-0.completed"
+record_stage_timing stage-0 "$stage_started_ms"
 current_stage=""
 
 # Stage 1: isolated Compose smoke, including abrupt-stop recovery. Select an
 # ephemeral free host port so unrelated services do not cause false failures.
 current_stage="stage-1"
+stage_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+stage_started_ms="$(date +%s%3N)"
 free_port() {
   python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
 }
@@ -209,11 +222,14 @@ smoke_token="$(openssl rand -hex 32)"
 COMPOSE_SMOKE_NO_BUILD=1 COLLECTOR_HOST_PORT="$smoke_port" COLLECTOR_BEARER_TOKEN="$smoke_token" \
   node scripts/compose-smoke.mjs > "$evidence_dir/workstation-compose-smoke.json"
 touch "$evidence_dir/stage-1.completed"
+record_stage_timing stage-1 "$stage_started_ms"
 current_stage=""
 unset smoke_token
 
 # Stage 3: dedicated disposable Compose collector and three measured trials.
 current_stage="stage-3"
+stage_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+stage_started_ms="$(date +%s%3N)"
 project="resilient-benchmark-$(date +%s%N)"
 host_port="${WORKSTATION_BENCHMARK_HOST_PORT:-$(free_port)}"
 export COLLECTOR_HOST_PORT="$host_port"
@@ -251,6 +267,7 @@ GITHUB_SHA="$candidate_sha" \
     > "$evidence_dir/workstation-benchmark.json"
 
 touch "$evidence_dir/stage-3.completed"
+record_stage_timing stage-3 "$stage_started_ms"
 cleanup_benchmark
 current_stage=""
 echo "Workstation stages 0, 1 and 3 completed. Stage 2 is verified from exact-head CI."
