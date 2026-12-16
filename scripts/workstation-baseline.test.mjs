@@ -157,4 +157,8 @@ test("records Stage 1 completion only after the Compose smoke succeeds", async (
   assert.ok(smoke >= 0, "Stage 1 Compose smoke command must exist");
   assert.ok(marker > smoke, "Stage 1 receipt must be written after Compose smoke succeeds");
   assert.ok(nextStage > marker, "Stage 1 receipt must be written before Stage 3 begins");
+  const stageStart = runner.indexOf('current_stage="stage-1"');
+  const stageReset = runner.indexOf('current_stage=""', marker);
+  assert.ok(stageStart >= 0 && stageStart < smoke, "Stage 1 failures must be attributed to Stage 1");
+  assert.ok(stageReset > marker && stageReset < nextStage, "Stage 1 attribution must reset only after its receipt is written");
 });
