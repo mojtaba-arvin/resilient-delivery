@@ -1,7 +1,7 @@
 # Target-environment evidence package — Issue #24
 
 **Repository:** `mojtaba-arvin/resilient-delivery`
-**Evidence record date:** 2026-12-13
+**Evidence record date:** 2026-12-16
 **Record status:** `BLOCKED — OWNER-HOST RECEIPTS AND GATEWAY PIN RECONCILIATION PENDING`
 **Release status:** `EARLY DEVELOPMENT`
 **Decision:** `NOT APPROVED`
@@ -15,14 +15,14 @@ This is the durable evidence index and execution protocol for one future target 
 | Field | Current record |
 |---|---|
 | Repository | `mojtaba-arvin/resilient-delivery` |
-| Latest repository `main` inspected | `494928aa3b1937a8653d65cb3b7e8087132b01b3` |
-| Latest main URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/494928aa3b1937a8653d65cb3b7e8087132b01b3 |
-| Last full-product CI | PASS — [main CI run #49147624906](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49147624906) completed the full selected baseline on exact current `main` SHA `494928aa3b1937a8653d65cb3b7e8087132b01b3`: pnpm checks, Node integration/regression tests, Rust format/clippy/tests/release build, Compose profile validation, and Docker image build. |
-| Current-main follow-up CI | PASS — the exact-main CI run above is the current follow-up and includes the selected full baseline; no docs-only result is substituted for it. |
-| Latest-main workflow validation | PASS — [workflow syntax run #49147624924](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49147624924) passed on exact current `main` SHA `494928aa3b1937a8653d65cb3b7e8087132b01b3`. |
-| CI completion | Full selected baseline PASS on exact current `main` SHA `494928aa3b1937a8653d65cb3b7e8087132b01b3`. Scope-gated specialized jobs were skipped, while the baseline itself ran the checks listed above. This remains repository regression evidence, not target deployment evidence, and does not close E-01–E-07. |
+| Latest repository `main` inspected | `49c253829a57704c2bde59c49a41d4393977f75e` |
+| Latest main URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/49c253829a57704c2bde59c49a41d4393977f75e |
+| Last full-product CI | NOT VERIFIED on current `main`. The latest workstation final-image run [#49688504829](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49688504829) used source `96df56a96fb1f4a4aecb2e42e5da29b0aeeb8450` and failed Stage 0 at `pnpm test`; its artifact records the failure. The later CI run on current `main` was scope-gated to Go SDK validation, not the full product baseline. |
+| Current-main follow-up CI | PASS — [CI run #49709602489](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49709602489) completed on exact `main` SHA `49c253829a57704c2bde59c49a41d4393977f75e`; its scope-selected Go SDK validation passed. This is not a full-product regression run. |
+| Latest-main workflow validation | PASS — [workflow syntax run #49709602429](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49709602429) passed on exact current `main` SHA `49c253829a57704c2bde59c49a41d4393977f75e`. |
+| CI completion | Current-main CI and workflow syntax checks passed, but the CI run was scope-gated to Go SDK validation. A full product baseline on current `main` remains unverified. Do not promote the partial run to full-product or target evidence, and do not close E-01–E-07. |
 | Collector image digest | NOT RECORDED — no collector release candidate image has been published. |
-| Workstation runner image digest and lock | BLOCKED — partial image `ghcr.io/mojtaba-arvin/resilient-delivery-workstation@sha256:d2c4a398be9a36785c5c6453578c6489c1716dd4af99c2c453046fcd7c37eecf` was built and pushed for old source `83927950dc6c684b4817cd4f2e64bb9e2fbe7541`; signed provenance and SBOM verification passed in [run #48970487733](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/48970487733), but the root-based Stage 0/1/3 runtime acceptance did not complete and no checksummed lock/draft release was created. Pre-fix run [#49136919123](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49136919123) on source `f0d8e4c5a6cef8c06b36028239e88d2498227c4d` is still in progress; current-main run [#49147624934](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49147624934) is pending behind it. PR #182 fixed the root-safe test; only the current-main run can validate that fix. |
+| Workstation runner image digest and lock | FAILED — run [#49688504829](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49688504829), source `96df56a96fb1f4a4aecb2e42e5da29b0aeeb8450`, published image digest `sha256:102908b62ae30ef7b9256515c84e5a758a42fb0a5acc64b326cad46b2229a86a` and passed provenance/SBOM verification, but final-image Stage 0 failed at `pnpm test` (exit code 1). Artifact [#16956647321](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49688504829/artifacts/16956647321) records the failed Stage 0 receipt. Stages 0/1/3 did not complete; no image-lock/checksum release was created. |
 | Target deployment identity | NOT SELECTED |
 | Configuration revision | NOT RECORDED |
 | Release tag / Stable release | NOT CREATED — no stable tag/release; candidate `v0.1.0-rc.1` is also absent pending Gateway pin/qualification reconciliation tracked in [Issue #164](https://github.com/mojtaba-arvin/resilient-delivery/issues/164). |
@@ -179,3 +179,13 @@ owner_approval: ""
 ```
 
 All artifacts must be retrievable by reviewers. For artifacts stored outside Git, record immutable object/version identifiers, SHA-256, byte size, access owner and retrieval instructions. Redact secrets and personal host paths. A statement that a test ran, a local filesystem path, or a checksum without retrievable bytes is insufficient.
+
+
+## Current repository and runner state — 2026-12-16 (verified)
+
+- Protected `main` is `49c253829a57704c2bde59c49a41d4393977f75e`.
+- CI run [#49709602489](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49709602489) and workflow syntax run [#49709602429](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49709602429) completed successfully on that exact SHA. The CI run's scope-selected Go SDK validation passed; it did not execute the full product baseline. Do not claim a current-main full-product CI pass from these runs.
+- Workstation runner run [#49688504829](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49688504829) used source `96df56a96fb1f4a4aecb2e42e5da29b0aeeb8450`. It published digest `ghcr.io/mojtaba-arvin/resilient-delivery-workstation@sha256:102908b62ae30ef7b9256515c84e5a758a42fb0a5acc64b326cad46b2229a86a`; signed provenance and OCI SBOM/provenance descriptor verification passed. The exact-digest runtime then failed in Stage 0 because `pnpm test` returned exit code 1. Typecheck, build, Rust audit/format/Clippy/tests/release build, and the prebuilt collector image build completed successfully in that receipt. The failure receipt is retained as artifact [#16956647321](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49688504829/artifacts/16956647321). This image is not an accepted lock and no lock/checksum release was published.
+- The failed Stage 0 receipt does not prove a runner-timeout problem: it records a test command failure, not a duration-limit cancellation. Diagnose and repair the failing `pnpm test` command before changing timeouts or claiming a performance improvement.
+- Owner Linux workstation Stages 0, 1, and 3 receipts remain outstanding. GitHub-hosted final-image execution is not owner-workstation acceptance.
+- No collector version tag, candidate collector image, stable release, external deployment, target-hardware benchmark, independent off-host backup, runtime security review, or rollback drill is established by these CI runs.
