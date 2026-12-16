@@ -189,3 +189,11 @@ All artifacts must be retrievable by reviewers. For artifacts stored outside Git
 - The failed Stage 0 receipt does not prove a runner-timeout problem: it records a test command failure, not a duration-limit cancellation. Diagnose and repair the failing `pnpm test` command before changing timeouts or claiming a performance improvement.
 - Owner Linux workstation Stages 0, 1, and 3 receipts remain outstanding. GitHub-hosted final-image execution is not owner-workstation acceptance.
 - No collector version tag, candidate collector image, stable release, external deployment, target-hardware benchmark, independent off-host backup, runtime security review, or rollback drill is established by these CI runs.
+
+
+## Runtime budget and cache evidence — 2026-12-16
+
+- Exact final-image run [#49688504829](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49688504829) took 109m 43s against a 120-minute job timeout. The multi-architecture image build ran about 69m 16s; its BuildKit GHA cache import had zero layer hits, and it exported the `workstation-runner` cache in about 110 seconds.
+- Stage 0 baseline then ran about 37 minutes and failed at `pnpm test` because the runner image omitted workflow fixtures. Stage 1 and Stage 3 were not reached. The full 0/1/3 path is therefore not yet proven to fit the timeout.
+- The main workflow already imports/exports `type=gha,scope=workstation-runner`. In `Dockerfile.workstation`, expensive toolchain and dependency layers precede `COPY . /opt/resilient-delivery`; the selective `.dockerignore` change should preserve those earlier cache keys. This is a hypothesis until the next exact-main run shows actual cache hits and completes all stages.
+- Keep the 120-minute timeout and all acceptance stages. If the next run still approaches the limit, optimize the actual cache/build path or split publication and runtime validation into correlated jobs while preserving exact digest, source, provenance, and evidence binding.
