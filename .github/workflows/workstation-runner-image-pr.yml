@@ -70,6 +70,14 @@ jobs:
             BUILD_RUN_ID=${{ github.run_id }}
             BUILD_RUN_ATTEMPT=${{ github.run_attempt }}
             BUILD_RUN_URL=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Run workstation baseline and SDK tests inside the built image
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --entrypoint /bin/bash local/resilient-delivery-workstation:pr-validation -lc '
+            set -Eeuo pipefail
+            cd /opt/resilient-delivery
+            pnpm test
+          '
       - name: Verify the built image toolchain and offline dependencies
         run: |
           set -Eeuo pipefail
