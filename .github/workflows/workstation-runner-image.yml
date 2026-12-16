@@ -52,6 +52,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-source-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate immutable workstation base-image and tool lock
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/validate-workstation-image-lock.py
+          python3 scripts/validate-workstation-image-lock.py --self-test
+          python3 scripts/workstation-evidence-manifest.py --self-test
+
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -73,11 +89,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Validate immutable workstation base-image and tool lock
-        run: |
-          python3 scripts/validate-workstation-image-lock.py
-          python3 scripts/validate-workstation-image-lock.py --self-test
-          python3 scripts/workstation-evidence-manifest.py --self-test
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry
