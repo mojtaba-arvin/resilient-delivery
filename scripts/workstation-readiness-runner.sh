@@ -200,6 +200,7 @@ current_stage=""
 
 # Stage 1: isolated Compose smoke, including abrupt-stop recovery. Select an
 # ephemeral free host port so unrelated services do not cause false failures.
+current_stage="stage-1"
 free_port() {
   python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
 }
@@ -208,6 +209,7 @@ smoke_token="$(openssl rand -hex 32)"
 COMPOSE_SMOKE_NO_BUILD=1 COLLECTOR_HOST_PORT="$smoke_port" COLLECTOR_BEARER_TOKEN="$smoke_token" \
   node scripts/compose-smoke.mjs > "$evidence_dir/workstation-compose-smoke.json"
 touch "$evidence_dir/stage-1.completed"
+current_stage=""
 unset smoke_token
 
 # Stage 3: dedicated disposable Compose collector and three measured trials.
