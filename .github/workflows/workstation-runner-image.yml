@@ -52,6 +52,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+
   validate-source-lock:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -68,9 +69,17 @@ jobs:
           python3 scripts/validate-workstation-image-lock.py --self-test
           python3 scripts/workstation-evidence-manifest.py --self-test
 
-  publish:
+  build-image:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      image-digest: ${{ steps.build.outputs.digest }}
+      provenance-url: ${{ steps.attest.outputs.attestation-url }}
     steps:
       - name: Require protected main and a Gateway request for manual publication
         if: github.event_name == 'workflow_dispatch'
@@ -182,11 +191,25 @@ jobs:
                   f"Expected BuildKit SBOM and provenance OCI attestations; found {len(attestations)}."
               )
           PY
+  runtime-validation:
+    needs: build-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Log in to GitHub Container Registry for exact-digest runtime validation
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Run Stages 0, 1, and 3 against the exact final image digest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image-digest }}
           WORKSTATION_EXECUTION_CONTEXT: github-hosted-final-image-runtime-ci
         run: |
           set -Eeuo pipefail
@@ -219,12 +242,66 @@ jobs:
           path: ${{ runner.temp }}/workstation-evidence/
           if-no-files-found: warn
           retention-days: 90
+  publish-lock:
+    needs: [build-image, runtime-validation]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact-digest runtime evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: workstation-final-image-ci-evidence-\${{ github.sha }}
+          path: \${{ runner.temp }}/workstation-evidence
+      - name: Verify runtime evidence is complete and bound to this source and image digest
+        env:
+          IMAGE_NAME: ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: \${{ needs.build-image.outputs.image-digest }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/workstation-evidence"
+          test -s manifest.json
+          test -s checksums.sha256
+          sha256sum -c checksums.sha256
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          manifest = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+          expected_ref = os.environ["IMAGE_NAME"] + "@" + os.environ["IMAGE_DIGEST"]
+          execution = manifest.get("execution", {})
+          if manifest.get("status") != "passed":
+              raise SystemExit("Runtime evidence manifest is not marked passed.")
+          if manifest.get("source", {}).get("commit") != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Runtime evidence source SHA does not match this workflow run.")
+          if manifest.get("runner_image", {}).get("reference") != expected_ref:
+              raise SystemExit("Runtime evidence does not bind the exact published image digest.")
+          if execution.get("mode") != "hosted-final-image-runtime-ci":
+              raise SystemExit("Runtime evidence has an unexpected execution mode.")
+          if execution.get("completed_stages") != ["stage-0", "stage-1", "stage-3"]:
+              raise SystemExit("Runtime evidence does not contain all required completed stages.")
+          PY
+      - name: Log in to GitHub Container Registry to read the exact image digest
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: \${{ github.actor }}
+          password: \${{ secrets.GITHUB_TOKEN }}
+      - name: Pull exact image digest for immutable lock metadata
+        env:
+          IMAGE_NAME: ghcr.io/\${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: \${{ needs.build-image.outputs.image-digest }}
+        run: docker pull "$IMAGE_NAME@$IMAGE_DIGEST"
       - name: Create immutable workstation image lock and checksums
         id: lock
         env:
           IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          PROVENANCE_URL: ${{ steps.attest.outputs.attestation-url }}
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image-digest }}
+          PROVENANCE_URL: ${{ needs.build-image.outputs.provenance-url }}
           GATEWAY_REQUEST_ID: ${{ inputs.gateway_request_id || '' }}
         run: |
           set -Eeuo pipefail
