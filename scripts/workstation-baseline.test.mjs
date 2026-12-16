@@ -124,8 +124,8 @@ test("PR image validation warms the same BuildKit cache used by the main multi-a
   const workflow = await readFile(new URL("../.github/workflows/workstation-runner-image.yml", import.meta.url), "utf8");
   const prWorkflow = await readFile(new URL("../.github/workflows/workstation-runner-image-pr.yml", import.meta.url), "utf8");
   assert.ok(workflow.includes("cache-from: type=gha,scope=workstation-runner"));
-  assert.ok(prWorkflow.includes("cache-from: type=gha,scope=workstation-runner"));
-  assert.ok(prWorkflow.includes("cache-to: type=gha,mode=max,scope=workstation-runner"));
+  assert.ok(prWorkflow.includes("cache-from: type=gha,scope=workstation-runner-pr"));
+  assert.ok(prWorkflow.includes("cache-to: type=gha,mode=max,scope=workstation-runner-pr"));
 });
 
 test("dashboard build supplies a non-secret Compose interpolation token", () => {

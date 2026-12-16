@@ -65,8 +65,8 @@ jobs:
           load: true
           platforms: linux/amd64
           tags: local/resilient-delivery-workstation:pr-validation
-          cache-from: type=gha,scope=workstation-runner
-          cache-to: type=gha,mode=max,scope=workstation-runner
+          cache-from: type=gha,scope=workstation-runner-pr
+          cache-to: type=gha,mode=max,scope=workstation-runner-pr
           build-args: |
             SOURCE_COMMIT=${{ github.event.pull_request.head.sha }}
       - name: Run workstation baseline and SDK tests inside the built image
