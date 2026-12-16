@@ -5,6 +5,7 @@ on:
     types: [opened, edited, assigned, unassigned, closed, reopened, labeled, unlabeled, deleted]
   create:
   push:
+    branches: [main]
   delete:
   schedule:
     - cron: "17,47 * * * *"
