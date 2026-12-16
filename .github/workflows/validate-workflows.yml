@@ -118,7 +118,7 @@ jobs:
         if: needs.scope.outputs.validate == 'true'
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
-          "$(go env GOPATH)/bin/actionlint" -color
+          PATH="$(go env GOPATH)/bin:$PATH" python3 scripts/github-repository-bootstrap/actionlint_compat.py -color
       - name: Validate Gateway runner dispatch correlation contract
         if: needs.scope.outputs.validate == 'true'
         run: |
