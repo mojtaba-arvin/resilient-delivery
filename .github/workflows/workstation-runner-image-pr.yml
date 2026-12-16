@@ -65,11 +65,18 @@ jobs:
           load: true
           platforms: linux/amd64
           tags: local/resilient-delivery-workstation:pr-validation
+          cache-from: type=gha,scope=workstation-runner-pr
+          cache-to: type=gha,mode=max,scope=workstation-runner-pr
           build-args: |
             SOURCE_COMMIT=${{ github.event.pull_request.head.sha }}
-            BUILD_RUN_ID=${{ github.run_id }}
-            BUILD_RUN_ATTEMPT=${{ github.run_attempt }}
-            BUILD_RUN_URL=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Run workstation baseline and SDK tests inside the built image
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --entrypoint /bin/bash local/resilient-delivery-workstation:pr-validation -lc '
+            set -Eeuo pipefail
+            cd /opt/resilient-delivery
+            pnpm test
+          '
       - name: Verify the built image toolchain and offline dependencies
         run: |
           set -Eeuo pipefail

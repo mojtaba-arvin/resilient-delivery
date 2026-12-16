@@ -1,5 +1,13 @@
 .git
 .github
+!.github/
+.github/*
+!.github/workflows/
+.github/workflows/*
+!.github/workflows/workstation-runner-image.yml
+!.github/workflows/workstation-runner-image-pr.yml
+!.github/workflows/ci.yml
+!.github/workflows/release.yml
 node_modules
 **/node_modules
 **/dist
