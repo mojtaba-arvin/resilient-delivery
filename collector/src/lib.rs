@@ -537,7 +537,7 @@ fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiErro
     state
         .credentials
         .iter()
-        .find(|(digest, _)| bool::from(candidate.ct_eq(&*digest)))
+        .find(|(digest, _)| bool::from(candidate.ct_eq(digest)))
         .map(|(_, tenant_id)| tenant_id.clone())
         .ok_or(ApiError::Unauthorized)
 }
