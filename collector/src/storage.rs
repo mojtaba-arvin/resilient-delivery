@@ -690,6 +690,49 @@ mod tests {
     }
 
     #[test]
+    fn retention_and_parquet_exports_are_tenant_scoped() {
+        let directory = test_dir();
+        let database = directory.join("collector.duckdb");
+        let tenant_a_export = directory.join("tenant-a.parquet");
+        let tenant_b_export = directory.join("tenant-b.parquet");
+        let mut connection = open_store(&database).unwrap();
+        persist_batch_for_tenant(&mut connection, "tenant-a", &sample_batch()).unwrap();
+        persist_batch_for_tenant(&mut connection, "tenant-b", &sample_batch()).unwrap();
+        connection.execute(
+            "UPDATE observations SET ingested_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '10 days' WHERE tenant_id = 'tenant-a'",
+            [],
+        ).unwrap();
+
+        let pruned = prune_retention_for_tenant(&mut connection, "tenant-a", 7).unwrap();
+        assert_eq!(pruned.observations_deleted, 1);
+        let tenant_b_rows: i64 = connection.query_row(
+            "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(tenant_b_rows, 1);
+
+        export_parquet_for_tenant(&connection, "tenant-a", &tenant_a_export).unwrap();
+        export_parquet_for_tenant(&connection, "tenant-b", &tenant_b_export).unwrap();
+        let tenant_a_path = tenant_a_export.to_string_lossy().replace('\'', "''");
+        let tenant_b_path = tenant_b_export.to_string_lossy().replace('\'', "''");
+        let tenant_a_export_rows: i64 = connection.query_row(
+            &format!("SELECT COUNT(*) FROM read_parquet('{tenant_a_path}')"),
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        let tenant_b_export_rows: i64 = connection.query_row(
+            &format!("SELECT COUNT(*) FROM read_parquet('{tenant_b_path}')"),
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(tenant_a_export_rows, 0);
+        assert_eq!(tenant_b_export_rows, 1);
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn invalid_row_rolls_back_the_entire_batch() {
         let directory = test_dir();
         let database = directory.join("collector.duckdb");
