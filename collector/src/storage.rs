@@ -736,8 +736,26 @@ mod tests {
         let tenant_a_export = directory.join("tenant-a.parquet");
         let tenant_b_export = directory.join("tenant-b.parquet");
         let mut connection = open_store(&database).unwrap();
-        persist_batch_for_tenant(&mut connection, "tenant-a", &sample_batch()).unwrap();
-        persist_batch_for_tenant(&mut connection, "tenant-b", &sample_batch()).unwrap();
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-a",
+                &sample_batch(),
+                Some(("tenant-a-key", "digest-a")),
+            )
+            .unwrap(),
+            PersistOutcome::Inserted
+        );
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-b",
+                &sample_batch(),
+                Some(("tenant-b-key", "digest-b")),
+            )
+            .unwrap(),
+            PersistOutcome::Inserted
+        );
         connection.execute(
             "UPDATE observations SET ingested_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '10 days' WHERE tenant_id = 'tenant-a'",
             [],
@@ -753,6 +771,23 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tenant_b_rows, 1);
+
+        let tenant_a_receipts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = 'tenant-a'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_receipts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = 'tenant-b'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(tenant_a_receipts, 0);
+        assert_eq!(tenant_b_receipts, 1);
 
         export_parquet_for_tenant(&connection, "tenant-a", &tenant_a_export).unwrap();
         export_parquet_for_tenant(&connection, "tenant-b", &tenant_b_export).unwrap();
