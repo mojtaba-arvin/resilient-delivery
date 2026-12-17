@@ -130,24 +130,34 @@ struct AppState {
     sender: mpsc::Sender<QueuedBatch>,
     limiter: Arc<Mutex<HashMap<[u8; 32], TokenBucket>>>,
     metrics: Arc<CollectorMetrics>,
+    tenant_metrics: Arc<Mutex<HashMap<String, Arc<CollectorMetrics>>>>,
     rate_capacity: f64,
     rate_per_second: f64,
 }
 
 impl AppState {
-    fn snapshot(&self) -> MetricsSnapshot {
+    fn metrics_for(&self, tenant_id: &str) -> Arc<CollectorMetrics> {
+        let mut metrics = self.tenant_metrics.lock().expect("tenant metrics lock poisoned");
+        metrics.entry(tenant_id.to_owned())
+            .or_insert_with(|| Arc::new(CollectorMetrics::default()))
+            .clone()
+    }
+
+    fn snapshot(&self, tenant_id: &str) -> MetricsSnapshot {
+        let metrics = self.metrics_for(tenant_id);
         let load = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         MetricsSnapshot {
-            requests_total: load(&self.metrics.requests_total),
-            batches_committed_total: load(&self.metrics.batches_committed_total),
-            events_committed_total: load(&self.metrics.events_committed_total),
-            batches_deduplicated_total: load(&self.metrics.batches_deduplicated_total),
-            auth_failures_total: load(&self.metrics.auth_failures_total),
-            invalid_batches_total: load(&self.metrics.invalid_batches_total),
-            rate_limited_total: load(&self.metrics.rate_limited_total),
-            queue_rejected_total: load(&self.metrics.queue_rejected_total),
-            storage_errors_total: load(&self.metrics.storage_errors_total),
-            idempotency_conflicts_total: load(&self.metrics.idempotency_conflicts_total),
+            requests_total: load(&metrics.requests_total),
+            batches_committed_total: load(&metrics.batches_committed_total),
+            events_committed_total: load(&metrics.events_committed_total),
+            batches_deduplicated_total: load(&metrics.batches_deduplicated_total),
+            // Failed credentials cannot be attributed to a tenant safely.
+            auth_failures_total: 0,
+            invalid_batches_total: load(&metrics.invalid_batches_total),
+            rate_limited_total: load(&metrics.rate_limited_total),
+            queue_rejected_total: load(&metrics.queue_rejected_total),
+            storage_errors_total: load(&metrics.storage_errors_total),
+            idempotency_conflicts_total: load(&metrics.idempotency_conflicts_total),
             queue_capacity: self.sender.max_capacity(),
             queue_available: self.sender.capacity(),
         }
@@ -259,6 +269,7 @@ pub fn router_with_tokens_and_limits(
         sender,
         limiter: Arc::new(Mutex::new(HashMap::new())),
         metrics: Arc::new(CollectorMetrics::default()),
+        tenant_metrics: Arc::new(Mutex::new(HashMap::new())),
         rate_capacity,
         rate_per_second,
     };
@@ -277,7 +288,6 @@ async fn ingest(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, (StatusCode, &'static str)> {
-    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
     let (tenant_digest, tenant_id) = match authenticate(&state, &headers) {
         Ok(identity) => identity,
         Err(error) => {
@@ -288,19 +298,19 @@ async fn ingest(
             return Err(error.response());
         }
     };
+    let metrics = state.metrics_for(&tenant_id);
+    metrics.requests_total.fetch_add(1, Ordering::Relaxed);
     let batch: TelemetryBatch = match serde_json::from_slice(&body) {
         Ok(batch) => batch,
         Err(_) => {
-            state
-                .metrics
+            metrics
                 .invalid_batches_total
                 .fetch_add(1, Ordering::Relaxed);
             return Err(ApiError::BadRequest.response());
         }
     };
     if batch.validate().is_err() {
-        state
-            .metrics
+        metrics
             .invalid_batches_total
             .fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::BadRequest.response());
@@ -336,8 +346,7 @@ async fn ingest(
         })
         .unwrap_or(false);
     if !allowed {
-        state
-            .metrics
+        metrics
             .rate_limited_total
             .fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::TooManyRequests.response());
@@ -354,8 +363,7 @@ async fn ingest(
         })
         .is_err()
     {
-        state
-            .metrics
+        metrics
             .queue_rejected_total
             .fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::Unavailable.response());
@@ -363,33 +371,28 @@ async fn ingest(
 
     match committed.await {
         Ok(Ok(PersistOutcome::Inserted)) => {
-            state
-                .metrics
+            metrics
                 .batches_committed_total
                 .fetch_add(1, Ordering::Relaxed);
-            state
-                .metrics
+            metrics
                 .events_committed_total
                 .fetch_add(event_count, Ordering::Relaxed);
             Ok(StatusCode::ACCEPTED)
         }
         Ok(Ok(PersistOutcome::Duplicate)) => {
-            state
-                .metrics
+            metrics
                 .batches_deduplicated_total
                 .fetch_add(1, Ordering::Relaxed);
             Ok(StatusCode::ACCEPTED)
         }
         Ok(Err(CommitError::IdempotencyConflict)) => {
-            state
-                .metrics
+            metrics
                 .idempotency_conflicts_total
                 .fetch_add(1, Ordering::Relaxed);
             Err(ApiError::IdempotencyConflict.response())
         }
         Ok(Err(CommitError::Storage)) | Err(_) => {
-            state
-                .metrics
+            metrics
                 .storage_errors_total
                 .fetch_add(1, Ordering::Relaxed);
             Err(ApiError::Unavailable.response())
@@ -401,8 +404,8 @@ async fn metrics(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<MetricsSnapshot>, (StatusCode, &'static str)> {
-    authenticate(&state, &headers).map_err(ApiError::response)?;
-    Ok(Json(state.snapshot()))
+    let (_, tenant_id) = authenticate(&state, &headers).map_err(ApiError::response)?;
+    Ok(Json(state.snapshot(&tenant_id)))
 }
 
 fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<([u8; 32], String), ApiError> {
