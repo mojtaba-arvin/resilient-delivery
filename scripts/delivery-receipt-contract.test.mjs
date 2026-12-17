@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { applyReceiptUpdate, validateReceipt } from "./delivery-receipt-contract.mjs";
 
@@ -63,4 +64,26 @@ test("rejects unknown states, unsafe fields, malformed timestamps, and illegal t
   assert.throws(() => validateReceipt(update(base, { payload: "must-not-be-captured" })), /unknown field/);
   assert.throws(() => validateReceipt(update(base, { updated_at: "not-a-date" })), /invalid updated_at/);
   assert.throws(() => applyReceiptUpdate(base, update(base, { revision: 2, status: "delivered", attempt_count: 1 })), /illegal transition/);
+});
+
+
+test("validates the published receipt examples and lifecycle sequences", async () => {
+  const examples = JSON.parse(await readFile(new URL("../spec/examples/delivery-receipt-v1.json", import.meta.url), "utf8"));
+  assert.equal(examples.schema_version, 1);
+  for (const receipt of examples.scenarios.success) validateReceipt(receipt);
+  for (const receipt of examples.scenarios.retry) validateReceipt(receipt);
+  validateReceipt(examples.scenarios.permanent_failure);
+  validateReceipt(examples.scenarios.expiry);
+  validateReceipt(examples.scenarios.duplicate_acknowledgement);
+  validateReceipt(examples.scenarios.ambiguous_transport_outcome);
+  for (let index = 1; index < examples.scenarios.success.length; index += 1) {
+    assert.equal(applyReceiptUpdate(examples.scenarios.success[index - 1], examples.scenarios.success[index]).outcome, "applied");
+  }
+  for (let index = 1; index < examples.scenarios.retry.length; index += 1) {
+    assert.equal(applyReceiptUpdate(examples.scenarios.retry[index - 1], examples.scenarios.retry[index]).outcome, "applied");
+  }
+  const duplicate = examples.scenarios.duplicate_acknowledgement;
+  assert.equal(applyReceiptUpdate(duplicate, structuredClone(duplicate)).outcome, "duplicate");
+  const stale = { ...duplicate, revision: 1, status: "queued", attempt_count: 0 };
+  assert.equal(applyReceiptUpdate(duplicate, stale).outcome, "stale");
 });
