@@ -144,8 +144,12 @@ struct AppState {
 
 impl AppState {
     fn metrics_for(&self, tenant_id: &str) -> Arc<CollectorMetrics> {
-        let mut metrics = self.tenant_metrics.lock().expect("tenant metrics lock poisoned");
-        metrics.entry(tenant_id.to_owned())
+        let mut metrics = self
+            .tenant_metrics
+            .lock()
+            .expect("tenant metrics lock poisoned");
+        metrics
+            .entry(tenant_id.to_owned())
             .or_insert_with(|| Arc::new(CollectorMetrics::default()))
             .clone()
     }
@@ -242,18 +246,36 @@ pub fn router_with_tokens_and_limits(
     rate_capacity: f64,
     rate_per_second: f64,
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
-    let credentials = tokens.iter().enumerate().map(|(index, token)| TenantCredential {
-        tenant_id: if tokens.len() == 1 { "legacy".to_owned() } else { format!("tenant-{index}") },
-        token: token.clone(),
-    }).collect::<Vec<_>>();
-    router_with_tenant_credentials_and_limits(&credentials, queue_capacity, rate_capacity, rate_per_second)
+    let credentials = tokens
+        .iter()
+        .enumerate()
+        .map(|(index, token)| TenantCredential {
+            tenant_id: if tokens.len() == 1 {
+                "legacy".to_owned()
+            } else {
+                format!("tenant-{index}")
+            },
+            token: token.clone(),
+        })
+        .collect::<Vec<_>>();
+    router_with_tenant_credentials_and_limits(
+        &credentials,
+        queue_capacity,
+        rate_capacity,
+        rate_per_second,
+    )
 }
 
 pub fn router_with_tenant_credentials(
     credentials: &[TenantCredential],
     queue_capacity: usize,
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
-    router_with_tenant_credentials_and_limits(credentials, queue_capacity, RATE_CAPACITY, RATE_PER_SECOND)
+    router_with_tenant_credentials_and_limits(
+        credentials,
+        queue_capacity,
+        RATE_CAPACITY,
+        RATE_PER_SECOND,
+    )
 }
 
 pub fn router_with_tenant_credentials_and_limits(
@@ -264,14 +286,23 @@ pub fn router_with_tenant_credentials_and_limits(
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
     assert!(rate_capacity.is_finite() && (1.0..=1_000_000.0).contains(&rate_capacity));
     assert!(rate_per_second.is_finite() && (0.01..=1_000_000.0).contains(&rate_per_second));
-    assert!(!credentials.is_empty(), "at least one tenant credential is required");
-    assert!(credentials.len() <= MAX_TENANT_TOKENS, "tenant credential count exceeds configured safety limit");
+    assert!(
+        !credentials.is_empty(),
+        "at least one tenant credential is required"
+    );
+    assert!(
+        credentials.len() <= MAX_TENANT_TOKENS,
+        "tenant credential count exceeds configured safety limit"
+    );
 
     let mut token_digests = Vec::with_capacity(credentials.len());
     for credential in credentials {
         assert!(!credential.tenant_id.is_empty()
             && credential.tenant_id.len() <= 128
-            && credential.tenant_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)),
+            && credential
+                .tenant_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)),
             "tenant IDs must be 1-128 ASCII letters, digits, '.', '_' or '-'");
         assert!(!credential.token.is_empty(), "tenant tokens must not be empty");
         token_digests.push(Sha256::digest(credential.token.as_bytes()).into());
@@ -279,8 +310,15 @@ pub fn router_with_tenant_credentials_and_limits(
     let mut unique = token_digests.clone();
     unique.sort_unstable();
     unique.dedup();
-    assert_eq!(unique.len(), token_digests.len(), "collector tokens must be unique");
-    let credential_map = token_digests.into_iter().zip(credentials.iter().map(|c| c.tenant_id.clone())).collect();
+    assert_eq!(
+        unique.len(),
+        token_digests.len(),
+        "collector tokens must be unique"
+    );
+    let credential_map = token_digests
+        .into_iter()
+        .zip(credentials.iter().map(|credential| credential.tenant_id.clone()))
+        .collect();
 
     let (sender, receiver) = mpsc::channel(queue_capacity.max(1));
     let state = AppState {
@@ -511,7 +549,10 @@ mod tests {
             .await
             .expect("tenant A batch was not queued")
             .unwrap();
-        queued.acknowledgement.send(Ok(PersistOutcome::Inserted)).unwrap();
+        queued
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
         assert_eq!(ingest.await.unwrap(), StatusCode::ACCEPTED);
 
         let metrics_request = |token: &'static str| {
@@ -521,11 +562,18 @@ mod tests {
                 .body(Body::empty())
                 .unwrap()
         };
-        let tenant_a = app.clone().oneshot(metrics_request("tenant-a-secret")).await.unwrap();
+        let tenant_a = app
+            .clone()
+            .oneshot(metrics_request("tenant-a-secret"))
+            .await
+            .unwrap();
         let tenant_a: serde_json::Value = serde_json::from_slice(
             &axum::body::to_bytes(tenant_a.into_body(), usize::MAX).await.unwrap(),
         ).unwrap();
-        let tenant_b = app.oneshot(metrics_request("tenant-b-secret")).await.unwrap();
+        let tenant_b = app
+            .oneshot(metrics_request("tenant-b-secret"))
+            .await
+            .unwrap();
         let tenant_b: serde_json::Value = serde_json::from_slice(
             &axum::body::to_bytes(tenant_b.into_body(), usize::MAX).await.unwrap(),
         ).unwrap();
