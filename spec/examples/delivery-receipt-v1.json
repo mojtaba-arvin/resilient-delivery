@@ -14,7 +14,8 @@
         "updated_at": "2026-12-17T00:00:00Z",
         "expires_at": "2026-12-18T00:00:00Z",
         "attempt_count": 0,
-        "retry_count": 0
+        "retry_count": 0,
+        "schema_version": 1
       },
       {
         "revision": 2,
@@ -28,7 +29,8 @@
         "updated_at": "2026-12-17T00:00:01Z",
         "expires_at": "2026-12-18T00:00:00Z",
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "schema_version": 1
       },
       {
         "revision": 3,
@@ -42,7 +44,8 @@
         "updated_at": "2026-12-17T00:00:02Z",
         "expires_at": "2026-12-18T00:00:00Z",
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "schema_version": 1
       },
       {
         "revision": 4,
@@ -56,7 +59,8 @@
         "updated_at": "2026-12-17T00:00:03Z",
         "expires_at": "2026-12-18T00:00:00Z",
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "schema_version": 1
       }
     ],
     "retry": [
@@ -72,7 +76,8 @@
         "updated_at": "2026-12-17T00:10:00Z",
         "expires_at": "2026-12-18T00:00:00Z",
         "attempt_count": 0,
-        "retry_count": 0
+        "retry_count": 0,
+        "schema_version": 1
       },
       {
         "revision": 2,
@@ -86,7 +91,8 @@
         "updated_at": "2026-12-17T00:10:01Z",
         "expires_at": "2026-12-18T00:00:00Z",
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "schema_version": 1
       },
       {
         "revision": 3,
@@ -100,7 +106,8 @@
         "updated_at": "2026-12-17T00:10:05Z",
         "expires_at": "2026-12-18T00:00:00Z",
         "attempt_count": 2,
-        "retry_count": 1
+        "retry_count": 1,
+        "schema_version": 1
       }
     ],
     "permanent_failure": {
@@ -119,7 +126,8 @@
       "failure": {
         "category": "consumer",
         "code": "DESTINATION_REJECTED"
-      }
+      },
+      "schema_version": 1
     },
     "expiry": {
       "revision": 2,
@@ -133,7 +141,8 @@
       "updated_at": "2026-12-17T00:00:00Z",
       "expires_at": "2026-12-17T00:00:00Z",
       "attempt_count": 0,
-      "retry_count": 0
+      "retry_count": 0,
+      "schema_version": 1
     },
     "duplicate_acknowledgement": {
       "revision": 2,
@@ -147,7 +156,8 @@
       "updated_at": "2026-12-17T00:30:01Z",
       "expires_at": "2026-12-18T00:00:00Z",
       "attempt_count": 1,
-      "retry_count": 0
+      "retry_count": 0,
+      "schema_version": 1
     },
     "ambiguous_transport_outcome": {
       "revision": 2,
@@ -161,7 +171,8 @@
       "updated_at": "2026-12-17T00:40:03Z",
       "expires_at": "2026-12-18T00:00:00Z",
       "attempt_count": 1,
-      "retry_count": 0
+      "retry_count": 0,
+      "schema_version": 1
     }
   }
 }
