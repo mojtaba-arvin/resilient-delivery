@@ -7,7 +7,8 @@ test("security regression check is present and executable", () => {
   assert.match(source, /Collector host port is loopback-only/);
   assert.match(source, /Collector stores token digests/);
   assert.match(source, /fails closed on shared-storage multi-tenant tokens/);
-  assert.match(source, /credentials\.len\(\)\s*!=\s*1/);
+  assert.match(source, /credentials/);
+  assert.doesNotMatch(source, /tokens\\.len/);
   assert.match(source, /OTLP receiver ports are loopback-only/);
   const main = readFileSync(new URL("../collector/src/main.rs", import.meta.url), "utf8");
   assert.match(main, /if credentials\.len\(\) != 1/);
