@@ -730,27 +730,33 @@ mod tests {
 
         let pruned = prune_retention_for_tenant(&mut connection, "tenant-a", 7).unwrap();
         assert_eq!(pruned.observations_deleted, 1);
-        let tenant_b_rows: i64 = connection.query_row(
-            "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'",
-            [],
-            |row| row.get(0),
-        ).unwrap();
+        let tenant_b_rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(tenant_b_rows, 1);
 
         export_parquet_for_tenant(&connection, "tenant-a", &tenant_a_export).unwrap();
         export_parquet_for_tenant(&connection, "tenant-b", &tenant_b_export).unwrap();
         let tenant_a_path = tenant_a_export.to_string_lossy().replace('\'', "''");
         let tenant_b_path = tenant_b_export.to_string_lossy().replace('\'', "''");
-        let tenant_a_export_rows: i64 = connection.query_row(
-            &format!("SELECT COUNT(*) FROM read_parquet('{tenant_a_path}')"),
-            [],
-            |row| row.get(0),
-        ).unwrap();
-        let tenant_b_export_rows: i64 = connection.query_row(
-            &format!("SELECT COUNT(*) FROM read_parquet('{tenant_b_path}')"),
-            [],
-            |row| row.get(0),
-        ).unwrap();
+        let tenant_a_export_rows: i64 = connection
+            .query_row(
+                &format!("SELECT COUNT(*) FROM read_parquet('{tenant_a_path}')"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_export_rows: i64 = connection
+            .query_row(
+                &format!("SELECT COUNT(*) FROM read_parquet('{tenant_b_path}')"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(tenant_a_export_rows, 0);
         assert_eq!(tenant_b_export_rows, 1);
         drop(connection);
