@@ -235,6 +235,7 @@ jobs:
 
   container-image:
     needs: [web-sdk, rust-collector, change-scope]
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: read
