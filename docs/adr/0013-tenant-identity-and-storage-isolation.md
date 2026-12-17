@@ -1,6 +1,6 @@
 # ADR 0013: Tenant identity and shared-storage isolation boundary
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Issue: #245
 
