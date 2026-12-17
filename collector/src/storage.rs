@@ -407,6 +407,13 @@ mod tests {
                 );
                 INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status)
                 VALUES (1, 2, 'success', 17, 200);
+                CREATE TABLE batch_receipts (
+                    idempotency_key VARCHAR PRIMARY KEY,
+                    payload_sha256 VARCHAR NOT NULL,
+                    accepted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO batch_receipts (idempotency_key, payload_sha256)
+                VALUES ('legacy-key', 'legacy-digest');
                 CHECKPOINT;",
                 )
                 .unwrap();
@@ -431,7 +438,15 @@ mod tests {
             observations, 1,
             "legacy observations must survive migration"
         );
-        assert_eq!(receipts, 0, "new receipt table starts empty");
+        assert_eq!(receipts, 1, "legacy receipt must survive migration");
+        let legacy_tenant: String = migrated
+            .query_row(
+                "SELECT tenant_id FROM batch_receipts WHERE idempotency_key = 'legacy-key'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_tenant, "legacy");
 
         assert_eq!(
             persist_batch_idempotent(
