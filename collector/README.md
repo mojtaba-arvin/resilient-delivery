@@ -9,7 +9,8 @@ The collector is a privacy-minimized ingestion service backed by a durable DuckD
 - Unknown fields are rejected. Event batches contain 1–100 observations.
 - Request bodies are limited to 64 KiB.
 - `Authorization: Bearer <token>` is mandatory. Configure one `COLLECTOR_TENANT_CREDENTIALS` JSON array entry with a stable `tenant_id` and a token of at least 32 characters, for example `[{"tenant_id":"customer-a","token":"<32+ character secret>"}]`. The legacy `COLLECTOR_BEARER_TOKEN` and one-entry `COLLECTOR_TENANT_TOKENS` settings remain supported and map to tenant `legacy`. Startup fails closed if more than one credential is configured.
-- A bounded queue (256 batches by default) applies immediate backpressure when full.
+- A bounded shared queue (256 batches by default) applies immediate backpressure when full. In the tenant-aware router, each distinct tenant also receives a bounded admission share (`ceil(queue capacity / configured tenant count)`); one tenant cannot occupy the entire queue. A permit is released only when its queued batch is dropped after commit/failure, including worker shutdown.
+- Authenticated `/metrics` exposes only the caller's tenant counters and its own queue quota/occupancy; it does not expose global queue capacity or other tenants' pending work.
 - Optional `Idempotency-Key` values (1–128 visible ASCII characters) make retries safe: the collector stores the key and SHA-256 digest of the exact request bytes in the same DuckDB transaction as the observations.
 - Optional retention pruning removes only the configured tenant's old observations and idempotency receipts in one transaction. Configure `COLLECTOR_RETENTION_DAYS`; zero (default) disables pruning.
 
