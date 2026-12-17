@@ -85,7 +85,9 @@ pub fn open_store(
 fn validate_tenant_id(tenant_id: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if tenant_id.is_empty()
         || tenant_id.len() > 128
-        || !tenant_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+        || !tenant_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
     {
         return Err("tenant_id must be 1-128 ASCII letters, digits, '.', '_' or '-'".into());
     }
