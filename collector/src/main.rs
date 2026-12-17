@@ -1,5 +1,5 @@
 use resilient_delivery_collector::{
-    export_parquet, open_store, persist_batch_idempotent_for_tenant, prune_retention,
+    export_parquet_for_tenant, open_store, persist_batch_idempotent_for_tenant, prune_retention_for_tenant,
     router_with_tokens_and_limits, CommitError, IdempotencyConflict, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
@@ -76,7 +76,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Open and initialize durable storage before accepting traffic.
     let mut connection = open_store(&database_path)?;
     if retention_days > 0 {
-        prune_retention(&mut connection, retention_days)?;
+        prune_retention_for_tenant(&mut connection, "legacy", retention_days)?;
     }
     let rate_capacity: f64 = env::var("COLLECTOR_RATE_CAPACITY")
         .unwrap_or_else(|_| "30".into())
@@ -104,7 +104,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let mut last_retention = Instant::now();
         while let Some(queued) = queue.blocking_recv() {
             if retention_days > 0 && last_retention.elapsed() >= Duration::from_secs(3600) {
-                if prune_retention(&mut connection, retention_days).is_err() {
+                if prune_retention_for_tenant(&mut connection, "legacy", retention_days).is_err() {
                     eprintln!("collector retention maintenance failed");
                 }
                 last_retention = Instant::now();
@@ -127,9 +127,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let _ = queued.acknowledgement.send(acknowledgement);
         }
         if retention_days > 0 {
-            prune_retention(&mut connection, retention_days)?;
+            prune_retention_for_tenant(&mut connection, "legacy", retention_days)?;
         }
-        export_parquet(&connection, &parquet_path)?;
+        export_parquet_for_tenant(&connection, "legacy", &parquet_path)?;
         Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
     });
 
