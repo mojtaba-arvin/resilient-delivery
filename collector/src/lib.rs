@@ -476,6 +476,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn metrics_are_scoped_to_the_authenticated_tenant() {
+        let tokens = vec!["tenant-a-secret".to_owned(), "tenant-b-secret".to_owned()];
+        let (app, mut rx) = router_with_tokens(&tokens, 4);
+        let ingest = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_token(batch(), "tenant-a-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let queued = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("tenant A batch was not queued")
+            .unwrap();
+        queued.acknowledgement.send(Ok(PersistOutcome::Inserted)).unwrap();
+        assert_eq!(ingest.await.unwrap(), StatusCode::ACCEPTED);
+
+        let metrics_request = |token: &'static str| {
+            Request::builder()
+                .uri("/metrics")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap()
+        };
+        let tenant_a = app.clone().oneshot(metrics_request("tenant-a-secret")).await.unwrap();
+        let tenant_a: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_a.into_body(), usize::MAX).await.unwrap(),
+        ).unwrap();
+        let tenant_b = app.oneshot(metrics_request("tenant-b-secret")).await.unwrap();
+        let tenant_b: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_b.into_body(), usize::MAX).await.unwrap(),
+        ).unwrap();
+
+        assert_eq!(tenant_a["batches_committed_total"], 1);
+        assert_eq!(tenant_a["events_committed_total"], 1);
+        assert_eq!(tenant_b["batches_committed_total"], 0);
+        assert_eq!(tenant_b["events_committed_total"], 0);
+    }
+
+    #[tokio::test]
     async fn rejects_missing_or_invalid_credentials() {
         let (app, _rx) = router("test-secret", 4);
         let missing = Request::builder()
