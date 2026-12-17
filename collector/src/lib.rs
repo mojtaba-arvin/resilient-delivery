@@ -380,7 +380,9 @@ pub fn router_with_tenant_credentials_and_limits(
         metrics: Arc::new(CollectorMetrics::default()),
         tenant_metrics: Arc::new(Mutex::new(HashMap::new())),
         pending: Arc::new(Mutex::new(HashMap::new())),
-        per_tenant_queue_capacity: queue_capacity.max(1).div_ceil(
+        // Include the single item held by the storage worker in each
+        // tenant's bounded in-flight share, in addition to channel capacity.
+        per_tenant_queue_capacity: queue_capacity.max(1).saturating_add(1).div_ceil(
             credentials
                 .iter()
                 .map(|credential| credential.tenant_id.as_str())
@@ -810,7 +812,7 @@ mod tests {
                 token: "tenant-b-secret".to_owned(),
             },
         ];
-        let (app, mut rx) = router_with_tenant_credentials(&credentials, 4);
+        let (app, mut rx) = router_with_tenant_credentials(&credentials, 3);
 
         let first_a = tokio::spawn({
             let app = app.clone();
