@@ -675,6 +675,130 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn concurrent_authenticated_tenants_persist_isolated_rows_and_receipts() {
+        let directory = std::env::temp_dir().join(format!(
+            "resilient-delivery-shared-tenant-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = directory.join("shared.duckdb");
+        let connection = open_store(&database).unwrap();
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: "tenant-a-secret".to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-b".to_owned(),
+                token: "tenant-b-secret".to_owned(),
+            },
+        ];
+        let (app, mut rx) = router_with_tenant_credentials(&credentials, 8);
+        let worker = tokio::task::spawn_blocking(move || {
+            let mut connection = connection;
+            while let Some(queued) = rx.blocking_recv() {
+                let idempotency = queued
+                    .idempotency
+                    .as_ref()
+                    .map(|(key, digest)| (key.as_str(), digest.as_str()));
+                let result = persist_batch_idempotent_for_tenant(
+                    &mut connection,
+                    &queued.tenant_id,
+                    &queued.batch,
+                    idempotency,
+                );
+                let acknowledgement = match result {
+                    Ok(outcome) => Ok(outcome),
+                    Err(error) if error.downcast_ref::<IdempotencyConflict>().is_some() => {
+                        Err(CommitError::IdempotencyConflict)
+                    }
+                    Err(_) => Err(CommitError::Storage),
+                };
+                let _ = queued.acknowledgement.send(acknowledgement);
+            }
+        });
+
+        let request_with_shared_key = |token: &'static str| {
+            Request::builder()
+                .method("POST")
+                .uri("/v1/telemetry/batches")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header("idempotency-key", "shared-key")
+                .body(Body::from(batch()))
+                .unwrap()
+        };
+        let tenant_a = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_shared_key("tenant-a-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let tenant_b = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_shared_key("tenant-b-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        assert_eq!(tenant_a.await.unwrap(), StatusCode::ACCEPTED);
+        assert_eq!(tenant_b.await.unwrap(), StatusCode::ACCEPTED);
+
+        let replay_a = app
+            .clone()
+            .oneshot(request_with_shared_key("tenant-a-secret"))
+            .await
+            .unwrap();
+        assert_eq!(replay_a.status(), StatusCode::ACCEPTED);
+        drop(app);
+        worker.await.unwrap();
+
+        let connection = open_store(&database).unwrap();
+        let tenant_a_rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-a'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_a_receipts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = 'tenant-a' AND idempotency_key = 'tenant-a:shared-key'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_receipts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = 'tenant-b' AND idempotency_key = 'tenant-b:shared-key'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(tenant_a_rows, 1, "tenant A replay must not duplicate rows");
+        assert_eq!(tenant_b_rows, 1);
+        assert_eq!(tenant_a_receipts, 1);
+        assert_eq!(tenant_b_receipts, 1);
+        drop(connection);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
     async fn queue_admission_is_bounded_per_tenant_and_metrics_hide_global_load() {
         let credentials = vec![
             TenantCredential {
