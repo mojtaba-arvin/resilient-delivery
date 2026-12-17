@@ -690,10 +690,18 @@ mod tests {
         .is_err());
 
         let tenant_a_rows: i64 = connection
-            .query_row("SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-a'", [], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-a'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         let tenant_b_rows: i64 = connection
-            .query_row("SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'", [], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         let receipt_count: i64 = connection
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
