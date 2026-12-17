@@ -228,18 +228,27 @@ pub fn prune_retention(
     connection: &mut Connection,
     retention_days: u32,
 ) -> Result<RetentionSummary, Box<dyn std::error::Error + Send + Sync>> {
+    prune_retention_for_tenant(connection, "legacy", retention_days)
+}
+
+pub fn prune_retention_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    retention_days: u32,
+) -> Result<RetentionSummary, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
     if !(1..=36_500).contains(&retention_days) {
         return Err("retention_days must be between 1 and 36500".into());
     }
     let interval = format!("INTERVAL '{retention_days} days'");
     let transaction = connection.transaction()?;
     let observations_deleted = transaction.execute(
-        &format!("DELETE FROM observations WHERE ingested_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
-        [],
+        &format!("DELETE FROM observations WHERE tenant_id = ? AND ingested_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
+        params![tenant_id],
     )?;
     let receipts_deleted = transaction.execute(
-        &format!("DELETE FROM batch_receipts WHERE accepted_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
-        [],
+        &format!("DELETE FROM batch_receipts WHERE tenant_id = ? AND accepted_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
+        params![tenant_id],
     )?;
     transaction.commit()?;
     connection.execute_batch("CHECKPOINT;")?;
@@ -303,6 +312,15 @@ pub fn export_parquet(
     connection: &Connection,
     destination: impl AsRef<Path>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    export_parquet_for_tenant(connection, "legacy", destination)
+}
+
+pub fn export_parquet_for_tenant(
+    connection: &Connection,
+    tenant_id: &str,
+    destination: impl AsRef<Path>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
     let destination = destination.as_ref();
     if let Some(parent) = destination
         .parent()
@@ -317,7 +335,7 @@ pub fn export_parquet(
 
     let escaped = temporary.to_string_lossy().replace('\'', "''");
     let sql = format!(
-        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations ORDER BY tenant_id, ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations WHERE tenant_id = '{tenant_id}' ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
     );
     connection.execute_batch(&sql)?;
     File::open(&temporary)?.sync_all()?;
