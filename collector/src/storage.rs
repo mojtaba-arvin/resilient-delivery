@@ -37,7 +37,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 1 {
+    if current_version > 2 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -56,16 +56,55 @@ pub fn open_store(
             [],
         )?;
     }
+    if current_version < 2 {
+        transaction.execute_batch(
+            "ALTER TABLE observations ADD COLUMN tenant_id VARCHAR NOT NULL DEFAULT 'legacy';
+             CREATE TABLE batch_receipts_v2 (
+                 tenant_id VARCHAR NOT NULL,
+                 idempotency_key VARCHAR NOT NULL,
+                 payload_sha256 VARCHAR NOT NULL,
+                 accepted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 PRIMARY KEY (tenant_id, idempotency_key)
+             );
+             INSERT INTO batch_receipts_v2 (tenant_id, idempotency_key, payload_sha256, accepted_at)
+                 SELECT 'legacy', idempotency_key, payload_sha256, accepted_at FROM batch_receipts;
+             DROP TABLE batch_receipts;
+             ALTER TABLE batch_receipts_v2 RENAME TO batch_receipts;",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (2)",
+            [],
+        )?;
+    }
     transaction.commit()?;
     Ok(connection)
 }
 
 /// Commits a complete batch in one DuckDB transaction. The caller acknowledges
 /// the HTTP request only after this function returns successfully.
+fn validate_tenant_id(tenant_id: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if tenant_id.is_empty()
+        || tenant_id.len() > 128
+        || !tenant_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    {
+        return Err("tenant_id must be 1-128 ASCII letters, digits, '.', '_' or '-'".into());
+    }
+    Ok(())
+}
+
 pub fn persist_batch(
     connection: &mut Connection,
     batch: &TelemetryBatch,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_for_tenant(connection, "legacy", batch)
+}
+
+pub fn persist_batch_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
     let transaction = connection.transaction()?;
     for event in &batch.events {
         let outcome = match event.outcome {
@@ -74,14 +113,15 @@ pub fn persist_batch(
             Outcome::HttpError => "http_error",
         };
         transaction.execute(
-            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
+             VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
                 outcome,
                 event.duration_ms,
-                event.status
+                event.status,
+                tenant_id
             ],
         )?;
     }
@@ -114,18 +154,28 @@ pub fn persist_batch_idempotent(
     batch: &TelemetryBatch,
     idempotency: Option<(&str, &str)>,
 ) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_idempotent_for_tenant(connection, "legacy", batch, idempotency)
+}
+
+pub fn persist_batch_idempotent_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    idempotency: Option<(&str, &str)>,
+) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
     let transaction = connection.transaction()?;
 
     if let Some((key, payload_sha256)) = idempotency {
         let count: i64 = transaction.query_row(
-            "SELECT COUNT(*) FROM batch_receipts WHERE idempotency_key = ?",
-            params![key],
+            "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = ? AND idempotency_key = ?",
+            params![tenant_id, key],
             |row| row.get(0),
         )?;
         if count > 0 {
             let existing: String = transaction.query_row(
-                "SELECT payload_sha256 FROM batch_receipts WHERE idempotency_key = ?",
-                params![key],
+                "SELECT payload_sha256 FROM batch_receipts WHERE tenant_id = ? AND idempotency_key = ?",
+                params![tenant_id, key],
                 |row| row.get(0),
             )?;
             if existing != payload_sha256 {
@@ -142,22 +192,23 @@ pub fn persist_batch_idempotent(
             Outcome::HttpError => "http_error",
         };
         transaction.execute(
-            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
+             VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
                 outcome,
                 event.duration_ms,
-                event.status
+                event.status,
+                tenant_id
             ],
         )?;
     }
 
     if let Some((key, payload_sha256)) = idempotency {
         transaction.execute(
-            "INSERT INTO batch_receipts (idempotency_key, payload_sha256) VALUES (?, ?)",
-            params![key, payload_sha256],
+            "INSERT INTO batch_receipts (tenant_id, idempotency_key, payload_sha256) VALUES (?, ?, ?)",
+            params![tenant_id, key, payload_sha256],
         )?;
     }
 
@@ -266,7 +317,7 @@ pub fn export_parquet(
 
     let escaped = temporary.to_string_lossy().replace('\'', "''");
     let sql = format!(
-        "COPY (SELECT schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations ORDER BY tenant_id, ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
     );
     connection.execute_batch(&sql)?;
     File::open(&temporary)?.sync_all()?;
@@ -355,7 +406,7 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
