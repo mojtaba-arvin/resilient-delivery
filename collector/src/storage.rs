@@ -760,6 +760,10 @@ mod tests {
             "UPDATE observations SET ingested_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '10 days' WHERE tenant_id = 'tenant-a'",
             [],
         ).unwrap();
+        connection.execute(
+            "UPDATE batch_receipts SET accepted_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '10 days' WHERE tenant_id = 'tenant-a'",
+            [],
+        ).unwrap();
 
         let pruned = prune_retention_for_tenant(&mut connection, "tenant-a", 7).unwrap();
         assert_eq!(pruned.observations_deleted, 1);
