@@ -80,6 +80,13 @@ impl TelemetryBatch {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TenantCredential {
+    pub tenant_id: String,
+    pub token: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitError {
     Storage,
@@ -128,7 +135,7 @@ pub struct MetricsSnapshot {
 struct AppState {
     credentials: Vec<([u8; 32], String)>,
     sender: mpsc::Sender<QueuedBatch>,
-    limiter: Arc<Mutex<HashMap<[u8; 32], TokenBucket>>>,
+    limiter: Arc<Mutex<HashMap<String, TokenBucket>>>,
     metrics: Arc<CollectorMetrics>,
     tenant_metrics: Arc<Mutex<HashMap<String, Arc<CollectorMetrics>>>>,
     rate_capacity: f64,
@@ -235,37 +242,49 @@ pub fn router_with_tokens_and_limits(
     rate_capacity: f64,
     rate_per_second: f64,
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    let credentials = tokens.iter().enumerate().map(|(index, token)| TenantCredential {
+        tenant_id: if tokens.len() == 1 { "legacy".to_owned() } else { format!("tenant-{index}") },
+        token: token.clone(),
+    }).collect::<Vec<_>>();
+    router_with_tenant_credentials_and_limits(&credentials, queue_capacity, rate_capacity, rate_per_second)
+}
+
+pub fn router_with_tenant_credentials(
+    credentials: &[TenantCredential],
+    queue_capacity: usize,
+) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    router_with_tenant_credentials_and_limits(credentials, queue_capacity, RATE_CAPACITY, RATE_PER_SECOND)
+}
+
+pub fn router_with_tenant_credentials_and_limits(
+    credentials: &[TenantCredential],
+    queue_capacity: usize,
+    rate_capacity: f64,
+    rate_per_second: f64,
+) -> (Router, mpsc::Receiver<QueuedBatch>) {
     assert!(rate_capacity.is_finite() && (1.0..=1_000_000.0).contains(&rate_capacity));
     assert!(rate_per_second.is_finite() && (0.01..=1_000_000.0).contains(&rate_per_second));
-    assert!(
-        !tokens.is_empty(),
-        "at least one collector token is required"
-    );
-    assert!(
-        tokens.len() <= MAX_TENANT_TOKENS,
-        "tenant token count exceeds configured safety limit"
-    );
-    let token_digests: Vec<[u8; 32]> = tokens
-        .iter()
-        .map(|token| Sha256::digest(token.as_bytes()).into())
-        .collect();
+    assert!(!credentials.is_empty(), "at least one tenant credential is required");
+    assert!(credentials.len() <= MAX_TENANT_TOKENS, "tenant credential count exceeds configured safety limit");
+
+    let mut token_digests = Vec::with_capacity(credentials.len());
+    for credential in credentials {
+        assert!(!credential.tenant_id.is_empty()
+            && credential.tenant_id.len() <= 128
+            && credential.tenant_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)),
+            "tenant IDs must be 1-128 ASCII letters, digits, '.', '_' or '-'");
+        assert!(!credential.token.is_empty(), "tenant tokens must not be empty");
+        token_digests.push(Sha256::digest(credential.token.as_bytes()).into());
+    }
     let mut unique = token_digests.clone();
     unique.sort_unstable();
     unique.dedup();
-    assert_eq!(
-        unique.len(),
-        token_digests.len(),
-        "collector tokens must be unique"
-    );
-    let credentials = token_digests
-        .into_iter()
-        .enumerate()
-        .map(|(index, digest)| (digest, if tokens.len() == 1 { "legacy".to_owned() } else { format!("tenant-{index}") }))
-        .collect();
+    assert_eq!(unique.len(), token_digests.len(), "collector tokens must be unique");
+    let credential_map = token_digests.into_iter().zip(credentials.iter().map(|c| c.tenant_id.clone())).collect();
 
     let (sender, receiver) = mpsc::channel(queue_capacity.max(1));
     let state = AppState {
-        credentials,
+        credentials: credential_map,
         sender,
         limiter: Arc::new(Mutex::new(HashMap::new())),
         metrics: Arc::new(CollectorMetrics::default()),
@@ -288,7 +307,7 @@ async fn ingest(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, (StatusCode, &'static str)> {
-    let (tenant_digest, tenant_id) = match authenticate(&state, &headers) {
+    let tenant_id = match authenticate(&state, &headers) {
         Ok(identity) => identity,
         Err(error) => {
             state
@@ -340,7 +359,7 @@ async fn ingest(
         .lock()
         .map(|mut limiters| {
             limiters
-                .entry(tenant_digest)
+                .entry(tenant_id.clone())
                 .or_insert_with(|| TokenBucket::new(state.rate_capacity, state.rate_per_second))
                 .allow()
         })
@@ -404,11 +423,11 @@ async fn metrics(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<MetricsSnapshot>, (StatusCode, &'static str)> {
-    let (_, tenant_id) = authenticate(&state, &headers).map_err(ApiError::response)?;
+    let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
     Ok(Json(state.snapshot(&tenant_id)))
 }
 
-fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<([u8; 32], String), ApiError> {
+fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
     let value = headers
         .get(header::AUTHORIZATION)
         .ok_or(ApiError::Unauthorized)?;
@@ -422,7 +441,7 @@ fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<([u8; 32], Stri
         .credentials
         .iter()
         .find(|(digest, _)| bool::from(candidate.ct_eq(digest)))
-        .map(|(digest, tenant_id)| (*digest, tenant_id.clone()))
+        .map(|(_, tenant_id)| tenant_id.clone())
         .ok_or(ApiError::Unauthorized)
 }
 
