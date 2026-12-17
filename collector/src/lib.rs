@@ -751,17 +751,32 @@ mod tests {
                     .status()
             }
         });
-        assert_eq!(tenant_a.await.unwrap(), StatusCode::ACCEPTED);
-        assert_eq!(tenant_b.await.unwrap(), StatusCode::ACCEPTED);
+        let tenant_a_status =
+            tokio::time::timeout(std::time::Duration::from_secs(10), tenant_a)
+                .await
+                .expect("tenant A request did not complete within ten seconds")
+                .unwrap();
+        let tenant_b_status =
+            tokio::time::timeout(std::time::Duration::from_secs(10), tenant_b)
+                .await
+                .expect("tenant B request did not complete within ten seconds")
+                .unwrap();
+        assert_eq!(tenant_a_status, StatusCode::ACCEPTED);
+        assert_eq!(tenant_b_status, StatusCode::ACCEPTED);
 
-        let replay_a = app
-            .clone()
-            .oneshot(request_with_shared_key("tenant-a-secret"))
-            .await
-            .unwrap();
+        let replay_a = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            app.clone().oneshot(request_with_shared_key("tenant-a-secret")),
+        )
+        .await
+        .expect("tenant A replay did not complete within ten seconds")
+        .unwrap();
         assert_eq!(replay_a.status(), StatusCode::ACCEPTED);
         drop(app);
-        worker.await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(10), worker)
+            .await
+            .expect("storage worker did not shut down within ten seconds")
+            .unwrap();
 
         let connection = open_store(&database).unwrap();
         let tenant_a_rows: i64 = connection
