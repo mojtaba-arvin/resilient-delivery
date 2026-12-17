@@ -533,6 +533,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn authenticated_requests_use_the_configured_stable_tenant_id() {
+        let credentials = vec![TenantCredential {
+            tenant_id: "customer-a".to_owned(),
+            token: "customer-a-secret".to_owned(),
+        }];
+        let (app, mut rx) = router_with_tenant_credentials(&credentials, 4);
+        let request_task = tokio::spawn(async move {
+            app.oneshot(request_with_token(batch(), "customer-a-secret"))
+                .await
+                .unwrap()
+                .status()
+        });
+        let queued = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("tenant request was not queued")
+            .unwrap();
+        assert_eq!(queued.tenant_id, "customer-a");
+        queued
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
+        assert_eq!(request_task.await.unwrap(), StatusCode::ACCEPTED);
+    }
+
+    #[tokio::test]
     async fn metrics_are_scoped_to_the_authenticated_tenant() {
         let tokens = vec!["tenant-a-secret".to_owned(), "tenant-b-secret".to_owned()];
         let (app, mut rx) = router_with_tokens(&tokens, 4);
