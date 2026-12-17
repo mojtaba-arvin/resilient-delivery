@@ -1,4 +1,4 @@
-use duckdb::Connection;
+use duckdb::{params, Connection};
 use resilient_delivery_collector::{
     open_store, persist_batch_idempotent_for_tenant, Observation, Outcome, PersistOutcome,
     TelemetryBatch,
@@ -40,7 +40,7 @@ fn assert_tenant_rows(connection: &Connection, tenant_id: &str, expected: i64) {
     let count: i64 = connection
         .query_row(
             "SELECT COUNT(*) FROM observations WHERE tenant_id = ?",
-            [tenant_id],
+            params![tenant_id],
             |row| row.get(0),
         )
         .expect("query tenant observation count");
