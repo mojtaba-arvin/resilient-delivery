@@ -611,6 +611,67 @@ mod tests {
     }
 
     #[test]
+    fn tenant_scoped_receipts_and_observations_are_isolated() {
+        let directory = test_dir();
+        let database = directory.join("collector.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-a",
+                &sample_batch(),
+                Some(("shared-key", "digest-a")),
+            )
+            .unwrap(),
+            PersistOutcome::Inserted
+        );
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-b",
+                &sample_batch(),
+                Some(("shared-key", "digest-a")),
+            )
+            .unwrap(),
+            PersistOutcome::Inserted
+        );
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-a",
+                &sample_batch(),
+                Some(("shared-key", "digest-a")),
+            )
+            .unwrap(),
+            PersistOutcome::Duplicate
+        );
+        assert!(persist_batch_idempotent_for_tenant(
+            &mut connection,
+            "tenant-a",
+            &sample_batch(),
+            Some(("shared-key", "different-digest")),
+        )
+        .is_err());
+
+        let tenant_a_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-a'", [], |row| row.get(0))
+            .unwrap();
+        let tenant_b_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'", [], |row| row.get(0))
+            .unwrap();
+        let receipt_count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(tenant_a_rows, 1);
+        assert_eq!(tenant_b_rows, 1);
+        assert_eq!(receipt_count, 2);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn invalid_row_rolls_back_the_entire_batch() {
         let directory = test_dir();
         let database = directory.join("collector.duckdb");
