@@ -380,7 +380,13 @@ pub fn router_with_tenant_credentials_and_limits(
         metrics: Arc::new(CollectorMetrics::default()),
         tenant_metrics: Arc::new(Mutex::new(HashMap::new())),
         pending: Arc::new(Mutex::new(HashMap::new())),
-        per_tenant_queue_capacity: queue_capacity.max(1).div_ceil(credentials.len()),
+        per_tenant_queue_capacity: queue_capacity.max(1).div_ceil(
+            credentials
+                .iter()
+                .map(|credential| credential.tenant_id.as_str())
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+        ),
         rate_capacity,
         rate_per_second,
     };
