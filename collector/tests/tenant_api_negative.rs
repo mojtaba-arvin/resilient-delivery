@@ -21,7 +21,11 @@ async fn metrics_and_ingestion_reject_missing_or_unknown_credentials() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        app.clone().oneshot(missing_metrics_auth).await.unwrap().status(),
+        app.clone()
+            .oneshot(missing_metrics_auth)
+            .await
+            .unwrap()
+            .status(),
         StatusCode::UNAUTHORIZED
     );
 
@@ -31,7 +35,11 @@ async fn metrics_and_ingestion_reject_missing_or_unknown_credentials() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(
-        app.clone().oneshot(unknown_metrics_auth).await.unwrap().status(),
+        app.clone()
+            .oneshot(unknown_metrics_auth)
+            .await
+            .unwrap()
+            .status(),
         StatusCode::UNAUTHORIZED
     );
 
