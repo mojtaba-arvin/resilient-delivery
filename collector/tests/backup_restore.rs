@@ -49,7 +49,7 @@ fn assert_tenant_rows(connection: &Connection, tenant_id: &str, expected: i64) {
     let receipts: i64 = connection
         .query_row(
             "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = ?",
-            [tenant_id],
+            params![tenant_id],
             |row| row.get(0),
         )
         .expect("query tenant receipt count");
