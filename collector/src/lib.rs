@@ -21,7 +21,7 @@ use tokio::sync::{mpsc, oneshot};
 pub mod storage;
 pub use storage::{
     compact_store, export_parquet, open_store, persist_batch, persist_batch_idempotent,
-    prune_retention, IdempotencyConflict, PersistOutcome, RetentionSummary,
+    persist_batch_for_tenant, persist_batch_idempotent_for_tenant, prune_retention, IdempotencyConflict, PersistOutcome, RetentionSummary,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -87,6 +87,7 @@ pub enum CommitError {
 }
 
 pub struct QueuedBatch {
+    pub tenant_id: String,
     pub batch: TelemetryBatch,
     pub idempotency: Option<(String, String)>,
     pub acknowledgement: oneshot::Sender<Result<PersistOutcome, CommitError>>,
@@ -125,7 +126,7 @@ pub struct MetricsSnapshot {
 
 #[derive(Clone)]
 struct AppState {
-    token_digests: Vec<[u8; 32]>,
+    credentials: Vec<([u8; 32], String)>,
     sender: mpsc::Sender<QueuedBatch>,
     limiter: Arc<Mutex<HashMap<[u8; 32], TokenBucket>>>,
     metrics: Arc<CollectorMetrics>,
@@ -246,10 +247,15 @@ pub fn router_with_tokens_and_limits(
         token_digests.len(),
         "collector tokens must be unique"
     );
+    let credentials = token_digests
+        .into_iter()
+        .enumerate()
+        .map(|(index, digest)| (digest, if tokens.len() == 1 { "legacy".to_owned() } else { format!("tenant-{index}") }))
+        .collect();
 
     let (sender, receiver) = mpsc::channel(queue_capacity.max(1));
     let state = AppState {
-        token_digests,
+        credentials,
         sender,
         limiter: Arc::new(Mutex::new(HashMap::new())),
         metrics: Arc::new(CollectorMetrics::default()),
@@ -272,8 +278,8 @@ async fn ingest(
     body: Bytes,
 ) -> Result<StatusCode, (StatusCode, &'static str)> {
     state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
-    let tenant_digest = match authenticate(&state, &headers) {
-        Ok(digest) => digest,
+    let (tenant_digest, tenant_id) = match authenticate(&state, &headers) {
+        Ok(identity) => identity,
         Err(error) => {
             state
                 .metrics
@@ -314,11 +320,7 @@ async fn ingest(
             let digest = format!("{:x}", Sha256::digest(&body));
             // Scope receipt keys to the authenticated tenant so two tenants
             // can safely choose the same client-generated idempotency key.
-            let tenant_scope = tenant_digest
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>();
-            let scoped_key = format!("{tenant_scope}:{key}");
+            let scoped_key = format!("{tenant_id}:{key}");
             Some((scoped_key, digest))
         }
     };
@@ -345,6 +347,7 @@ async fn ingest(
     if state
         .sender
         .try_send(QueuedBatch {
+            tenant_id,
             batch,
             idempotency,
             acknowledgement,
@@ -402,7 +405,7 @@ async fn metrics(
     Ok(Json(state.snapshot()))
 }
 
-fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], ApiError> {
+fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<([u8; 32], String), ApiError> {
     let value = headers
         .get(header::AUTHORIZATION)
         .ok_or(ApiError::Unauthorized)?;
@@ -413,10 +416,10 @@ fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], ApiEr
         .ok_or(ApiError::Unauthorized)?;
     let candidate: [u8; 32] = Sha256::digest(token.as_bytes()).into();
     state
-        .token_digests
+        .credentials
         .iter()
-        .find(|digest| bool::from(candidate.ct_eq(*digest)))
-        .copied()
+        .find(|(digest, _)| bool::from(candidate.ct_eq(digest)))
+        .map(|(digest, tenant_id)| (*digest, tenant_id.clone()))
         .ok_or(ApiError::Unauthorized)
 }
 
