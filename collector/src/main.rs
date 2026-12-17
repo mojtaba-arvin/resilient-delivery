@@ -30,23 +30,37 @@ async fn shutdown_signal() {
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let tenant_credentials_json = env::var("COLLECTOR_TENANT_CREDENTIALS").unwrap_or_default();
     let credentials: Vec<TenantCredential> = if !tenant_credentials_json.trim().is_empty() {
-        serde_json::from_str(&tenant_credentials_json)
-            .map_err(|_| "COLLECTOR_TENANT_CREDENTIALS must be a JSON array of {tenant_id, token} objects")?
+        serde_json::from_str(&tenant_credentials_json).map_err(|_| {
+            "COLLECTOR_TENANT_CREDENTIALS must be a JSON array of {tenant_id, token} objects"
+        })?
     } else {
         let tenant_tokens = env::var("COLLECTOR_TENANT_TOKENS").unwrap_or_default();
         let tokens: Vec<String> = if tenant_tokens.trim().is_empty() {
-            vec![env::var("COLLECTOR_BEARER_TOKEN")
-                .map_err(|_| "COLLECTOR_BEARER_TOKEN, COLLECTOR_TENANT_TOKENS, or COLLECTOR_TENANT_CREDENTIALS must be configured")?]
+            vec![env::var("COLLECTOR_BEARER_TOKEN").map_err(|_| {
+                "COLLECTOR_BEARER_TOKEN, COLLECTOR_TENANT_TOKENS, or COLLECTOR_TENANT_CREDENTIALS must be configured"
+            })?]
         } else {
             serde_json::from_str(&tenant_tokens)
                 .map_err(|_| "COLLECTOR_TENANT_TOKENS must be a JSON array of bearer-token strings")?
         };
-        tokens.into_iter().enumerate().map(|(index, token)| TenantCredential {
-            tenant_id: if index == 0 { "legacy".to_owned() } else { format!("tenant-{index}") },
-            token,
-        }).collect()
+        tokens
+            .into_iter()
+            .enumerate()
+            .map(|(index, token)| TenantCredential {
+                tenant_id: if index == 0 {
+                    "legacy".to_owned()
+                } else {
+                    format!("tenant-{index}")
+                },
+                token,
+            })
+            .collect()
     };
-    if credentials.is_empty() || credentials.iter().any(|credential| credential.token.len() < 32) {
+    if credentials.is_empty()
+        || credentials
+            .iter()
+            .any(|credential| credential.token.len() < 32)
+    {
         return Err(
             "Configure at least one tenant credential; every token must contain at least 32 characters"
                 .into(),
@@ -60,6 +74,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .into(),
         );
     }
+    let tenant_id = credentials[0].tenant_id.clone();
 
     let address: SocketAddr = env::var("COLLECTOR_BIND")
         .unwrap_or_else(|_| "127.0.0.1:8080".to_owned())
@@ -99,7 +114,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     {
         return Err("Collector rate limits are outside their supported range".into());
     }
-    let tenant_id = credentials[0].tenant_id.clone();
     let (app, mut queue) = router_with_tenant_credentials_and_limits(
         &credentials,
         DEFAULT_QUEUE_CAPACITY,
@@ -111,7 +125,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let mut last_retention = Instant::now();
         while let Some(queued) = queue.blocking_recv() {
             if retention_days > 0 && last_retention.elapsed() >= Duration::from_secs(3600) {
-                if prune_retention_for_tenant(&mut connection, tenant_id.as_str(), retention_days).is_err() {
+                if prune_retention_for_tenant(
+                    &mut connection,
+                    tenant_id.as_str(),
+                    retention_days,
+                )
+                .is_err()
+                {
                     eprintln!("collector retention maintenance failed");
                 }
                 last_retention = Instant::now();
