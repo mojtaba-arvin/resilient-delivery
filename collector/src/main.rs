@@ -1,8 +1,7 @@
 use resilient_delivery_collector::{
     export_parquet_for_tenant, open_store, persist_batch_idempotent_for_tenant,
     prune_retention_for_tenant, router_with_tenant_credentials_and_limits, CommitError,
-    IdempotencyConflict, TenantCredential,
-    DEFAULT_QUEUE_CAPACITY,
+    IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
     env,
@@ -40,8 +39,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 "COLLECTOR_BEARER_TOKEN, COLLECTOR_TENANT_TOKENS, or COLLECTOR_TENANT_CREDENTIALS must be configured"
             })?]
         } else {
-            serde_json::from_str(&tenant_tokens)
-                .map_err(|_| "COLLECTOR_TENANT_TOKENS must be a JSON array of bearer-token strings")?
+            serde_json::from_str(&tenant_tokens).map_err(|_| {
+                "COLLECTOR_TENANT_TOKENS must be a JSON array of bearer-token strings"
+            })?
         };
         tokens
             .into_iter()
@@ -125,12 +125,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let mut last_retention = Instant::now();
         while let Some(queued) = queue.blocking_recv() {
             if retention_days > 0 && last_retention.elapsed() >= Duration::from_secs(3600) {
-                if prune_retention_for_tenant(
-                    &mut connection,
-                    tenant_id.as_str(),
-                    retention_days,
-                )
-                .is_err()
+                if prune_retention_for_tenant(&mut connection, tenant_id.as_str(), retention_days)
+                    .is_err()
                 {
                     eprintln!("collector retention maintenance failed");
                 }
