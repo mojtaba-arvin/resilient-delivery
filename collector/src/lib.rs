@@ -20,8 +20,10 @@ use tokio::sync::{mpsc, oneshot};
 
 pub mod storage;
 pub use storage::{
-    compact_store, export_parquet, export_parquet_for_tenant, open_store, persist_batch, persist_batch_idempotent,
-    persist_batch_for_tenant, persist_batch_idempotent_for_tenant, prune_retention, prune_retention_for_tenant, IdempotencyConflict, PersistOutcome, RetentionSummary,
+    compact_store, export_parquet, export_parquet_for_tenant, open_store, persist_batch,
+    persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
+    prune_retention, prune_retention_for_tenant, IdempotencyConflict, PersistOutcome,
+    RetentionSummary,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -297,14 +299,19 @@ pub fn router_with_tenant_credentials_and_limits(
 
     let mut token_digests = Vec::with_capacity(credentials.len());
     for credential in credentials {
-        assert!(!credential.tenant_id.is_empty()
-            && credential.tenant_id.len() <= 128
-            && credential
-                .tenant_id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)),
-            "tenant IDs must be 1-128 ASCII letters, digits, '.', '_' or '-'");
-        assert!(!credential.token.is_empty(), "tenant tokens must not be empty");
+        assert!(
+            !credential.tenant_id.is_empty()
+                && credential.tenant_id.len() <= 128
+                && credential
+                    .tenant_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)),
+            "tenant IDs must be 1-128 ASCII letters, digits, '.', '_' or '-'")
+        );
+        assert!(
+            !credential.token.is_empty(),
+            "tenant tokens must not be empty"
+        );
         token_digests.push(Sha256::digest(credential.token.as_bytes()).into());
     }
     let mut unique = token_digests.clone();
@@ -317,7 +324,11 @@ pub fn router_with_tenant_credentials_and_limits(
     );
     let credential_map = token_digests
         .into_iter()
-        .zip(credentials.iter().map(|credential| credential.tenant_id.clone()))
+        .zip(
+            credentials
+                .iter()
+                .map(|credential| credential.tenant_id.clone()),
+        )
         .collect();
 
     let (sender, receiver) = mpsc::channel(queue_capacity.max(1));
@@ -403,9 +414,7 @@ async fn ingest(
         })
         .unwrap_or(false);
     if !allowed {
-        metrics
-            .rate_limited_total
-            .fetch_add(1, Ordering::Relaxed);
+        metrics.rate_limited_total.fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::TooManyRequests.response());
     }
 
@@ -420,9 +429,7 @@ async fn ingest(
         })
         .is_err()
     {
-        metrics
-            .queue_rejected_total
-            .fetch_add(1, Ordering::Relaxed);
+        metrics.queue_rejected_total.fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::Unavailable.response());
     }
 
@@ -449,9 +456,7 @@ async fn ingest(
             Err(ApiError::IdempotencyConflict.response())
         }
         Ok(Err(CommitError::Storage)) | Err(_) => {
-            metrics
-                .storage_errors_total
-                .fetch_add(1, Ordering::Relaxed);
+            metrics.storage_errors_total.fetch_add(1, Ordering::Relaxed);
             Err(ApiError::Unavailable.response())
         }
     }
@@ -593,15 +598,21 @@ mod tests {
             .await
             .unwrap();
         let tenant_a: serde_json::Value = serde_json::from_slice(
-            &axum::body::to_bytes(tenant_a.into_body(), usize::MAX).await.unwrap(),
-        ).unwrap();
+            &axum::body::to_bytes(tenant_a.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
         let tenant_b = app
             .oneshot(metrics_request("tenant-b-secret"))
             .await
             .unwrap();
         let tenant_b: serde_json::Value = serde_json::from_slice(
-            &axum::body::to_bytes(tenant_b.into_body(), usize::MAX).await.unwrap(),
-        ).unwrap();
+            &axum::body::to_bytes(tenant_b.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
 
         assert_eq!(tenant_a["batches_committed_total"], 1);
         assert_eq!(tenant_a["events_committed_total"], 1);
