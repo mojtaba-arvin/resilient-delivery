@@ -561,7 +561,7 @@ jobs:
       - name: Run Rust tests (serialized, with diagnostics)
         timeout-minutes: 35
         run: cargo test --locked --jobs 2 --manifest-path collector/Cargo.toml -- --test-threads=1 --nocapture
-      - run: cargo build --locked --jobs 2 --release --manifest-path collector/Cargo.toml
+      - run: cargo build --locked --jobs 2 --release --bins --manifest-path collector/Cargo.toml
       - name: Upload release collector binary for integration jobs
         if: needs.change-scope.outputs.run-network-resilience-lab == 'true' || needs.change-scope.outputs.run-container-image == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true'
         uses: actions/upload-artifact@v4
