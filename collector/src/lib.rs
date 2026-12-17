@@ -100,6 +100,25 @@ pub struct QueuedBatch {
     pub batch: TelemetryBatch,
     pub idempotency: Option<(String, String)>,
     pub acknowledgement: oneshot::Sender<Result<PersistOutcome, CommitError>>,
+    _pending_permit: PendingPermit,
+}
+
+struct PendingPermit {
+    tenant_id: String,
+    pending: Arc<Mutex<HashMap<String, usize>>>,
+}
+
+impl Drop for PendingPermit {
+    fn drop(&mut self) {
+        if let Ok(mut pending) = self.pending.lock() {
+            if let Some(count) = pending.get_mut(&self.tenant_id) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    pending.remove(&self.tenant_id);
+                }
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -140,6 +159,8 @@ struct AppState {
     limiter: Arc<Mutex<HashMap<String, TokenBucket>>>,
     metrics: Arc<CollectorMetrics>,
     tenant_metrics: Arc<Mutex<HashMap<String, Arc<CollectorMetrics>>>>,
+    pending: Arc<Mutex<HashMap<String, usize>>>,
+    per_tenant_queue_capacity: usize,
     rate_capacity: f64,
     rate_per_second: f64,
 }
@@ -158,6 +179,11 @@ impl AppState {
 
     fn snapshot(&self, tenant_id: &str) -> MetricsSnapshot {
         let metrics = self.metrics_for(tenant_id);
+        let pending = self
+            .pending
+            .lock()
+            .map(|counts| counts.get(tenant_id).copied().unwrap_or_default())
+            .unwrap_or(self.per_tenant_queue_capacity);
         let load = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         MetricsSnapshot {
             requests_total: load(&metrics.requests_total),
@@ -171,9 +197,24 @@ impl AppState {
             queue_rejected_total: load(&metrics.queue_rejected_total),
             storage_errors_total: load(&metrics.storage_errors_total),
             idempotency_conflicts_total: load(&metrics.idempotency_conflicts_total),
-            queue_capacity: self.sender.max_capacity(),
-            queue_available: self.sender.capacity(),
+            // Expose only this tenant's admission quota and occupancy. The
+            // shared channel's global capacity would leak other tenants' load.
+            queue_capacity: self.per_tenant_queue_capacity,
+            queue_available: self.per_tenant_queue_capacity.saturating_sub(pending),
         }
+    }
+
+    fn reserve_pending(&self, tenant_id: &str) -> Option<PendingPermit> {
+        let mut pending = self.pending.lock().ok()?;
+        let count = pending.entry(tenant_id.to_owned()).or_default();
+        if *count >= self.per_tenant_queue_capacity {
+            return None;
+        }
+        *count += 1;
+        Some(PendingPermit {
+            tenant_id: tenant_id.to_owned(),
+            pending: self.pending.clone(),
+        })
     }
 }
 
@@ -338,6 +379,8 @@ pub fn router_with_tenant_credentials_and_limits(
         limiter: Arc::new(Mutex::new(HashMap::new())),
         metrics: Arc::new(CollectorMetrics::default()),
         tenant_metrics: Arc::new(Mutex::new(HashMap::new())),
+        pending: Arc::new(Mutex::new(HashMap::new())),
+        per_tenant_queue_capacity: queue_capacity.max(1).div_ceil(credentials.len()),
         rate_capacity,
         rate_per_second,
     };
@@ -418,6 +461,10 @@ async fn ingest(
         return Err(ApiError::TooManyRequests.response());
     }
 
+    let Some(pending_permit) = state.reserve_pending(&tenant_id) else {
+        metrics.queue_rejected_total.fetch_add(1, Ordering::Relaxed);
+        return Err(ApiError::Unavailable.response());
+    };
     let (acknowledgement, committed) = oneshot::channel();
     if state
         .sender
@@ -426,6 +473,7 @@ async fn ingest(
             batch,
             idempotency,
             acknowledgement,
+            _pending_permit: pending_permit,
         })
         .is_err()
     {
