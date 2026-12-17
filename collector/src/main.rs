@@ -1,5 +1,5 @@
 use resilient_delivery_collector::{
-    export_parquet, open_store, persist_batch_idempotent, prune_retention,
+    export_parquet, open_store, persist_batch_idempotent_for_tenant, prune_retention,
     router_with_tokens_and_limits, CommitError, IdempotencyConflict, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
@@ -113,7 +113,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .idempotency
                 .as_ref()
                 .map(|(key, digest)| (key.as_str(), digest.as_str()));
-            let result = persist_batch_idempotent(&mut connection, &queued.batch, idempotency);
+            let result = persist_batch_idempotent_for_tenant(&mut connection, &queued.tenant_id, &queued.batch, idempotency);
             let acknowledgement = match result {
                 Ok(outcome) => Ok(outcome),
                 Err(error) if error.downcast_ref::<IdempotencyConflict>().is_some() => {
