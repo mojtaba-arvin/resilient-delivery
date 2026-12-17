@@ -418,3 +418,12 @@ jobs:
           (cd "$RUNNER_TEMP/lock-readback" && sha256sum -c workstation-image-lock.json.sha256)
           asset_size="$(gh release view "$LOCK_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "workstation-image-lock.json") | .size')"
           [[ "$asset_size" =~ ^[1-9][0-9]*$ ]]
+      - name: Upload the verified immutable lock for read-only workflow-run consumers
+        uses: actions/upload-artifact@v4
+        with:
+          name: workstation-image-lock-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/workstation-image-lock.json
+            ${{ runner.temp }}/workstation-image-lock.json.sha256
+          if-no-files-found: error
+          retention-days: 90
