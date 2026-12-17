@@ -669,6 +669,124 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn queue_admission_is_bounded_per_tenant_and_metrics_hide_global_load() {
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: "tenant-a-secret".to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-b".to_owned(),
+                token: "tenant-b-secret".to_owned(),
+            },
+        ];
+        let (app, mut rx) = router_with_tenant_credentials(&credentials, 4);
+
+        let first_a = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_token(batch(), "tenant-a-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let queued_a1 = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("first tenant A batch was not queued")
+            .unwrap();
+
+        let second_a = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_token(batch(), "tenant-a-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let queued_a2 = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("second tenant A batch was not queued")
+            .unwrap();
+
+        assert_eq!(
+            app.clone()
+                .oneshot(request_with_token(batch(), "tenant-a-secret"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "tenant A must not consume tenant B's reserved queue share"
+        );
+
+        let tenant_b = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_token(batch(), "tenant-b-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let queued_b = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("tenant B must retain queue admission capacity")
+            .unwrap();
+
+        let metrics_request = |token: &'static str| {
+            Request::builder()
+                .uri("/metrics")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap()
+        };
+        let read_metrics = |response: axum::response::Response| async move {
+            serde_json::from_slice::<serde_json::Value>(
+                &axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        let metrics_a = read_metrics(
+            app.clone()
+                .oneshot(metrics_request("tenant-a-secret"))
+                .await
+                .unwrap(),
+        )
+        .await;
+        let metrics_b = read_metrics(
+            app.oneshot(metrics_request("tenant-b-secret"))
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(metrics_a["queue_capacity"], 2);
+        assert_eq!(metrics_a["queue_available"], 0);
+        assert_eq!(metrics_b["queue_capacity"], 2);
+        assert_eq!(metrics_b["queue_available"], 1);
+
+        queued_a1
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
+        queued_a2
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
+        queued_b
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
+        drop((queued_a1, queued_a2, queued_b));
+
+        assert_eq!(first_a.await.unwrap(), StatusCode::ACCEPTED);
+        assert_eq!(second_a.await.unwrap(), StatusCode::ACCEPTED);
+        assert_eq!(tenant_b.await.unwrap(), StatusCode::ACCEPTED);
+    }
+
+    #[tokio::test]
     async fn rejects_missing_or_invalid_credentials() {
         let (app, _rx) = router("test-secret", 4);
         let missing = Request::builder()
