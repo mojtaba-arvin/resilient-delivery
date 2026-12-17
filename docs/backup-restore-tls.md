@@ -31,6 +31,8 @@ docker compose start collector
 
 The host receives files through `docker cp`, so the backup is owned by the invoking user. Keep the backup directory outside version control and protect it as sensitive operational data.
 
+A DuckDB backup is a whole-database artifact. If the database contains multiple tenant namespaces, the backup contains all of them; protect and restore it as a whole. This release has no per-tenant backup, selective restore, or tenant-deletion API. Backup and restore are privileged operator-level filesystem operations, not tenant-facing actions. Batch receipts are tenant-scoped idempotency evidence, not an immutable security audit log; receipts are removed by the same tenant-scoped retention operation as expired observations. This release exposes no tenant-facing audit-query or administrative API.
+
 To rehearse a restore into a fresh disposable volume, initialize its ownership before restoring as the collector's non-root identity:
 
 ```sh
@@ -128,7 +130,7 @@ Future non-additive migrations must be versioned, backup-first, tested against a
 
 ## Authentication and storage boundary
 
-A collector process accepts exactly one bearer token for its one local DuckDB storage volume. Supplying multiple tokens through `COLLECTOR_TENANT_TOKENS` is rejected at startup; do not treat independent token rate limits or idempotency namespaces as tenant data isolation. If separate tenants are required, deploy a separate collector process and storage volume for each tenant, with independently managed credentials and ingress authorization. The current product does not provide shared-process multi-tenant storage or per-tenant query authorization.
+The production collector executable accepts exactly one bearer token for its one local DuckDB storage volume. Supplying multiple tokens through `COLLECTOR_TENANT_TOKENS` is rejected at startup (fail-closed). The router and storage library support tenant-scoped multi-tenant behavior in integration tests, but this is not production shared-process multi-tenancy. Until the separate production acceptance matrix is complete, deploy one collector process and one storage volume per tenant, with independently managed credentials and ingress authorization. Do not treat independent token rate limits or idempotency namespaces as tenant isolation.
 
 
 ## Restored database ownership
@@ -158,7 +160,7 @@ The collector deliberately accepts one token only; there is no dual-token overla
 4. Verify readiness and one authenticated test batch, then resume senders. The old token must be rejected.
 5. Record the rotation time without recording either token.
 
-Idempotency receipts are scoped to the token digest. A token change therefore changes the deduplication namespace: drain old-token retries before cutover and do not replay old idempotency keys under the new token unless duplicate insertion is acceptable and explicitly handled.
+Idempotency receipts are scoped to the stable server-configured tenant ID and idempotency key, not to the bearer-token digest. Rotating a credential while preserving its tenant mapping therefore preserves the idempotency namespace. Keep the tenant mapping stable through credential rotation and retain the retry horizon; changing the tenant ID intentionally creates a separate namespace.
 
 ## Local resource and retention controls
 
