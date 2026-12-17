@@ -52,9 +52,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  validate-source-lock:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate immutable workstation base-image and tool lock
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/validate-workstation-image-lock.py
+          python3 scripts/validate-workstation-image-lock.py --self-test
+          python3 scripts/workstation-evidence-manifest.py --self-test
+
+  build-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      image-digest: ${{ steps.build.outputs.digest }}
+      provenance-url: ${{ steps.attest.outputs.attestation-url }}
     steps:
       - name: Require protected main and a Gateway request for manual publication
         if: github.event_name == 'workflow_dispatch'
@@ -73,11 +97,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Validate immutable workstation base-image and tool lock
-        run: |
-          python3 scripts/validate-workstation-image-lock.py
-          python3 scripts/validate-workstation-image-lock.py --self-test
-          python3 scripts/workstation-evidence-manifest.py --self-test
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry
@@ -103,8 +122,6 @@ jobs:
           cache-to: type=gha,mode=max,scope=workstation-runner
           tags: |
             ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:build-${{ github.run_id }}-${{ github.run_attempt }}
-            ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:sha-${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -171,11 +188,25 @@ jobs:
                   f"Expected BuildKit SBOM and provenance OCI attestations; found {len(attestations)}."
               )
           PY
+  runtime-validation:
+    needs: build-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Log in to GitHub Container Registry for exact-digest runtime validation
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Run Stages 0, 1, and 3 against the exact final image digest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image-digest }}
           WORKSTATION_EXECUTION_CONTEXT: github-hosted-final-image-runtime-ci
         run: |
           set -Eeuo pipefail
@@ -208,12 +239,83 @@ jobs:
           path: ${{ runner.temp }}/workstation-evidence/
           if-no-files-found: warn
           retention-days: 90
+  publish-lock:
+    needs: [build-image, runtime-validation, validate-source-lock]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact-digest runtime evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: workstation-final-image-ci-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/workstation-evidence
+      - name: Verify runtime evidence is complete and bound to this source and image digest
+        env:
+          IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image-digest }}
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/workstation-evidence"
+          test -s manifest.json
+          test -s checksums.sha256
+          sha256sum -c checksums.sha256
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          manifest = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+          expected_ref = os.environ["IMAGE_NAME"] + "@" + os.environ["IMAGE_DIGEST"]
+          execution = manifest.get("execution", {})
+          if manifest.get("status") != "passed":
+              raise SystemExit("Runtime evidence manifest is not marked passed.")
+          if manifest.get("source", {}).get("commit") != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Runtime evidence source SHA does not match this workflow run.")
+          if manifest.get("runner_image", {}).get("reference") != expected_ref:
+              raise SystemExit("Runtime evidence does not bind the exact published image digest.")
+          if execution.get("mode") != "hosted-final-image-runtime-ci":
+              raise SystemExit("Runtime evidence has an unexpected execution mode.")
+          if execution.get("completed_stages") != ["stage-0", "stage-1", "stage-3"]:
+              raise SystemExit("Runtime evidence does not contain all required completed stages.")
+          PY
+      - name: Log in to GitHub Container Registry to read the exact image digest
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pull exact image digest for immutable lock metadata
+        env:
+          IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image-digest }}
+        run: docker pull "$IMAGE_NAME@$IMAGE_DIGEST"
+      - uses: docker/setup-buildx-action@v3
+      - name: Promote the verified exact digest to source and rolling discovery tags
+        env:
+          IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image-digest }}
+        run: |
+          set -Eeuo pipefail
+          docker buildx imagetools create \
+            --tag "$IMAGE_NAME:sha-$GITHUB_SHA" \
+            --tag "$IMAGE_NAME:latest" \
+            "$IMAGE_NAME@$IMAGE_DIGEST"
+          docker buildx imagetools inspect --raw "$IMAGE_NAME:latest" > "$RUNNER_TEMP/promoted-image-index.json"
+          actual_digest="sha256:$(sha256sum "$RUNNER_TEMP/promoted-image-index.json" | awk '{print $1}')"
+          [[ "$actual_digest" == "$IMAGE_DIGEST" ]] || {
+            echo "Promoted rolling tag does not resolve to the verified image digest." >&2
+            exit 1
+          }
       - name: Create immutable workstation image lock and checksums
         id: lock
         env:
           IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/resilient-delivery-workstation
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-          PROVENANCE_URL: ${{ steps.attest.outputs.attestation-url }}
+          IMAGE_DIGEST: ${{ needs.build-image.outputs.image-digest }}
+          PROVENANCE_URL: ${{ needs.build-image.outputs.provenance-url }}
           GATEWAY_REQUEST_ID: ${{ inputs.gateway_request_id || '' }}
         run: |
           set -Eeuo pipefail
@@ -316,3 +418,12 @@ jobs:
           (cd "$RUNNER_TEMP/lock-readback" && sha256sum -c workstation-image-lock.json.sha256)
           asset_size="$(gh release view "$LOCK_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "workstation-image-lock.json") | .size')"
           [[ "$asset_size" =~ ^[1-9][0-9]*$ ]]
+      - name: Upload the verified immutable lock for read-only workflow-run consumers
+        uses: actions/upload-artifact@v4
+        with:
+          name: workstation-image-lock-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/workstation-image-lock.json
+            ${{ runner.temp }}/workstation-image-lock.json.sha256
+          if-no-files-found: error
+          retention-days: 90
