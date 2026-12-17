@@ -20,8 +20,8 @@ use tokio::sync::{mpsc, oneshot};
 
 pub mod storage;
 pub use storage::{
-    compact_store, export_parquet, open_store, persist_batch, persist_batch_idempotent,
-    persist_batch_for_tenant, persist_batch_idempotent_for_tenant, prune_retention, IdempotencyConflict, PersistOutcome, RetentionSummary,
+    compact_store, export_parquet, export_parquet_for_tenant, open_store, persist_batch, persist_batch_idempotent,
+    persist_batch_for_tenant, persist_batch_idempotent_for_tenant, prune_retention, prune_retention_for_tenant, IdempotencyConflict, PersistOutcome, RetentionSummary,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
