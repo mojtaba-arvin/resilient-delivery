@@ -58,7 +58,22 @@ pub fn open_store(
     }
     if current_version < 2 {
         transaction.execute_batch(
-            "ALTER TABLE observations ADD COLUMN tenant_id VARCHAR NOT NULL DEFAULT 'legacy';
+            "CREATE TABLE observations_v2 (
+                 schema_version UTINYINT NOT NULL,
+                 route_index UTINYINT NOT NULL CHECK (route_index <= 31),
+                 outcome VARCHAR NOT NULL,
+                 duration_ms UINTEGER NOT NULL CHECK (duration_ms <= 600000),
+                 status USMALLINT CHECK (status IS NULL OR (status >= 100 AND status <= 599)),
+                 ingested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 tenant_id VARCHAR NOT NULL
+             );
+             INSERT INTO observations_v2 (
+                 schema_version, route_index, outcome, duration_ms, status, ingested_at, tenant_id
+             )
+                 SELECT schema_version, route_index, outcome, duration_ms, status, ingested_at, 'legacy'
+                 FROM observations;
+             DROP TABLE observations;
+             ALTER TABLE observations_v2 RENAME TO observations;
              CREATE TABLE batch_receipts_v2 (
                  tenant_id VARCHAR NOT NULL,
                  idempotency_key VARCHAR NOT NULL,
