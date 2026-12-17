@@ -306,7 +306,7 @@ pub fn router_with_tenant_credentials_and_limits(
                     .tenant_id
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)),
-            "tenant IDs must be 1-128 ASCII letters, digits, '.', '_' or '-'")
+            "tenant IDs must be 1-128 ASCII letters, digits, '.', '_' or '-'"
         );
         assert!(
             !credential.token.is_empty(),
