@@ -767,19 +767,21 @@ mod tests {
         assert_eq!(metrics_b["queue_capacity"], 2);
         assert_eq!(metrics_b["queue_available"], 1);
 
-        queued_a1
-            .acknowledgement
-            .send(Ok(PersistOutcome::Inserted))
-            .unwrap();
-        queued_a2
-            .acknowledgement
-            .send(Ok(PersistOutcome::Inserted))
-            .unwrap();
-        queued_b
-            .acknowledgement
-            .send(Ok(PersistOutcome::Inserted))
-            .unwrap();
-        drop((queued_a1, queued_a2, queued_b));
+        let QueuedBatch {
+            acknowledgement: ack_a1,
+            ..
+        } = queued_a1;
+        let QueuedBatch {
+            acknowledgement: ack_a2,
+            ..
+        } = queued_a2;
+        let QueuedBatch {
+            acknowledgement: ack_b,
+            ..
+        } = queued_b;
+        ack_a1.send(Ok(PersistOutcome::Inserted)).unwrap();
+        ack_a2.send(Ok(PersistOutcome::Inserted)).unwrap();
+        ack_b.send(Ok(PersistOutcome::Inserted)).unwrap();
 
         assert_eq!(first_a.await.unwrap(), StatusCode::ACCEPTED);
         assert_eq!(second_a.await.unwrap(), StatusCode::ACCEPTED);
