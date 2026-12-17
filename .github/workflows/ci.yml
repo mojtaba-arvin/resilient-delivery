@@ -253,11 +253,17 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           name: web-sdk-dist
           path: sdk-web/dist
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: collector-release-binary
+          path: .ci/collector-release
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
+          target: runtime-prebuilt
           load: true
           tags: resilient-delivery-collector:local
           cache-from: type=gha,scope=resilient-delivery-prebuilt-image
@@ -557,13 +563,14 @@ jobs:
         run: cargo test --locked --jobs 2 --manifest-path collector/Cargo.toml -- --test-threads=1 --nocapture
       - run: cargo build --locked --jobs 2 --release --manifest-path collector/Cargo.toml
       - name: Upload release collector binary for integration jobs
-        if: needs.change-scope.outputs.run-network-resilience-lab == 'true'
+        if: needs.change-scope.outputs.run-network-resilience-lab == 'true' || needs.change-scope.outputs.run-container-image == 'true' || needs.change-scope.outputs.run-sdk-conformance == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: collector-release-binary
           path: |
             collector/target/release/resilient-delivery-collector
             collector/target/release/compact
+            collector/target/release/export_parquet
           if-no-files-found: error
           retention-days: 1
       - name: Start collector for repeatable benchmark
