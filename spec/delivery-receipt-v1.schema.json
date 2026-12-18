@@ -171,6 +171,18 @@
           "traceparent"
         ]
       }
+    },
+    {
+      "if": {
+        "required": [
+          "tracestate"
+        ]
+      },
+      "then": {
+        "required": [
+          "traceparent"
+        ]
+      }
     }
   ],
   "$defs": {
