@@ -17,7 +17,7 @@ function validTimestamp(value) {
 }
 
 export function validateTracestate(value) {
-  assert(typeof value === "string" && value.length <= 512, "invalid tracestate length");
+  assert(typeof value === "string" && value.length <= 512, "invalid tracestate length (maximum 512 characters)");
   if (value === "") return value;
   const members = value.split(",");
   assert(members.length <= 32, "tracestate exceeds 32 members");
