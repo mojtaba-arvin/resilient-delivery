@@ -29,13 +29,14 @@ The compatibility report records the candidate PR head, checkout commit, source 
 - Runtime exclusions are explicit: Node.js does not emit SDK-managed telemetry; Python has no request-scoped cancellation primitive and does not emit SDK-managed telemetry. The shared spec records the reasons.
 - This evidence verifies the implemented SDK contract only. It does not publish an SDK package, authorize a stable SDK release, or establish owner-workstation or external production acceptance.
 
-## Receipt conformance v1.1 — implementation merged; verification incomplete
+## Receipt conformance v1.1 — exact-source verification complete
 
 - Additive suite: `spec/conformance/v1.1/cases.json`, suite version `1.1.0`; v1.0.0 fixtures and its exact-source report remain unchanged.
-- Merged PR [#264](https://github.com/mojtaba-arvin/resilient-delivery/pull/264) at merge SHA `cb8e51430673a1103c0fe23eb5c38d36973c89d9` adds shared receipt vectors and Web, Node.js, Python, and Go adapters. Coverage includes first attempt, retry counters, accepted-to-delivered, expiry, duplicate acknowledgement, stale revision, same-revision conflict, monotonic update timestamps, W3C traceparent validation, and payload-field exclusion.
-- Exact-main CI [#50278126531](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50278126531) and workflow syntax [#50278126377](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50278126377) passed on the merge SHA. The workstation runner publication [#50278126324](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50278126324) failed at the separate GHCR package-write boundary; it is not an SDK conformance failure.
-- **Do not mark v1.1 conformance verified yet.** The current merged change does not establish a retrievable exact-source v1.1 compatibility report with four SDK blob SHAs, runtimes, suite hash, and real-collector result.
-- Remaining Issue #247 acceptance includes deterministic before/after-commit network/storage fault injection, process crash/restart and durable recovery, real-collector receipt persistence/replay, previous/current schema compatibility, and full W3C tracestate propagation. These must be implemented and verified before closing #247.
+- PR [#264](https://github.com/mojtaba-arvin/resilient-delivery/pull/264) added the shared receipt vectors and Web, Node.js, Python, and Go adapters. PR [#274](https://github.com/mojtaba-arvin/resilient-delivery/pull/274) added optional W3C tracestate validation and the shared v1.1.0 vectors.
+- Exact-source CI [#50327154764](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50327154764) passed the Web/Node adapters, Python 3.11/3.12/3.13, Go 1.26/1.27, protocol expansion, browser compatibility, Rust collector, container/Compose integration, and the `sdk-conformance` report job.
+- The `sdk-compatibility-report` artifact (ID `17241381703`) records the exact candidate/checkout commits, source blob SHAs, runtime matrix, suite hash, and the `receipt.tracestate_immutable` vector selected by all four SDK adapters. This verifies the conformance harness, not production SDK receipt APIs.
+- The separate workstation runner image PR validation [#50327154527](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50327154527) passed its local build smoke. GHCR package-write permission remains an independent release gate under [#265](https://github.com/mojtaba-arvin/resilient-delivery/issues/265).
+- **Issue #247 remains open.** Remaining acceptance includes deterministic before/after-commit network/storage fault injection, timeout and queue-saturation coverage, process crash/restart recovery, real-collector receipt persistence/replay, previous/current schema compatibility, and production trace-context propagation through transport and worker boundaries.
 - No SDK package publication is authorized by this conformance work.
 
 
