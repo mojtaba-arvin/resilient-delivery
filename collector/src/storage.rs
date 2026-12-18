@@ -37,7 +37,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 3 {
+    if current_version > 4 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -128,6 +128,15 @@ pub fn open_store(
         )?;
         transaction.execute(
             "INSERT INTO collector_schema_migrations (version) VALUES (3)",
+            [],
+        )?;
+    }
+    if current_version < 4 {
+        transaction.execute_batch(
+            "ALTER TABLE operation_receipt_revisions ADD COLUMN tracestate VARCHAR;",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (4)",
             [],
         )?;
     }
@@ -290,8 +299,8 @@ fn insert_operation_receipt_revision(
         "INSERT INTO operation_receipt_revisions (
             tenant_id, operation_id, revision, schema_version, producer_id, consumer_id,
             destination_ref, status, created_at, updated_at, expires_at, attempt_count,
-            retry_count, correlation_id, traceparent, failure_category, failure_code, receipt_json
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            retry_count, correlation_id, traceparent, tracestate, failure_category, failure_code, receipt_json
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             receipt.tenant_id.as_str(),
             receipt.operation_id.as_str(),
@@ -308,6 +317,7 @@ fn insert_operation_receipt_revision(
             receipt.retry_count,
             receipt.correlation_id.as_deref(),
             receipt.traceparent.as_deref(),
+            receipt.tracestate.as_deref(),
             failure_category,
             failure_code,
             receipt_json
@@ -623,6 +633,7 @@ mod tests {
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
             traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
             failure: None,
         }
     }
@@ -684,7 +695,7 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
