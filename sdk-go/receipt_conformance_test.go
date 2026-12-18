@@ -18,10 +18,10 @@ type receiptVector struct {
 }
 
 type receiptConformanceSuite struct {
-	SuiteVersion string           `json:"suiteVersion"`
-	Base         map[string]any   `json:"base"`
-	Cases        []receiptVector  `json:"cases"`
-	Invalid      map[string]any   `json:"invalid"`
+	SuiteVersion string          `json:"suiteVersion"`
+	Base         map[string]any  `json:"base"`
+	Cases        []receiptVector `json:"cases"`
+	Invalid      map[string]any  `json:"invalid"`
 }
 
 func loadReceiptConformanceSuite(t *testing.T) receiptConformanceSuite {
