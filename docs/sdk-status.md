@@ -14,7 +14,7 @@ This matrix separates code that exists from cross-SDK conformance evidence and p
 ## State transition rules
 
 - **Implemented:** SDK source and its SDK-specific unit tests are present in the repository.
-- **Conformance-verified:** all applicable v1 shared cases pass for all implemented adapters, runtime-specific non-applicability is documented, the real-collector E2E case passes, and CI publishes an exact-source compatibility report.
+- **Conformance-verified:** all applicable versioned shared cases pass for all implemented adapters, runtime-specific non-applicability is documented, the required real-collector E2E cases pass, and CI publishes an exact-source compatibility report.
 - **Published:** a separate release decision authorizes registry publication, provenance, signing, versioning, and release automation. A passing conformance report does not authorize publication.
 
 The compatibility report records the candidate PR head, checkout commit, source blob SHAs for each SDK, conformance-suite version, runtime versions, selected and skipped cases, and real-collector E2E status. Do not mark an SDK conformance-verified without that artifact.
@@ -29,10 +29,11 @@ The compatibility report records the candidate PR head, checkout commit, source 
 - Runtime exclusions are explicit: Node.js does not emit SDK-managed telemetry; Python has no request-scoped cancellation primitive and does not emit SDK-managed telemetry. The shared spec records the reasons.
 - This evidence verifies the implemented SDK contract only. It does not publish an SDK package, authorize a stable SDK release, or establish owner-workstation or external production acceptance.
 
-
-## Receipt conformance v1.1 — implementation in progress
+## Receipt conformance v1.1 — implementation merged; verification incomplete
 
 - Additive suite: `spec/conformance/v1.1/cases.json`, suite version `1.1.0`; v1.0.0 fixtures and its exact-source report remain unchanged.
-- Shared receipt vectors cover first attempt, retry metadata, accepted-to-delivered, expiry, duplicate acknowledgement, stale revision, and conflicting same-revision updates. Traceparent and payload-exclusion checks are included.
-- PR [#264](https://github.com/mojtaba-arvin/resilient-delivery/pull/264) wires Web, Node.js, Python, and Go adapter tests to the same vectors. Do not mark v1.1 conformance-verified until exact-source CI passes and the generated compatibility report records all four SDK blob SHAs, runtimes, suite hash, and collector integration result.
-- This initial suite does not yet prove crash/restart recovery, deterministic before/after-commit failures, receipt persistence in the real collector, previous/current schema compatibility, or full W3C tracestate propagation. Those remain open under Issue #247 and related #243/#244.
+- Merged PR [#264](https://github.com/mojtaba-arvin/resilient-delivery/pull/264) at merge SHA `cb8e51430673a1103c0fe23eb5c38d36973c89d9` adds shared receipt vectors and Web, Node.js, Python, and Go adapters. Coverage includes first attempt, retry counters, accepted-to-delivered, expiry, duplicate acknowledgement, stale revision, same-revision conflict, monotonic update timestamps, W3C traceparent validation, and payload-field exclusion.
+- Exact-main CI [#50278126531](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50278126531) and workflow syntax [#50278126377](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50278126377) passed on the merge SHA. The workstation runner publication [#50278126324](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50278126324) failed at the separate GHCR package-write boundary; it is not an SDK conformance failure.
+- **Do not mark v1.1 conformance verified yet.** The current merged change does not establish a retrievable exact-source v1.1 compatibility report with four SDK blob SHAs, runtimes, suite hash, and real-collector result.
+- Remaining Issue #247 acceptance includes deterministic before/after-commit network/storage fault injection, process crash/restart and durable recovery, real-collector receipt persistence/replay, previous/current schema compatibility, and full W3C tracestate propagation. These must be implemented and verified before closing #247.
+- No SDK package publication is authorized by this conformance work.
