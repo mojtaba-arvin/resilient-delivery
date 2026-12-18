@@ -6,7 +6,7 @@ from pathlib import Path
 SUITE_PATH = Path(__file__).resolve().parents[2] / "spec" / "conformance" / "v1.1" / "cases.json"
 SUITE = json.loads(SUITE_PATH.read_text(encoding="utf-8"))
 TRACEPARENT = re.compile(r"^00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-0[01]$")
-TRACESTATE_KEY = re.compile(r"^(?:[a-z][a-z0-9_*/-]{0,255}|[a-z0-9][a-z0-9_*/-]{0,240}@[a-z][a-z0-9_*/-]{0,13})$")
+TRACESTATE_KEY = re.compile(r"^[a-z0-9][a-z0-9_*/@-]{0,255}$")
 TRACESTATE_VALUE = re.compile(r"^[\x20-\x2B\x2D-\x3C\x3E-\x7E]{0,255}[\x21-\x2B\x2D-\x3C\x3E-\x7E]$")
 
 
