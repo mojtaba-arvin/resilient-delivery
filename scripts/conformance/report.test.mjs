@@ -80,3 +80,30 @@ test("every applicable shared case is registered by its SDK adapter", () => {
       `every non-applicable case needs an explicit reason for ${runtime}`);
   }
 });
+
+
+test("receipt compatibility report binds the additive v1.1 suite and all four adapters", () => {
+  const receiptSpec = JSON.parse(readFileSync("spec/conformance/v1.1/cases.json", "utf8"));
+  assert.equal(report.receiptSuite.suiteVersion, receiptSpec.suiteVersion);
+  assert.equal(report.receiptSuite.contract, receiptSpec.contract);
+  assert.equal(report.receiptSuite.path, "spec/conformance/v1.1/cases.json");
+  assert.match(report.receiptSuite.gitBlobSha, /^[0-9a-f]{40}$/);
+  assert.equal(report.receiptSuite.contractImplementation.path, "scripts/delivery-receipt-contract.mjs");
+  assert.match(report.receiptSuite.contractImplementation.gitBlobSha, /^[0-9a-f]{40}$/);
+  assert.equal(report.receiptSuite.schema.path, "spec/delivery-receipt-v1.schema.json");
+  assert.match(report.receiptSuite.schema.gitBlobSha, /^[0-9a-f]{40}$/);
+  const receiptConsumptionPatterns = {
+    web: /suite\.cases/,
+    node: /suite\.cases/,
+    python: /SUITE\["cases"\]/,
+    go: /suite\.Cases/,
+  };
+  for (const runtime of runtimes) {
+    const adapter = report.receiptSuite.adapters[runtime];
+    assert.ok(adapter.path);
+    assert.match(adapter.gitBlobSha, /^[0-9a-f]{40}$/);
+    assert.deepEqual(report.receiptSuite.selectedCases[runtime], receiptSpec.cases.map(testCase => testCase.id));
+    const source = readFileSync(adapter.path, "utf8");
+    assert.match(source, receiptConsumptionPatterns[runtime], `receipt vectors are not consumed by ${runtime}`);
+  }
+});

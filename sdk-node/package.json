@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test index.test.mjs conformance.test.mjs",
+    "test": "node --test index.test.mjs conformance.test.mjs receipt-conformance.test.mjs",
     "typecheck": "tsc --project tsconfig.json"
   },
   "devDependencies": {

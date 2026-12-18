@@ -1,7 +1,7 @@
 const STATES = new Set(["queued", "attempted", "accepted", "delivered", "failed", "expired"]);
 const TERMINAL = new Set(["delivered", "failed", "expired"]);
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const TRACEPARENT = /^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$/;
+const TRACEPARENT = /^00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-0[01]$/;
 const FAILURE_CATEGORIES = new Set(["transport", "authentication", "authorization", "validation", "throttling", "storage", "consumer", "expiry", "unknown"]);
 const FAILURE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const REQUIRED = ["schema_version", "revision", "operation_id", "tenant_id", "producer_id", "consumer_id", "destination_ref", "status", "created_at", "updated_at", "expires_at", "attempt_count", "retry_count"];
@@ -58,6 +58,7 @@ export function applyReceiptUpdate(current, incoming) {
     throw new TypeError("same revision has conflicting content");
   }
   assert(incoming.revision === current.revision + 1, "receipt revision must advance by exactly one");
+  assert(Date.parse(incoming.updated_at) > Date.parse(current.updated_at), "updated_at must advance with each revision");
   assert(!TERMINAL.has(current.status), "terminal receipt cannot transition");
   const transitions = {
     queued: new Set(["attempted", "failed", "expired"]),

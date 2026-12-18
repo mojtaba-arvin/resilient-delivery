@@ -28,3 +28,11 @@ The compatibility report records the candidate PR head, checkout commit, source 
 - Rust collector validation, real-collector/Toxiproxy failover and idempotency integration, and the compatibility-report validator passed on the same candidate.
 - Runtime exclusions are explicit: Node.js does not emit SDK-managed telemetry; Python has no request-scoped cancellation primitive and does not emit SDK-managed telemetry. The shared spec records the reasons.
 - This evidence verifies the implemented SDK contract only. It does not publish an SDK package, authorize a stable SDK release, or establish owner-workstation or external production acceptance.
+
+
+## Receipt conformance v1.1 — implementation in progress
+
+- Additive suite: `spec/conformance/v1.1/cases.json`, suite version `1.1.0`; v1.0.0 fixtures and its exact-source report remain unchanged.
+- Shared receipt vectors cover first attempt, retry metadata, accepted-to-delivered, expiry, duplicate acknowledgement, stale revision, and conflicting same-revision updates. Traceparent and payload-exclusion checks are included.
+- PR [#264](https://github.com/mojtaba-arvin/resilient-delivery/pull/264) wires Web, Node.js, Python, and Go adapter tests to the same vectors. Do not mark v1.1 conformance-verified until exact-source CI passes and the generated compatibility report records all four SDK blob SHAs, runtimes, suite hash, and collector integration result.
+- This initial suite does not yet prove crash/restart recovery, deterministic before/after-commit failures, receipt persistence in the real collector, previous/current schema compatibility, or full W3C tracestate propagation. Those remain open under Issue #247 and related #243/#244.

@@ -1,0 +1,70 @@
+import json
+import re
+import unittest
+from pathlib import Path
+
+SUITE_PATH = Path(__file__).resolve().parents[2] / "spec" / "conformance" / "v1.1" / "cases.json"
+SUITE = json.loads(SUITE_PATH.read_text(encoding="utf-8"))
+TRACEPARENT = re.compile(r"^00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-0[01]$")
+
+
+def receipt(changes):
+    return {**SUITE["base"], **changes}
+
+
+def reject_unknown_fields(value):
+    unknown = set(value) - set(SUITE["base"])
+    if unknown:
+        raise ValueError("unknown receipt fields: " + ", ".join(sorted(unknown)))
+
+
+def apply_receipt(current, incoming):
+    if incoming["revision"] < current["revision"]:
+        return "stale"
+    if incoming["revision"] == current["revision"]:
+        if incoming == current:
+            return "duplicate"
+        return "conflict"
+    if incoming["revision"] != current["revision"] + 1:
+        raise ValueError("revision must advance by one")
+    if incoming["updated_at"] <= current["updated_at"]:
+        return "invalid"
+    if current["status"] in {"delivered", "failed", "expired"}:
+        raise ValueError("terminal receipt")
+    allowed = {
+        "queued": {"attempted", "failed", "expired"},
+        "attempted": {"attempted", "accepted", "delivered", "failed", "expired"},
+        "accepted": {"delivered", "failed", "expired"},
+    }
+    if incoming["status"] not in allowed.get(current["status"], set()):
+        raise ValueError("illegal transition")
+    if current["status"] == "queued" and incoming["status"] == "attempted":
+        if incoming["attempt_count"] != 1 or incoming["retry_count"] != 0:
+            raise ValueError("invalid first attempt counters")
+    if current["status"] == "attempted" and incoming["status"] == "attempted":
+        if incoming["attempt_count"] != current["attempt_count"] + 1 or incoming["retry_count"] != current["retry_count"] + 1:
+            raise ValueError("invalid retry counters")
+    return "applied"
+
+
+class ReceiptConformanceTests(unittest.TestCase):
+    def test_shared_receipt_revision_vectors(self):
+        for vector in SUITE["cases"]:
+            with self.subTest(case=vector["id"]):
+                self.assertEqual(
+                    apply_receipt(receipt(vector["current"]), receipt(vector["incoming"])),
+                    vector["expected"],
+                )
+
+    def test_trace_context_and_payload_privacy(self):
+        self.assertRegex(SUITE["base"]["traceparent"], TRACEPARENT)
+        self.assertNotRegex(SUITE["invalid"]["traceparent"], TRACEPARENT)
+        self.assertNotIn("payload", SUITE["base"])
+        unsafe = {**SUITE["base"], SUITE["invalid"]["unknownField"]: "must-not-be-captured"}
+        with self.assertRaisesRegex(ValueError, "unknown receipt fields"):
+            reject_unknown_fields(unsafe)
+        reject_unknown_fields(SUITE["base"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,7 +6,7 @@ This contract describes one logical delivery operation. It is not the collector'
 
 - `operation_id` is stable across retries and re-drive. It is the lookup and idempotency correlation key for this logical operation.
 - `tenant_id`, `producer_id`, `consumer_id`, and `destination_ref` are opaque owner-defined identifiers. They are authorization references, not display names or URLs.
-- `correlation_id` is optional application correlation metadata. `traceparent` is optional W3C Trace Context version 00.
+- `correlation_id` is optional application correlation metadata. `traceparent` is optional W3C Trace Context version 00; its trace ID and parent ID MUST both be non-zero.
 - Receipts MUST NOT contain payloads, credentials, full destination URLs, IP addresses, stable device identifiers, or free-form exception text. Failure details are normalized to a bounded category and code.
 - A receipt is scoped to the authenticated tenant. Implementations MUST authorize every read and update; possession or guessing of an operation ID is not authorization.
 
