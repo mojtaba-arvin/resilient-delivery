@@ -22,32 +22,10 @@ export function validateTracestate(value) {
   const members = value.split(",");
   assert(members.length <= 32, "tracestate exceeds 32 members");
   const keys = new Set();
-  const keyPattern = /^(?:[a-z][a-z0-9_*\\/-]{0,255}|[a-z0-9][a-z0-9_*\\/-]{0,240}@[a-z][a-z0-9_*\\/-]{0,13})$/;
-  const valuePattern = /^[\\x20-\\x2B\\x2D-\\x3C\\x3E-\\x7E]{0,255}[\\x21-\\x2B\\x2D-\\x3C\\x3E-\\x7E]$/;
+  const keyPattern = /^(?:[a-z][a-z0-9_*\/-]{0,255}|[a-z0-9][a-z0-9_*\/-]{0,240}@[a-z][a-z0-9_*\/-]{0,13})$/;
+  const valuePattern = /^[\x20-\x2B\x2D-\x3C\x3E-\x7E]{0,255}[\x21-\x2B\x2D-\x3C\x3E-\x7E]$/;
   for (const raw of members) {
-    const member = raw.replace(/^[ \\t]+|[ \\t]+$/g, "");
-    if (member === "") continue;
-    const separator = member.indexOf("=");
-    assert(separator > 0 && separator === member.lastIndexOf("="), "invalid tracestate member");
-    const key = member.slice(0, separator);
-    const entryValue = member.slice(separator + 1);
-    assert(keyPattern.test(key), "invalid tracestate key");
-    assert(!keys.has(key), "duplicate tracestate key");
-    assert(entryValue.length >= 1 && entryValue.length <= 256 && valuePattern.test(entryValue), "invalid tracestate value");
-    keys.add(key);
-  }
-  return value;
-}
-export function validateTracestate(value) {
-  assert(typeof value === "string" && value.length <= 512, "invalid tracestate length");
-  if (value === "") return value;
-  const members = value.split(",");
-  assert(members.length <= 32, "tracestate exceeds 32 members");
-  const keys = new Set();
-  const keyPattern = /^(?:[a-z][a-z0-9_*\\/-]{0,255}|[a-z0-9][a-z0-9_*\\/-]{0,240}@[a-z][a-z0-9_*\\/-]{0,13})$/;
-  const valuePattern = /^[\\x20-\\x2B\\x2D-\\x3C\\x3E-\\x7E]{0,255}[\\x21-\\x2B\\x2D-\\x3C\\x3E-\\x7E]$/;
-  for (const raw of members) {
-    const member = raw.replace(/^[ \\t]+|[ \\t]+$/g, "");
+    const member = raw.replace(/^[ \t]+|[ \t]+$/g, "");
     if (member === "") continue;
     const separator = member.indexOf("=");
     assert(separator > 0 && separator === member.lastIndexOf("="), "invalid tracestate member");
