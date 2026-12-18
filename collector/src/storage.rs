@@ -590,9 +590,7 @@ fn temporary_path(destination: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        Observation, OperationReceipt, Outcome, ReceiptStatus, ReceiptUpdateOutcome,
-    };
+    use crate::{Observation, OperationReceipt, Outcome, ReceiptStatus, ReceiptUpdateOutcome};
     use std::{
         env,
         time::{SystemTime, UNIX_EPOCH},
