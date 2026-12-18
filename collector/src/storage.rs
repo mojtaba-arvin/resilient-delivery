@@ -1493,6 +1493,4 @@ mod tests {
         assert_eq!(persisted.tracestate, current.tracestate);
         drop(reopened);
         fs::remove_dir_all(directory).unwrap();
-    }
-
-}
+    }}
