@@ -65,6 +65,9 @@ func receiptOutcome(current, incoming map[string]any) string {
 	if incomingRevision != currentRevision+1 {
 		return "invalid"
 	}
+	if incoming["updated_at"].(string) <= current["updated_at"].(string) {
+		return "invalid"
+	}
 
 	currentStatus := current["status"].(string)
 	incomingStatus := incoming["status"].(string)
