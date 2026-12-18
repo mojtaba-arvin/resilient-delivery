@@ -1340,7 +1340,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         drop(migrated);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -1375,23 +1375,84 @@ mod tests {
     }
 
     #[test]
-    fn schema_v3_migration_adds_tracestate_and_preserves_receipt_history() {
+    fn schema_v3_to_v4_migration_adds_tracestate_and_preserves_receipt_history() {
         let directory = test_dir();
         let database = directory.join("v3-tracestate.duckdb");
         {
-            let mut connection = open_store(&database).unwrap();
-            let mut legacy = sample_operation_receipt("tenant-a", "legacy-operation");
-            legacy.tracestate = None;
-            append_operation_receipt(&mut connection, "tenant-a", &legacy).unwrap();
-        }
-
-        {
-            let downgrade = Connection::open(&database).unwrap();
-            downgrade
+            let legacy = Connection::open(&database).unwrap();
+            legacy
                 .execute_batch(
-                    "ALTER TABLE operation_receipt_revisions DROP COLUMN tracestate;
-                     DELETE FROM collector_schema_migrations WHERE version = 4;
-                     CHECKPOINT;",
+                    "CREATE TABLE collector_schema_migrations (
+                        version INTEGER PRIMARY KEY,
+                        applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    INSERT INTO collector_schema_migrations (version) VALUES (1), (2), (3);
+                    CREATE TABLE operation_receipt_revisions (
+                        tenant_id VARCHAR NOT NULL,
+                        operation_id VARCHAR NOT NULL,
+                        revision UBIGINT NOT NULL CHECK (revision >= 1),
+                        schema_version UTINYINT NOT NULL CHECK (schema_version = 1),
+                        producer_id VARCHAR NOT NULL,
+                        consumer_id VARCHAR NOT NULL,
+                        destination_ref VARCHAR NOT NULL,
+                        status VARCHAR NOT NULL CHECK (status IN ('queued', 'attempted', 'accepted', 'delivered', 'failed', 'expired')),
+                        created_at VARCHAR NOT NULL,
+                        updated_at VARCHAR NOT NULL,
+                        expires_at VARCHAR NOT NULL,
+                        attempt_count UBIGINT NOT NULL,
+                        retry_count UBIGINT NOT NULL CHECK (retry_count <= attempt_count),
+                        correlation_id VARCHAR,
+                        traceparent VARCHAR,
+                        failure_category VARCHAR,
+                        failure_code VARCHAR,
+                        receipt_json VARCHAR NOT NULL,
+                        recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (tenant_id, operation_id, revision),
+                        CHECK (
+                            (status = 'failed' AND failure_category IS NOT NULL AND failure_code IS NOT NULL)
+                            OR (status <> 'failed' AND failure_category IS NULL AND failure_code IS NULL)
+                        ),
+                        CHECK (status <> 'queued' OR (attempt_count = 0 AND retry_count = 0)),
+                        CHECK (status NOT IN ('attempted', 'accepted', 'delivered', 'failed') OR attempt_count >= 1)
+                    );
+                    CREATE INDEX operation_receipt_tenant_status_recorded
+                        ON operation_receipt_revisions (tenant_id, status, recorded_at);
+                    CREATE INDEX operation_receipt_tenant_recorded
+                        ON operation_receipt_revisions (tenant_id, recorded_at);",
+                )
+                .unwrap();
+
+            let mut legacy_receipt = sample_operation_receipt("tenant-a", "legacy-operation");
+            legacy_receipt.tracestate = None;
+            let receipt_json = serde_json::to_string(&legacy_receipt).unwrap();
+            legacy
+                .execute(
+                    "INSERT INTO operation_receipt_revisions (
+                        tenant_id, operation_id, revision, schema_version, producer_id,
+                        consumer_id, destination_ref, status, created_at, updated_at,
+                        expires_at, attempt_count, retry_count, correlation_id, traceparent,
+                        failure_category, failure_code, receipt_json
+                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    params![
+                        legacy_receipt.tenant_id,
+                        legacy_receipt.operation_id,
+                        legacy_receipt.revision,
+                        legacy_receipt.schema_version,
+                        legacy_receipt.producer_id,
+                        legacy_receipt.consumer_id,
+                        legacy_receipt.destination_ref,
+                        legacy_receipt.status.as_str(),
+                        legacy_receipt.created_at,
+                        legacy_receipt.updated_at,
+                        legacy_receipt.expires_at,
+                        legacy_receipt.attempt_count,
+                        legacy_receipt.retry_count,
+                        legacy_receipt.correlation_id,
+                        legacy_receipt.traceparent,
+                        Option::<&str>::None,
+                        Option::<&str>::None,
+                        receipt_json
+                    ],
                 )
                 .unwrap();
         }
@@ -1433,4 +1494,5 @@ mod tests {
         drop(reopened);
         fs::remove_dir_all(directory).unwrap();
     }
+
 }
