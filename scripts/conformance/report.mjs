@@ -23,6 +23,10 @@ const receiptSuite = {
     path: "scripts/delivery-receipt-contract.mjs",
     gitBlobSha: git(["rev-parse", "HEAD:scripts/delivery-receipt-contract.mjs"]),
   },
+  schema: {
+    path: "spec/delivery-receipt-v1.schema.json",
+    gitBlobSha: git(["rev-parse", "HEAD:spec/delivery-receipt-v1.schema.json"]),
+  },
   adapters: Object.fromEntries(Object.entries(receiptAdapterPaths).map(([runtime, path]) => [
     runtime,
     { path, gitBlobSha: git(["rev-parse", `HEAD:${path}`]) },
