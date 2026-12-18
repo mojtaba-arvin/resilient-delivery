@@ -22,7 +22,7 @@ export function validateTracestate(value) {
   const members = value.split(",");
   assert(members.length <= 32, "tracestate exceeds 32 members");
   const keys = new Set();
-  const keyPattern = /^(?:[a-z][a-z0-9_*\/-]{0,255}|[a-z0-9][a-z0-9_*\/-]{0,240}@[a-z][a-z0-9_*\/-]{0,13})$/;
+  const keyPattern = /^[a-z0-9][a-z0-9_*\/@-]{0,255}$/;
   const valuePattern = /^[\x20-\x2B\x2D-\x3C\x3E-\x7E]{0,255}[\x21-\x2B\x2D-\x3C\x3E-\x7E]$/;
   for (const raw of members) {
     const member = raw.replace(/^[ \t]+|[ \t]+$/g, "");
