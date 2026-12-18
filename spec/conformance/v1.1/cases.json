@@ -171,6 +171,25 @@
         "updated_at": "2026-12-17T00:00:01Z"
       },
       "expected": "invalid"
+    },
+    {
+      "id": "receipt.tracestate_immutable",
+      "current": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "incoming": {
+        "status": "accepted",
+        "revision": 3,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:02Z",
+        "tracestate": "rojo=changed"
+      },
+      "expected": "invalid"
     }
   ],
   "invalid": {
