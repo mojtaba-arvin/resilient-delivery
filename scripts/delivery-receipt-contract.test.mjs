@@ -97,7 +97,7 @@ test("validates W3C tracestate syntax, bounds, and uniqueness", () => {
   assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=one,vendor=two" })), /duplicate tracestate key/);
   assert.throws(() => validateReceipt(update(base, { tracestate: "Vendor=one" })), /invalid tracestate key/);
   assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=bad,value" })), /invalid tracestate member/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=trailing " })), /invalid tracestate value/);
+  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=bad\tvalue" })), /invalid tracestate value/);
   assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=é" })), /invalid tracestate value/);
   assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=" })), /invalid tracestate value/);
   assert.throws(() => validateReceipt(update(base, { tracestate: Array.from({ length: 33 }, (_, i) => "v" + i + "=x").join(",") })), /32 members/);
@@ -116,7 +116,7 @@ test("validates W3C tracestate syntax, bounds, and uniqueness", () => {
   assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=one,vendor=two" })), /duplicate tracestate key/);
   assert.throws(() => validateReceipt(update(base, { tracestate: "Vendor=one" })), /invalid tracestate key/);
   assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=bad,value" })), /invalid tracestate member/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=trailing " })), /invalid tracestate value/);
+  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=bad\tvalue" })), /invalid tracestate value/);
   assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=é" })), /invalid tracestate value/);
   assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=" })), /invalid tracestate value/);
   assert.throws(() => validateReceipt(update(base, { tracestate: Array.from({ length: 33 }, (_, i) => "v" + i + "=x").join(",") })), /32 members/);
