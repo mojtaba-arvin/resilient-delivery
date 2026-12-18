@@ -88,6 +88,8 @@ test("receipt compatibility report binds the additive v1.1 suite and all four ad
   assert.equal(report.receiptSuite.contract, receiptSpec.contract);
   assert.equal(report.receiptSuite.path, "spec/conformance/v1.1/cases.json");
   assert.match(report.receiptSuite.gitBlobSha, /^[0-9a-f]{40}$/);
+  assert.equal(report.receiptSuite.contractImplementation.path, "scripts/delivery-receipt-contract.mjs");
+  assert.match(report.receiptSuite.contractImplementation.gitBlobSha, /^[0-9a-f]{40}$/);
   for (const runtime of runtimes) {
     const adapter = report.receiptSuite.adapters[runtime];
     assert.ok(adapter.path);
