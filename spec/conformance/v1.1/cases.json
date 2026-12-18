@@ -33,13 +33,15 @@
         "status": "queued",
         "revision": 1,
         "attempt_count": 0,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:00Z"
       },
       "incoming": {
         "status": "attempted",
         "revision": 2,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
       },
       "expected": "applied"
     },
@@ -49,13 +51,15 @@
         "status": "attempted",
         "revision": 2,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
       },
       "incoming": {
         "status": "attempted",
         "revision": 3,
         "attempt_count": 2,
-        "retry_count": 1
+        "retry_count": 1,
+        "updated_at": "2026-12-17T00:00:02Z"
       },
       "expected": "applied"
     },
@@ -65,13 +69,15 @@
         "status": "accepted",
         "revision": 3,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:02Z"
       },
       "incoming": {
         "status": "delivered",
         "revision": 4,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:03Z"
       },
       "expected": "applied"
     },
@@ -81,13 +87,15 @@
         "status": "queued",
         "revision": 1,
         "attempt_count": 0,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:00Z"
       },
       "incoming": {
         "status": "expired",
         "revision": 2,
         "attempt_count": 0,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-18T00:00:01Z"
       },
       "expected": "applied"
     },
@@ -97,13 +105,15 @@
         "status": "attempted",
         "revision": 2,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
       },
       "incoming": {
         "status": "attempted",
         "revision": 2,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
       },
       "expected": "duplicate"
     },
@@ -113,13 +123,15 @@
         "status": "attempted",
         "revision": 2,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
       },
       "incoming": {
         "status": "queued",
         "revision": 1,
         "attempt_count": 0,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:00Z"
       },
       "expected": "stale"
     },
@@ -129,15 +141,35 @@
         "status": "attempted",
         "revision": 2,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
       },
       "incoming": {
         "status": "accepted",
         "revision": 2,
         "attempt_count": 1,
-        "retry_count": 0
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
       },
       "expected": "conflict"
+    },
+    {
+      "id": "receipt.non_monotonic_time",
+      "current": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "incoming": {
+        "status": "accepted",
+        "revision": 3,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "expected": "invalid"
     }
   ],
   "invalid": {
