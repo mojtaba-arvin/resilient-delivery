@@ -8,11 +8,11 @@ The collector is a privacy-minimized ingestion service backed by a durable DuckD
 - Each event follows `spec/telemetry-v1.schema.json`: `schemaVersion`, `routeIndex` (0–31), `outcome`, `durationMs` (0–600000), and optional HTTP `status` (100–599).
 - Unknown fields are rejected. Event batches contain 1–100 observations.
 - Request bodies are limited to 64 KiB.
-- `Authorization: Bearer <token>` is mandatory. Configure exactly one `COLLECTOR_BEARER_TOKEN` with at least 32 characters. The compatibility setting `COLLECTOR_TENANT_TOKENS`, if used, must be a JSON array containing exactly one 32+ character token; startup fails closed for multiple tokens.
-- One collector process has one bearer token, one token bucket (default burst 30, refill 2 requests/second), and one local storage volume. The token digest scopes idempotency receipts. This is a single-tenant deployment boundary, not shared-process multi-tenant isolation.
-- A bounded queue (256 batches by default) applies immediate backpressure when full.
+- `Authorization: Bearer <token>` is mandatory. Configure one `COLLECTOR_TENANT_CREDENTIALS` JSON array entry with a stable `tenant_id` and a token of at least 32 characters, for example `[{"tenant_id":"customer-a","token":"<32+ character secret>"}]`. The legacy `COLLECTOR_BEARER_TOKEN` and one-entry `COLLECTOR_TENANT_TOKENS` settings remain supported and map to tenant `legacy`. Startup fails closed if more than one credential is configured.
+- A bounded shared queue (256 batches by default) applies immediate backpressure when full. In the tenant-aware router, each distinct tenant also receives a bounded admission share (`ceil((channel capacity + one active worker slot) / distinct tenant count)`); one tenant cannot occupy the entire queue. A permit is released only when its queued batch is dropped after commit/failure, including worker shutdown.
+- Authenticated `/metrics` exposes only the caller's tenant counters and its own queue quota/occupancy; it does not expose global queue capacity or other tenants' pending work.
 - Optional `Idempotency-Key` values (1–128 visible ASCII characters) make retries safe: the collector stores the key and SHA-256 digest of the exact request bytes in the same DuckDB transaction as the observations.
-- Optional retention pruning removes old observations and their idempotency receipts in one transaction. Configure `COLLECTOR_RETENTION_DAYS`; zero (default) disables pruning.
+- Optional retention pruning removes only the configured tenant's old observations and idempotency receipts in one transaction. Configure `COLLECTOR_RETENTION_DAYS`; zero (default) disables pruning.
 
 **HTTP 202 is returned only after the entire batch commits in one DuckDB transaction.** If the queue is full or the database transaction fails, the collector returns 503 instead. A batch is never acknowledged merely because it entered the in-memory queue.
 
@@ -22,13 +22,13 @@ The collector is a privacy-minimized ingestion service backed by a durable DuckD
 - `COLLECTOR_PARQUET_PATH` selects the Parquet snapshot; default: `data/telemetry.parquet`.
 - The database is opened and initialized before the listener accepts traffic. Each batch is inserted in a single transaction; a failed row rolls back the complete batch.
 - DuckDB is the recovery source of truth. Its transaction log/database is reopened on restart, so committed batches survive process restarts.
-- On graceful shutdown, the worker drains accepted batches and exports a full Parquet snapshot to a sibling temporary file, fsyncs it, and atomically renames it into place.
+- On graceful shutdown, the worker drains accepted batches and exports a tenant-scoped Parquet snapshot to a sibling temporary file, fsyncs it, and atomically renames it into place.
 - An ungraceful termination can leave the Parquet snapshot behind the database. Restart from the DuckDB file and perform a graceful shutdown to regenerate it.
 - When `Idempotency-Key` is supplied, the collector stores its key and request-body SHA-256 digest atomically with the batch. Repeating the same key and exact payload returns 202 without inserting observations again; reusing the key with different bytes returns 409. Requests without the header retain at-least-once behavior.
 - Idempotency receipts survive a process restart because they are stored in DuckDB. When retention is enabled, receipts are pruned with observations; therefore the configured retention period is also the deduplication guarantee window. Choose a period longer than the maximum client retry horizon.
 - `COLLECTOR_RETENTION_DAYS` accepts 0 (disabled) through 36500. When enabled, pruning runs at startup, approximately hourly while batches are being processed, and during graceful shutdown. It deletes old rows and receipts transactionally and issues a DuckDB `CHECKPOINT` to consolidate the write-ahead log. This is not a guaranteed physical database-file shrink; reclaiming free pages requires the offline rebuild described in the "Offline physical compaction" section below.
 
-The token is never logged or stored in plaintext in application state; only its SHA-256 digest is retained and compared in constant time. Event payloads and credentials are never logged. Deploy behind TLS. The default bind address is loopback; configure `COLLECTOR_BIND` explicitly when running behind a trusted TLS-terminating ingress.
+The token is never logged or stored in plaintext in application state; only its SHA-256 digest is retained and compared in constant time. The configured tenant ID is stable across token rotation and is never accepted from an ingestion request. Event payloads and credentials are never logged. Deploy behind TLS. The default bind address is loopback; configure `COLLECTOR_BIND` explicitly when running behind a trusted TLS-terminating ingress.
 
 ## Run
 
@@ -40,10 +40,10 @@ Liveness: `GET /healthz` (204). Readiness: `GET /readyz` (204). Authenticated me
 
 ## Current boundaries
 
-Storage is local to one collector process and filesystem. There is no replication, multi-writer coordination, distributed rate limiting, or shared-process tenant isolation. The production binary accepts one bearer token and one storage volume; use one process, volume, and credential set per tenant. Physical database-file compaction is supported only as an offline rebuild, described below. The Rust collector accepts minimized JSON; OTLP/HTTP and OTLP/gRPC are provided by the optional external OpenTelemetry Collector gateway, not natively by the Rust collector. Batch deduplication is opt-in through `Idempotency-Key` and bounded by the configured retention window. Protect and back up the DuckDB file and its containing volume; avoid unsupported network filesystems.
+Storage is local to one collector process and filesystem. There is no replication, multi-writer coordination, or distributed rate limiting. The production binary still accepts exactly one tenant credential and one storage volume; shared-process multi-tenant mode remains disabled until queue quotas, administrative paths, recovery, and adversarial isolation tests are complete. Physical database-file compaction is supported only as an offline rebuild, described below. The Rust collector accepts minimized JSON; OTLP/HTTP and OTLP/gRPC are provided by the optional external OpenTelemetry Collector gateway, not natively by the Rust collector. Batch deduplication is opt-in through `Idempotency-Key` and bounded by the configured retention window. Protect and back up the DuckDB file and its containing volume; avoid unsupported network filesystems.
 ## Single-token deployment boundary
 
-A collector process accepts exactly one bearer token and one local DuckDB volume. Supplying multiple tokens through `COLLECTOR_TENANT_TOKENS` fails startup. Separate tenants require separate collector processes, storage volumes, credentials, and ingress authorization. Per-token quotas or idempotency namespaces must never be represented as tenant data isolation. Rate-limit state is in memory and resets on process restart.
+A collector process accepts exactly one stable tenant credential and one local DuckDB volume. Supplying multiple entries through `COLLECTOR_TENANT_CREDENTIALS` or `COLLECTOR_TENANT_TOKENS` fails startup. Existing schema-v1 observations and receipts are migrated transactionally to the explicit `legacy` tenant without dropping records. Schema v2 stores tenant IDs on observations and uses `(tenant_id, idempotency_key)` as the receipt key. Retention and Parquet export APIs filter by tenant. Separate tenants still require separate collector processes, storage volumes, credentials, and ingress authorization until the remaining shared-process isolation gates are complete. Rate-limit state is in memory and resets on process restart.
 
 ## Container deployment
 

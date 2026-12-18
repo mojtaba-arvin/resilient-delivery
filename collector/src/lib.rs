@@ -20,8 +20,10 @@ use tokio::sync::{mpsc, oneshot};
 
 pub mod storage;
 pub use storage::{
-    compact_store, export_parquet, open_store, persist_batch, persist_batch_idempotent,
-    prune_retention, IdempotencyConflict, PersistOutcome, RetentionSummary,
+    compact_store, export_parquet, export_parquet_for_tenant, open_store, persist_batch,
+    persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
+    prune_retention, prune_retention_for_tenant, IdempotencyConflict, PersistOutcome,
+    RetentionSummary,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -80,6 +82,13 @@ impl TelemetryBatch {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TenantCredential {
+    pub tenant_id: String,
+    pub token: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitError {
     Storage,
@@ -87,9 +96,29 @@ pub enum CommitError {
 }
 
 pub struct QueuedBatch {
+    pub tenant_id: String,
     pub batch: TelemetryBatch,
     pub idempotency: Option<(String, String)>,
     pub acknowledgement: oneshot::Sender<Result<PersistOutcome, CommitError>>,
+    _pending_permit: PendingPermit,
+}
+
+struct PendingPermit {
+    tenant_id: String,
+    pending: Arc<Mutex<HashMap<String, usize>>>,
+}
+
+impl Drop for PendingPermit {
+    fn drop(&mut self) {
+        if let Ok(mut pending) = self.pending.lock() {
+            if let Some(count) = pending.get_mut(&self.tenant_id) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    pending.remove(&self.tenant_id);
+                }
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -125,31 +154,67 @@ pub struct MetricsSnapshot {
 
 #[derive(Clone)]
 struct AppState {
-    token_digests: Vec<[u8; 32]>,
+    credentials: Vec<([u8; 32], String)>,
     sender: mpsc::Sender<QueuedBatch>,
-    limiter: Arc<Mutex<HashMap<[u8; 32], TokenBucket>>>,
+    limiter: Arc<Mutex<HashMap<String, TokenBucket>>>,
     metrics: Arc<CollectorMetrics>,
+    tenant_metrics: Arc<Mutex<HashMap<String, Arc<CollectorMetrics>>>>,
+    pending: Arc<Mutex<HashMap<String, usize>>>,
+    per_tenant_queue_capacity: usize,
     rate_capacity: f64,
     rate_per_second: f64,
 }
 
 impl AppState {
-    fn snapshot(&self) -> MetricsSnapshot {
+    fn metrics_for(&self, tenant_id: &str) -> Arc<CollectorMetrics> {
+        let mut metrics = self
+            .tenant_metrics
+            .lock()
+            .expect("tenant metrics lock poisoned");
+        metrics
+            .entry(tenant_id.to_owned())
+            .or_insert_with(|| Arc::new(CollectorMetrics::default()))
+            .clone()
+    }
+
+    fn snapshot(&self, tenant_id: &str) -> MetricsSnapshot {
+        let metrics = self.metrics_for(tenant_id);
+        let pending = self
+            .pending
+            .lock()
+            .map(|counts| counts.get(tenant_id).copied().unwrap_or_default())
+            .unwrap_or(self.per_tenant_queue_capacity);
         let load = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         MetricsSnapshot {
-            requests_total: load(&self.metrics.requests_total),
-            batches_committed_total: load(&self.metrics.batches_committed_total),
-            events_committed_total: load(&self.metrics.events_committed_total),
-            batches_deduplicated_total: load(&self.metrics.batches_deduplicated_total),
-            auth_failures_total: load(&self.metrics.auth_failures_total),
-            invalid_batches_total: load(&self.metrics.invalid_batches_total),
-            rate_limited_total: load(&self.metrics.rate_limited_total),
-            queue_rejected_total: load(&self.metrics.queue_rejected_total),
-            storage_errors_total: load(&self.metrics.storage_errors_total),
-            idempotency_conflicts_total: load(&self.metrics.idempotency_conflicts_total),
-            queue_capacity: self.sender.max_capacity(),
-            queue_available: self.sender.capacity(),
+            requests_total: load(&metrics.requests_total),
+            batches_committed_total: load(&metrics.batches_committed_total),
+            events_committed_total: load(&metrics.events_committed_total),
+            batches_deduplicated_total: load(&metrics.batches_deduplicated_total),
+            // Failed credentials cannot be attributed to a tenant safely.
+            auth_failures_total: 0,
+            invalid_batches_total: load(&metrics.invalid_batches_total),
+            rate_limited_total: load(&metrics.rate_limited_total),
+            queue_rejected_total: load(&metrics.queue_rejected_total),
+            storage_errors_total: load(&metrics.storage_errors_total),
+            idempotency_conflicts_total: load(&metrics.idempotency_conflicts_total),
+            // Expose only this tenant's admission quota and occupancy. The
+            // shared channel's global capacity would leak other tenants' load.
+            queue_capacity: self.per_tenant_queue_capacity,
+            queue_available: self.per_tenant_queue_capacity.saturating_sub(pending),
         }
+    }
+
+    fn reserve_pending(&self, tenant_id: &str) -> Option<PendingPermit> {
+        let mut pending = self.pending.lock().ok()?;
+        let count = pending.entry(tenant_id.to_owned()).or_default();
+        if *count >= self.per_tenant_queue_capacity {
+            return None;
+        }
+        *count += 1;
+        Some(PendingPermit {
+            tenant_id: tenant_id.to_owned(),
+            pending: self.pending.clone(),
+        })
     }
 }
 
@@ -224,20 +289,72 @@ pub fn router_with_tokens_and_limits(
     rate_capacity: f64,
     rate_per_second: f64,
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    let credentials = tokens
+        .iter()
+        .enumerate()
+        .map(|(index, token)| TenantCredential {
+            tenant_id: if tokens.len() == 1 {
+                "legacy".to_owned()
+            } else {
+                format!("tenant-{index}")
+            },
+            token: token.clone(),
+        })
+        .collect::<Vec<_>>();
+    router_with_tenant_credentials_and_limits(
+        &credentials,
+        queue_capacity,
+        rate_capacity,
+        rate_per_second,
+    )
+}
+
+pub fn router_with_tenant_credentials(
+    credentials: &[TenantCredential],
+    queue_capacity: usize,
+) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    router_with_tenant_credentials_and_limits(
+        credentials,
+        queue_capacity,
+        RATE_CAPACITY,
+        RATE_PER_SECOND,
+    )
+}
+
+pub fn router_with_tenant_credentials_and_limits(
+    credentials: &[TenantCredential],
+    queue_capacity: usize,
+    rate_capacity: f64,
+    rate_per_second: f64,
+) -> (Router, mpsc::Receiver<QueuedBatch>) {
     assert!(rate_capacity.is_finite() && (1.0..=1_000_000.0).contains(&rate_capacity));
     assert!(rate_per_second.is_finite() && (0.01..=1_000_000.0).contains(&rate_per_second));
     assert!(
-        !tokens.is_empty(),
-        "at least one collector token is required"
+        !credentials.is_empty(),
+        "at least one tenant credential is required"
     );
     assert!(
-        tokens.len() <= MAX_TENANT_TOKENS,
-        "tenant token count exceeds configured safety limit"
+        credentials.len() <= MAX_TENANT_TOKENS,
+        "tenant credential count exceeds configured safety limit"
     );
-    let token_digests: Vec<[u8; 32]> = tokens
-        .iter()
-        .map(|token| Sha256::digest(token.as_bytes()).into())
-        .collect();
+
+    let mut token_digests = Vec::with_capacity(credentials.len());
+    for credential in credentials {
+        assert!(
+            !credential.tenant_id.is_empty()
+                && credential.tenant_id.len() <= 128
+                && credential
+                    .tenant_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)),
+            "tenant IDs must be 1-128 ASCII letters, digits, '.', '_' or '-'"
+        );
+        assert!(
+            !credential.token.is_empty(),
+            "tenant tokens must not be empty"
+        );
+        token_digests.push(Sha256::digest(credential.token.as_bytes()).into());
+    }
     let mut unique = token_digests.clone();
     unique.sort_unstable();
     unique.dedup();
@@ -246,13 +363,32 @@ pub fn router_with_tokens_and_limits(
         token_digests.len(),
         "collector tokens must be unique"
     );
+    let credential_map = token_digests
+        .into_iter()
+        .zip(
+            credentials
+                .iter()
+                .map(|credential| credential.tenant_id.clone()),
+        )
+        .collect();
 
     let (sender, receiver) = mpsc::channel(queue_capacity.max(1));
     let state = AppState {
-        token_digests,
+        credentials: credential_map,
         sender,
         limiter: Arc::new(Mutex::new(HashMap::new())),
         metrics: Arc::new(CollectorMetrics::default()),
+        tenant_metrics: Arc::new(Mutex::new(HashMap::new())),
+        pending: Arc::new(Mutex::new(HashMap::new())),
+        // Include the single item held by the storage worker in each
+        // tenant's bounded in-flight share, in addition to channel capacity.
+        per_tenant_queue_capacity: queue_capacity.max(1).saturating_add(1).div_ceil(
+            credentials
+                .iter()
+                .map(|credential| credential.tenant_id.as_str())
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+        ),
         rate_capacity,
         rate_per_second,
     };
@@ -271,9 +407,8 @@ async fn ingest(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, (StatusCode, &'static str)> {
-    state.metrics.requests_total.fetch_add(1, Ordering::Relaxed);
-    let tenant_digest = match authenticate(&state, &headers) {
-        Ok(digest) => digest,
+    let tenant_id = match authenticate(&state, &headers) {
+        Ok(identity) => identity,
         Err(error) => {
             state
                 .metrics
@@ -282,19 +417,19 @@ async fn ingest(
             return Err(error.response());
         }
     };
+    let metrics = state.metrics_for(&tenant_id);
+    metrics.requests_total.fetch_add(1, Ordering::Relaxed);
     let batch: TelemetryBatch = match serde_json::from_slice(&body) {
         Ok(batch) => batch,
         Err(_) => {
-            state
-                .metrics
+            metrics
                 .invalid_batches_total
                 .fetch_add(1, Ordering::Relaxed);
             return Err(ApiError::BadRequest.response());
         }
     };
     if batch.validate().is_err() {
-        state
-            .metrics
+        metrics
             .invalid_batches_total
             .fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::BadRequest.response());
@@ -314,11 +449,7 @@ async fn ingest(
             let digest = format!("{:x}", Sha256::digest(&body));
             // Scope receipt keys to the authenticated tenant so two tenants
             // can safely choose the same client-generated idempotency key.
-            let tenant_scope = tenant_digest
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>();
-            let scoped_key = format!("{tenant_scope}:{key}");
+            let scoped_key = format!("{tenant_id}:{key}");
             Some((scoped_key, digest))
         }
     };
@@ -328,67 +459,60 @@ async fn ingest(
         .lock()
         .map(|mut limiters| {
             limiters
-                .entry(tenant_digest)
+                .entry(tenant_id.clone())
                 .or_insert_with(|| TokenBucket::new(state.rate_capacity, state.rate_per_second))
                 .allow()
         })
         .unwrap_or(false);
     if !allowed {
-        state
-            .metrics
-            .rate_limited_total
-            .fetch_add(1, Ordering::Relaxed);
+        metrics.rate_limited_total.fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::TooManyRequests.response());
     }
 
+    let Some(pending_permit) = state.reserve_pending(&tenant_id) else {
+        metrics.queue_rejected_total.fetch_add(1, Ordering::Relaxed);
+        return Err(ApiError::Unavailable.response());
+    };
     let (acknowledgement, committed) = oneshot::channel();
     if state
         .sender
         .try_send(QueuedBatch {
+            tenant_id,
             batch,
             idempotency,
             acknowledgement,
+            _pending_permit: pending_permit,
         })
         .is_err()
     {
-        state
-            .metrics
-            .queue_rejected_total
-            .fetch_add(1, Ordering::Relaxed);
+        metrics.queue_rejected_total.fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::Unavailable.response());
     }
 
     match committed.await {
         Ok(Ok(PersistOutcome::Inserted)) => {
-            state
-                .metrics
+            metrics
                 .batches_committed_total
                 .fetch_add(1, Ordering::Relaxed);
-            state
-                .metrics
+            metrics
                 .events_committed_total
                 .fetch_add(event_count, Ordering::Relaxed);
             Ok(StatusCode::ACCEPTED)
         }
         Ok(Ok(PersistOutcome::Duplicate)) => {
-            state
-                .metrics
+            metrics
                 .batches_deduplicated_total
                 .fetch_add(1, Ordering::Relaxed);
             Ok(StatusCode::ACCEPTED)
         }
         Ok(Err(CommitError::IdempotencyConflict)) => {
-            state
-                .metrics
+            metrics
                 .idempotency_conflicts_total
                 .fetch_add(1, Ordering::Relaxed);
             Err(ApiError::IdempotencyConflict.response())
         }
         Ok(Err(CommitError::Storage)) | Err(_) => {
-            state
-                .metrics
-                .storage_errors_total
-                .fetch_add(1, Ordering::Relaxed);
+            metrics.storage_errors_total.fetch_add(1, Ordering::Relaxed);
             Err(ApiError::Unavailable.response())
         }
     }
@@ -398,11 +522,11 @@ async fn metrics(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<MetricsSnapshot>, (StatusCode, &'static str)> {
-    authenticate(&state, &headers).map_err(ApiError::response)?;
-    Ok(Json(state.snapshot()))
+    let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
+    Ok(Json(state.snapshot(&tenant_id)))
 }
 
-fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], ApiError> {
+fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
     let value = headers
         .get(header::AUTHORIZATION)
         .ok_or(ApiError::Unauthorized)?;
@@ -413,10 +537,10 @@ fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<[u8; 32], ApiEr
         .ok_or(ApiError::Unauthorized)?;
     let candidate: [u8; 32] = Sha256::digest(token.as_bytes()).into();
     state
-        .token_digests
+        .credentials
         .iter()
-        .find(|digest| bool::from(candidate.ct_eq(*digest)))
-        .copied()
+        .find(|(digest, _)| bool::from(candidate.ct_eq(digest)))
+        .map(|(_, tenant_id)| tenant_id.clone())
         .ok_or(ApiError::Unauthorized)
 }
 
@@ -467,6 +591,333 @@ mod tests {
             app.oneshot(authorized).await.unwrap().status(),
             StatusCode::OK
         );
+    }
+
+    #[tokio::test]
+    async fn authenticated_requests_use_the_configured_stable_tenant_id() {
+        let credentials = vec![TenantCredential {
+            tenant_id: "customer-a".to_owned(),
+            token: "customer-a-secret".to_owned(),
+        }];
+        let (app, mut rx) = router_with_tenant_credentials(&credentials, 4);
+        let request_task = tokio::spawn(async move {
+            app.oneshot(request_with_token(batch(), "customer-a-secret"))
+                .await
+                .unwrap()
+                .status()
+        });
+        let queued = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("tenant request was not queued")
+            .unwrap();
+        assert_eq!(queued.tenant_id, "customer-a");
+        queued
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
+        assert_eq!(request_task.await.unwrap(), StatusCode::ACCEPTED);
+    }
+
+    #[tokio::test]
+    async fn metrics_are_scoped_to_the_authenticated_tenant() {
+        let tokens = vec!["tenant-a-secret".to_owned(), "tenant-b-secret".to_owned()];
+        let (app, mut rx) = router_with_tokens(&tokens, 4);
+        let ingest = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_token(batch(), "tenant-a-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let queued = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("tenant A batch was not queued")
+            .unwrap();
+        queued
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
+        assert_eq!(ingest.await.unwrap(), StatusCode::ACCEPTED);
+
+        let metrics_request = |token: &'static str| {
+            Request::builder()
+                .uri("/metrics")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap()
+        };
+        let tenant_a = app
+            .clone()
+            .oneshot(metrics_request("tenant-a-secret"))
+            .await
+            .unwrap();
+        let tenant_a: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_a.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let tenant_b = app
+            .oneshot(metrics_request("tenant-b-secret"))
+            .await
+            .unwrap();
+        let tenant_b: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_b.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(tenant_a["batches_committed_total"], 1);
+        assert_eq!(tenant_a["events_committed_total"], 1);
+        assert_eq!(tenant_b["batches_committed_total"], 0);
+        assert_eq!(tenant_b["events_committed_total"], 0);
+    }
+
+    #[tokio::test]
+    async fn concurrent_authenticated_tenants_persist_isolated_rows_and_receipts() {
+        let directory = std::env::temp_dir().join(format!(
+            "resilient-delivery-shared-tenant-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = directory.join("shared.duckdb");
+        let connection = open_store(&database).unwrap();
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: "tenant-a-secret".to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-b".to_owned(),
+                token: "tenant-b-secret".to_owned(),
+            },
+        ];
+        let (app, mut rx) = router_with_tenant_credentials(&credentials, 8);
+        let worker = tokio::task::spawn_blocking(move || {
+            let mut connection = connection;
+            while let Some(queued) = rx.blocking_recv() {
+                let idempotency = queued
+                    .idempotency
+                    .as_ref()
+                    .map(|(key, digest)| (key.as_str(), digest.as_str()));
+                let result = persist_batch_idempotent_for_tenant(
+                    &mut connection,
+                    &queued.tenant_id,
+                    &queued.batch,
+                    idempotency,
+                );
+                let acknowledgement = match result {
+                    Ok(outcome) => Ok(outcome),
+                    Err(error) if error.downcast_ref::<IdempotencyConflict>().is_some() => {
+                        Err(CommitError::IdempotencyConflict)
+                    }
+                    Err(_) => Err(CommitError::Storage),
+                };
+                let _ = queued.acknowledgement.send(acknowledgement);
+            }
+        });
+
+        let request_with_shared_key = |token: &'static str| {
+            Request::builder()
+                .method("POST")
+                .uri("/v1/telemetry/batches")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header("idempotency-key", "shared-key")
+                .body(Body::from(batch()))
+                .unwrap()
+        };
+        let tenant_a = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_shared_key("tenant-a-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let tenant_b = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_shared_key("tenant-b-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        assert_eq!(tenant_a.await.unwrap(), StatusCode::ACCEPTED);
+        assert_eq!(tenant_b.await.unwrap(), StatusCode::ACCEPTED);
+
+        let replay_a = app
+            .clone()
+            .oneshot(request_with_shared_key("tenant-a-secret"))
+            .await
+            .unwrap();
+        assert_eq!(replay_a.status(), StatusCode::ACCEPTED);
+        drop(app);
+        worker.await.unwrap();
+
+        let connection = open_store(&database).unwrap();
+        let tenant_a_rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-a'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_a_receipts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = 'tenant-a' AND idempotency_key = 'tenant-a:shared-key'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_receipts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = 'tenant-b' AND idempotency_key = 'tenant-b:shared-key'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(tenant_a_rows, 1, "tenant A replay must not duplicate rows");
+        assert_eq!(tenant_b_rows, 1);
+        assert_eq!(tenant_a_receipts, 1);
+        assert_eq!(tenant_b_receipts, 1);
+        drop(connection);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn queue_admission_is_bounded_per_tenant_and_metrics_hide_global_load() {
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: "tenant-a-secret".to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-b".to_owned(),
+                token: "tenant-b-secret".to_owned(),
+            },
+        ];
+        let (app, mut rx) = router_with_tenant_credentials(&credentials, 3);
+
+        let first_a = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_token(batch(), "tenant-a-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let queued_a1 = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("first tenant A batch was not queued")
+            .unwrap();
+
+        let second_a = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_token(batch(), "tenant-a-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let queued_a2 = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("second tenant A batch was not queued")
+            .unwrap();
+
+        assert_eq!(
+            app.clone()
+                .oneshot(request_with_token(batch(), "tenant-a-secret"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "tenant A must not consume tenant B's reserved queue share"
+        );
+
+        let tenant_b = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(request_with_token(batch(), "tenant-b-secret"))
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        });
+        let queued_b = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("tenant B must retain queue admission capacity")
+            .unwrap();
+
+        let metrics_request = |token: &'static str| {
+            Request::builder()
+                .uri("/metrics")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap()
+        };
+        let read_metrics = |response: axum::response::Response| async move {
+            serde_json::from_slice::<serde_json::Value>(
+                &axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        let metrics_a = read_metrics(
+            app.clone()
+                .oneshot(metrics_request("tenant-a-secret"))
+                .await
+                .unwrap(),
+        )
+        .await;
+        let metrics_b = read_metrics(
+            app.oneshot(metrics_request("tenant-b-secret"))
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(metrics_a["queue_capacity"], 2);
+        assert_eq!(metrics_a["queue_available"], 0);
+        assert_eq!(metrics_b["queue_capacity"], 2);
+        assert_eq!(metrics_b["queue_available"], 1);
+
+        let QueuedBatch {
+            acknowledgement: ack_a1,
+            ..
+        } = queued_a1;
+        let QueuedBatch {
+            acknowledgement: ack_a2,
+            ..
+        } = queued_a2;
+        let QueuedBatch {
+            acknowledgement: ack_b,
+            ..
+        } = queued_b;
+        ack_a1.send(Ok(PersistOutcome::Inserted)).unwrap();
+        ack_a2.send(Ok(PersistOutcome::Inserted)).unwrap();
+        ack_b.send(Ok(PersistOutcome::Inserted)).unwrap();
+
+        assert_eq!(first_a.await.unwrap(), StatusCode::ACCEPTED);
+        assert_eq!(second_a.await.unwrap(), StatusCode::ACCEPTED);
+        assert_eq!(tenant_b.await.unwrap(), StatusCode::ACCEPTED);
     }
 
     #[tokio::test]

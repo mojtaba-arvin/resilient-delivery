@@ -37,7 +37,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 1 {
+    if current_version > 2 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -56,16 +56,72 @@ pub fn open_store(
             [],
         )?;
     }
+    if current_version < 2 {
+        transaction.execute_batch(
+            "CREATE TABLE observations_v2 (
+                 schema_version UTINYINT NOT NULL,
+                 route_index UTINYINT NOT NULL CHECK (route_index <= 31),
+                 outcome VARCHAR NOT NULL,
+                 duration_ms UINTEGER NOT NULL CHECK (duration_ms <= 600000),
+                 status USMALLINT CHECK (status IS NULL OR (status >= 100 AND status <= 599)),
+                 ingested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 tenant_id VARCHAR NOT NULL
+             );
+             INSERT INTO observations_v2 (
+                 schema_version, route_index, outcome, duration_ms, status, ingested_at, tenant_id
+             )
+                 SELECT schema_version, route_index, outcome, duration_ms, status, ingested_at, 'legacy'
+                 FROM observations;
+             DROP TABLE observations;
+             ALTER TABLE observations_v2 RENAME TO observations;
+             CREATE TABLE batch_receipts_v2 (
+                 tenant_id VARCHAR NOT NULL,
+                 idempotency_key VARCHAR NOT NULL,
+                 payload_sha256 VARCHAR NOT NULL,
+                 accepted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 PRIMARY KEY (tenant_id, idempotency_key)
+             );
+             INSERT INTO batch_receipts_v2 (tenant_id, idempotency_key, payload_sha256, accepted_at)
+                 SELECT 'legacy', idempotency_key, payload_sha256, accepted_at FROM batch_receipts;
+             DROP TABLE batch_receipts;
+             ALTER TABLE batch_receipts_v2 RENAME TO batch_receipts;",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (2)",
+            [],
+        )?;
+    }
     transaction.commit()?;
     Ok(connection)
 }
 
 /// Commits a complete batch in one DuckDB transaction. The caller acknowledges
 /// the HTTP request only after this function returns successfully.
+fn validate_tenant_id(tenant_id: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if tenant_id.is_empty()
+        || tenant_id.len() > 128
+        || !tenant_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    {
+        return Err("tenant_id must be 1-128 ASCII letters, digits, '.', '_' or '-'".into());
+    }
+    Ok(())
+}
+
 pub fn persist_batch(
     connection: &mut Connection,
     batch: &TelemetryBatch,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_for_tenant(connection, "legacy", batch)
+}
+
+pub fn persist_batch_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
     let transaction = connection.transaction()?;
     for event in &batch.events {
         let outcome = match event.outcome {
@@ -74,14 +130,15 @@ pub fn persist_batch(
             Outcome::HttpError => "http_error",
         };
         transaction.execute(
-            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
+             VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
                 outcome,
                 event.duration_ms,
-                event.status
+                event.status,
+                tenant_id
             ],
         )?;
     }
@@ -114,18 +171,28 @@ pub fn persist_batch_idempotent(
     batch: &TelemetryBatch,
     idempotency: Option<(&str, &str)>,
 ) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_idempotent_for_tenant(connection, "legacy", batch, idempotency)
+}
+
+pub fn persist_batch_idempotent_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    idempotency: Option<(&str, &str)>,
+) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
     let transaction = connection.transaction()?;
 
     if let Some((key, payload_sha256)) = idempotency {
         let count: i64 = transaction.query_row(
-            "SELECT COUNT(*) FROM batch_receipts WHERE idempotency_key = ?",
-            params![key],
+            "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = ? AND idempotency_key = ?",
+            params![tenant_id, key],
             |row| row.get(0),
         )?;
         if count > 0 {
             let existing: String = transaction.query_row(
-                "SELECT payload_sha256 FROM batch_receipts WHERE idempotency_key = ?",
-                params![key],
+                "SELECT payload_sha256 FROM batch_receipts WHERE tenant_id = ? AND idempotency_key = ?",
+                params![tenant_id, key],
                 |row| row.get(0),
             )?;
             if existing != payload_sha256 {
@@ -142,22 +209,23 @@ pub fn persist_batch_idempotent(
             Outcome::HttpError => "http_error",
         };
         transaction.execute(
-            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status)
-             VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
+             VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
                 outcome,
                 event.duration_ms,
-                event.status
+                event.status,
+                tenant_id
             ],
         )?;
     }
 
     if let Some((key, payload_sha256)) = idempotency {
         transaction.execute(
-            "INSERT INTO batch_receipts (idempotency_key, payload_sha256) VALUES (?, ?)",
-            params![key, payload_sha256],
+            "INSERT INTO batch_receipts (tenant_id, idempotency_key, payload_sha256) VALUES (?, ?, ?)",
+            params![tenant_id, key, payload_sha256],
         )?;
     }
 
@@ -177,18 +245,27 @@ pub fn prune_retention(
     connection: &mut Connection,
     retention_days: u32,
 ) -> Result<RetentionSummary, Box<dyn std::error::Error + Send + Sync>> {
+    prune_retention_for_tenant(connection, "legacy", retention_days)
+}
+
+pub fn prune_retention_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    retention_days: u32,
+) -> Result<RetentionSummary, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
     if !(1..=36_500).contains(&retention_days) {
         return Err("retention_days must be between 1 and 36500".into());
     }
     let interval = format!("INTERVAL '{retention_days} days'");
     let transaction = connection.transaction()?;
     let observations_deleted = transaction.execute(
-        &format!("DELETE FROM observations WHERE ingested_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
-        [],
+        &format!("DELETE FROM observations WHERE tenant_id = ? AND ingested_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
+        params![tenant_id],
     )?;
     let receipts_deleted = transaction.execute(
-        &format!("DELETE FROM batch_receipts WHERE accepted_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
-        [],
+        &format!("DELETE FROM batch_receipts WHERE tenant_id = ? AND accepted_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
+        params![tenant_id],
     )?;
     transaction.commit()?;
     connection.execute_batch("CHECKPOINT;")?;
@@ -252,6 +329,15 @@ pub fn export_parquet(
     connection: &Connection,
     destination: impl AsRef<Path>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    export_parquet_for_tenant(connection, "legacy", destination)
+}
+
+pub fn export_parquet_for_tenant(
+    connection: &Connection,
+    tenant_id: &str,
+    destination: impl AsRef<Path>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
     let destination = destination.as_ref();
     if let Some(parent) = destination
         .parent()
@@ -266,7 +352,7 @@ pub fn export_parquet(
 
     let escaped = temporary.to_string_lossy().replace('\'', "''");
     let sql = format!(
-        "COPY (SELECT schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations WHERE tenant_id = '{tenant_id}' ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
     );
     connection.execute_batch(&sql)?;
     File::open(&temporary)?.sync_all()?;
@@ -336,6 +422,13 @@ mod tests {
                 );
                 INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status)
                 VALUES (1, 2, 'success', 17, 200);
+                CREATE TABLE batch_receipts (
+                    idempotency_key VARCHAR PRIMARY KEY,
+                    payload_sha256 VARCHAR NOT NULL,
+                    accepted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO batch_receipts (idempotency_key, payload_sha256)
+                VALUES ('legacy-key', 'legacy-digest');
                 CHECKPOINT;",
                 )
                 .unwrap();
@@ -355,12 +448,20 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
         );
-        assert_eq!(receipts, 0, "new receipt table starts empty");
+        assert_eq!(receipts, 1, "legacy receipt must survive migration");
+        let legacy_tenant: String = migrated
+            .query_row(
+                "SELECT tenant_id FROM batch_receipts WHERE idempotency_key = 'legacy-key'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_tenant, "legacy");
 
         assert_eq!(
             persist_batch_idempotent(
@@ -556,6 +657,163 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 1);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn tenant_scoped_receipts_and_observations_are_isolated() {
+        let directory = test_dir();
+        let database = directory.join("collector.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-a",
+                &sample_batch(),
+                Some(("shared-key", "digest-a")),
+            )
+            .unwrap(),
+            PersistOutcome::Inserted
+        );
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-b",
+                &sample_batch(),
+                Some(("shared-key", "digest-a")),
+            )
+            .unwrap(),
+            PersistOutcome::Inserted
+        );
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-a",
+                &sample_batch(),
+                Some(("shared-key", "digest-a")),
+            )
+            .unwrap(),
+            PersistOutcome::Duplicate
+        );
+        assert!(persist_batch_idempotent_for_tenant(
+            &mut connection,
+            "tenant-a",
+            &sample_batch(),
+            Some(("shared-key", "different-digest")),
+        )
+        .is_err());
+
+        let tenant_a_rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-a'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let receipt_count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(tenant_a_rows, 1);
+        assert_eq!(tenant_b_rows, 1);
+        assert_eq!(receipt_count, 2);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn retention_and_parquet_exports_are_tenant_scoped() {
+        let directory = test_dir();
+        let database = directory.join("collector.duckdb");
+        let tenant_a_export = directory.join("tenant-a.parquet");
+        let tenant_b_export = directory.join("tenant-b.parquet");
+        let mut connection = open_store(&database).unwrap();
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-a",
+                &sample_batch(),
+                Some(("tenant-a-key", "digest-a")),
+            )
+            .unwrap(),
+            PersistOutcome::Inserted
+        );
+        assert_eq!(
+            persist_batch_idempotent_for_tenant(
+                &mut connection,
+                "tenant-b",
+                &sample_batch(),
+                Some(("tenant-b-key", "digest-b")),
+            )
+            .unwrap(),
+            PersistOutcome::Inserted
+        );
+        connection.execute(
+            "UPDATE observations SET ingested_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '10 days' WHERE tenant_id = 'tenant-a'",
+            [],
+        ).unwrap();
+        connection.execute(
+            "UPDATE batch_receipts SET accepted_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '10 days' WHERE tenant_id = 'tenant-a'",
+            [],
+        ).unwrap();
+
+        let pruned = prune_retention_for_tenant(&mut connection, "tenant-a", 7).unwrap();
+        assert_eq!(pruned.observations_deleted, 1);
+        let tenant_b_rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM observations WHERE tenant_id = 'tenant-b'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(tenant_b_rows, 1);
+
+        let tenant_a_receipts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = 'tenant-a'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_receipts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM batch_receipts WHERE tenant_id = 'tenant-b'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(tenant_a_receipts, 0);
+        assert_eq!(tenant_b_receipts, 1);
+
+        export_parquet_for_tenant(&connection, "tenant-a", &tenant_a_export).unwrap();
+        export_parquet_for_tenant(&connection, "tenant-b", &tenant_b_export).unwrap();
+        let tenant_a_path = tenant_a_export.to_string_lossy().replace('\'', "''");
+        let tenant_b_path = tenant_b_export.to_string_lossy().replace('\'', "''");
+        let tenant_a_export_rows: i64 = connection
+            .query_row(
+                &format!("SELECT COUNT(*) FROM read_parquet('{tenant_a_path}')"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let tenant_b_export_rows: i64 = connection
+            .query_row(
+                &format!("SELECT COUNT(*) FROM read_parquet('{tenant_b_path}')"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(tenant_a_export_rows, 0);
+        assert_eq!(tenant_b_export_rows, 1);
+        drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
 

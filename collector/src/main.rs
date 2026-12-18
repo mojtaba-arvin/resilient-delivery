@@ -1,6 +1,7 @@
 use resilient_delivery_collector::{
-    export_parquet, open_store, persist_batch_idempotent, prune_retention,
-    router_with_tokens_and_limits, CommitError, IdempotencyConflict, DEFAULT_QUEUE_CAPACITY,
+    export_parquet_for_tenant, open_store, persist_batch_idempotent_for_tenant,
+    prune_retention_for_tenant, router_with_tenant_credentials_and_limits, CommitError,
+    IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
     env,
@@ -26,34 +27,54 @@ async fn shutdown_signal() {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let tenant_tokens = env::var("COLLECTOR_TENANT_TOKENS").unwrap_or_default();
-    let tokens: Vec<String> = if tenant_tokens.trim().is_empty() {
-        vec![env::var("COLLECTOR_BEARER_TOKEN")
-            .map_err(|_| "COLLECTOR_BEARER_TOKEN or COLLECTOR_TENANT_TOKENS must be configured")?]
+    let tenant_credentials_json = env::var("COLLECTOR_TENANT_CREDENTIALS").unwrap_or_default();
+    let credentials: Vec<TenantCredential> = if !tenant_credentials_json.trim().is_empty() {
+        serde_json::from_str(&tenant_credentials_json).map_err(|_| {
+            "COLLECTOR_TENANT_CREDENTIALS must be a JSON array of {tenant_id, token} objects"
+        })?
     } else {
-        serde_json::from_str(&tenant_tokens)
-            .map_err(|_| "COLLECTOR_TENANT_TOKENS must be a JSON array of bearer-token strings")?
+        let tenant_tokens = env::var("COLLECTOR_TENANT_TOKENS").unwrap_or_default();
+        let tokens: Vec<String> = if tenant_tokens.trim().is_empty() {
+            vec![env::var("COLLECTOR_BEARER_TOKEN").map_err(|_| {
+                "COLLECTOR_BEARER_TOKEN, COLLECTOR_TENANT_TOKENS, or COLLECTOR_TENANT_CREDENTIALS must be configured"
+            })?]
+        } else {
+            serde_json::from_str(&tenant_tokens).map_err(|_| {
+                "COLLECTOR_TENANT_TOKENS must be a JSON array of bearer-token strings"
+            })?
+        };
+        tokens
+            .into_iter()
+            .enumerate()
+            .map(|(index, token)| TenantCredential {
+                tenant_id: if index == 0 {
+                    "legacy".to_owned()
+                } else {
+                    format!("tenant-{index}")
+                },
+                token,
+            })
+            .collect()
     };
-    if tokens.is_empty() || tokens.iter().any(|token| token.len() < 32) {
-        return Err(
-            "Configure at least one bearer token; every token must contain at least 32 characters"
-                .into(),
-        );
-    }
-    if tokens.len() != 1 {
-        return Err(
-            "Shared-storage multi-tenant mode is disabled: run one collector and storage volume per tenant"
-                .into(),
-        );
-    }
-    if tokens
-        .iter()
-        .collect::<std::collections::HashSet<_>>()
-        .len()
-        != tokens.len()
+    if credentials.is_empty()
+        || credentials
+            .iter()
+            .any(|credential| credential.token.len() < 32)
     {
-        return Err("COLLECTOR_TENANT_TOKENS must not contain duplicate tokens".into());
+        return Err(
+            "Configure at least one tenant credential; every token must contain at least 32 characters"
+                .into(),
+        );
     }
+    // Shared-storage mode remains fail-closed until all tenant-scoped queue,
+    // administrative, recovery, and adversarial isolation gates are complete.
+    if credentials.len() != 1 {
+        return Err(
+            "Shared-storage multi-tenant mode is disabled: configure one stable tenant credential per collector and storage volume"
+                .into(),
+        );
+    }
+    let tenant_id = credentials[0].tenant_id.clone();
 
     let address: SocketAddr = env::var("COLLECTOR_BIND")
         .unwrap_or_else(|_| "127.0.0.1:8080".to_owned())
@@ -76,7 +97,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Open and initialize durable storage before accepting traffic.
     let mut connection = open_store(&database_path)?;
     if retention_days > 0 {
-        prune_retention(&mut connection, retention_days)?;
+        prune_retention_for_tenant(&mut connection, tenant_id.as_str(), retention_days)?;
     }
     let rate_capacity: f64 = env::var("COLLECTOR_RATE_CAPACITY")
         .unwrap_or_else(|_| "30".into())
@@ -93,8 +114,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     {
         return Err("Collector rate limits are outside their supported range".into());
     }
-    let (app, mut queue) = router_with_tokens_and_limits(
-        &tokens,
+    let (app, mut queue) = router_with_tenant_credentials_and_limits(
+        &credentials,
         DEFAULT_QUEUE_CAPACITY,
         rate_capacity,
         rate_per_second,
@@ -104,7 +125,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let mut last_retention = Instant::now();
         while let Some(queued) = queue.blocking_recv() {
             if retention_days > 0 && last_retention.elapsed() >= Duration::from_secs(3600) {
-                if prune_retention(&mut connection, retention_days).is_err() {
+                if prune_retention_for_tenant(&mut connection, tenant_id.as_str(), retention_days)
+                    .is_err()
+                {
                     eprintln!("collector retention maintenance failed");
                 }
                 last_retention = Instant::now();
@@ -113,7 +136,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .idempotency
                 .as_ref()
                 .map(|(key, digest)| (key.as_str(), digest.as_str()));
-            let result = persist_batch_idempotent(&mut connection, &queued.batch, idempotency);
+            let result = persist_batch_idempotent_for_tenant(
+                &mut connection,
+                &queued.tenant_id,
+                &queued.batch,
+                idempotency,
+            );
             let acknowledgement = match result {
                 Ok(outcome) => Ok(outcome),
                 Err(error) if error.downcast_ref::<IdempotencyConflict>().is_some() => {
@@ -127,9 +155,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let _ = queued.acknowledgement.send(acknowledgement);
         }
         if retention_days > 0 {
-            prune_retention(&mut connection, retention_days)?;
+            prune_retention_for_tenant(&mut connection, tenant_id.as_str(), retention_days)?;
         }
-        export_parquet(&connection, &parquet_path)?;
+        export_parquet_for_tenant(&connection, tenant_id.as_str(), &parquet_path)?;
         Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
     });
 
