@@ -21,6 +21,8 @@ def apply_receipt(current, incoming):
         return "conflict"
     if incoming["revision"] != current["revision"] + 1:
         raise ValueError("revision must advance by one")
+    if incoming["updated_at"] <= current["updated_at"]:
+        return "invalid"
     if current["status"] in {"delivered", "failed", "expired"}:
         raise ValueError("terminal receipt")
     allowed = {
