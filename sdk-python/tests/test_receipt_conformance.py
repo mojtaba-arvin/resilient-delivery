@@ -69,7 +69,7 @@ class ReceiptConformanceTests(unittest.TestCase):
         self.assertFalse(valid_tracestate(SUITE["invalid"]["tracestate"]))
         self.assertFalse(valid_tracestate("Vendor=value"))
         self.assertFalse(valid_tracestate("vendor=bad,value"))
-        self.assertFalse(valid_tracestate("vendor=trailing "))
+        self.assertFalse(valid_tracestate("vendor=bad\tvalue"))
         self.assertFalse(valid_tracestate("vendor=é"))
         self.assertFalse(valid_tracestate(",".join(f"v{i}=x" for i in range(33))))
         self.assertFalse(valid_tracestate("v=x" * 171))
