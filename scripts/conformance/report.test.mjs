@@ -90,6 +90,8 @@ test("receipt compatibility report binds the additive v1.1 suite and all four ad
   assert.match(report.receiptSuite.gitBlobSha, /^[0-9a-f]{40}$/);
   assert.equal(report.receiptSuite.contractImplementation.path, "scripts/delivery-receipt-contract.mjs");
   assert.match(report.receiptSuite.contractImplementation.gitBlobSha, /^[0-9a-f]{40}$/);
+  assert.equal(report.receiptSuite.schema.path, "spec/delivery-receipt-v1.schema.json");
+  assert.match(report.receiptSuite.schema.gitBlobSha, /^[0-9a-f]{40}$/);
   const receiptConsumptionPatterns = {
     web: /suite\.cases/,
     node: /suite\.cases/,
