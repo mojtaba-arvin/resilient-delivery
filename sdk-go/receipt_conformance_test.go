@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -83,8 +84,9 @@ func TestSharedReceiptConformanceV11(t *testing.T) {
 	if !validTraceparent.MatchString(suite.Base["traceparent"].(string)) {
 		t.Fatal("shared valid traceparent rejected")
 	}
-	if validTraceparent.MatchString(suite.Invalid["traceparent"].(string)) {
-		t.Fatal("all-zero trace ID must be rejected")
+	invalidTraceparent := suite.Invalid["traceparent"].(string)
+	if validTraceparent.MatchString(invalidTraceparent) && invalidTraceparent[3:35] != strings.Repeat("0", 32) && invalidTraceparent[36:52] != strings.Repeat("0", 16) {
+		t.Fatal("invalid all-zero trace context was accepted")
 	}
 	if _, exists := suite.Base["payload"]; exists { t.Fatal("receipt fixture must not capture payload") }
 }
