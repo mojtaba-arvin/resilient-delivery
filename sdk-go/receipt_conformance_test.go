@@ -128,7 +128,6 @@ func receiptOutcome(current, incoming map[string]any) string {
 	return "applied"
 }
 
-
 func validTracestate(value string) bool {
 	if len(value) > 512 {
 		return false
