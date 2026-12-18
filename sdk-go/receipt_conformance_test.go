@@ -139,7 +139,7 @@ func validTracestate(value string) bool {
 	if len(members) > 32 {
 		return false
 	}
-	keyPattern := regexp.MustCompile("^(?:[a-z][a-z0-9_*/-]{0,255}|[a-z0-9][a-z0-9_*/-]{0,240}@[a-z][a-z0-9_*/-]{0,13})$")
+	keyPattern := regexp.MustCompile("^[a-z0-9][a-z0-9_*/@-]{0,255}$")
 	valuePattern := regexp.MustCompile("^[\\x20-\\x2B\\x2D-\\x3C\\x3E-\\x7E]{0,255}[\\x21-\\x2B\\x2D-\\x3C\\x3E-\\x7E]$")
 	seen := map[string]bool{}
 	for _, raw := range members {
