@@ -5,6 +5,28 @@ import { dirname, resolve } from "node:path";
 const root = process.cwd();
 const specPath = "spec/conformance/v1/cases.json";
 const spec = JSON.parse(readFileSync(resolve(root, specPath), "utf8"));
+const receiptSpecPath = "spec/conformance/v1.1/cases.json";
+const receiptSpec = JSON.parse(readFileSync(resolve(root, receiptSpecPath), "utf8"));
+const receiptAdapterPaths = {
+  web: "sdk-web/test/receipt-conformance.test.ts",
+  node: "sdk-node/receipt-conformance.test.mjs",
+  python: "sdk-python/tests/test_receipt_conformance.py",
+  go: "sdk-go/receipt_conformance_test.go",
+};
+const receiptSuite = {
+  path: receiptSpecPath,
+  suiteVersion: receiptSpec.suiteVersion,
+  contract: receiptSpec.contract,
+  gitBlobSha: git(["rev-parse", `HEAD:${receiptSpecPath}`]),
+  adapters: Object.fromEntries(Object.entries(receiptAdapterPaths).map(([runtime, path]) => [
+    runtime,
+    { path, gitBlobSha: git(["rev-parse", `HEAD:${path}`]) },
+  ])),
+  selectedCases: Object.fromEntries(Object.keys(receiptAdapterPaths).map(runtime => [
+    runtime,
+    receiptSpec.cases.map(testCase => testCase.id),
+  ])),
+};
 const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const sourcePaths = {
   web: ["sdk-web/src/client.ts", "sdk-web/src/bandit.ts", "sdk-web/src/types.ts", "sdk-web/package.json"],
