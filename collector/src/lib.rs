@@ -1359,7 +1359,13 @@ mod tests {
             .unwrap();
         assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
 
-        let (without_store, _rx) = router_with_tenant_credentials(&[tenant_a_token.to_owned()], 4);
+        let (without_store, _rx) = router_with_tenant_credentials(
+            &[TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: tenant_a_token.to_owned(),
+            }],
+            4,
+        );
         let unavailable = without_store
             .oneshot(lookup(Some(tenant_a_token), "op-shared"))
             .await
