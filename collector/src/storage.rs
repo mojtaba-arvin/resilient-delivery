@@ -1181,6 +1181,14 @@ mod tests {
                 .unwrap(),
             tenant_b_v1
         );
+        let stored_tracestate: Option<String> = connection
+            .query_row(
+                "SELECT tracestate FROM operation_receipt_revisions WHERE tenant_id = ? AND operation_id = ? AND revision = 4",
+                params!["tenant-a", "same-operation"],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored_tracestate.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
         assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a")
             .unwrap()
             .is_none());
@@ -1362,4 +1370,62 @@ mod tests {
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
+
+    #[test]
+    fn schema_v3_migration_adds_tracestate_and_preserves_receipt_history() {
+        let directory = test_dir();
+        let database = directory.join("v3-tracestate.duckdb");
+        {
+            let mut connection = open_store(&database).unwrap();
+            let mut legacy = sample_operation_receipt("tenant-a", "legacy-operation");
+            legacy.tracestate = None;
+            append_operation_receipt(&mut connection, "tenant-a", &legacy).unwrap();
+        }
+
+        {
+            let downgrade = Connection::open(&database).unwrap();
+            downgrade
+                .execute_batch(
+                    "ALTER TABLE operation_receipt_revisions DROP COLUMN tracestate;
+                     DELETE FROM collector_schema_migrations WHERE version = 4;
+                     CHECKPOINT;",
+                )
+                .unwrap();
+        }
+
+        let mut migrated = open_store(&database).unwrap();
+        let version: i64 = migrated
+            .query_row(
+                "SELECT MAX(version) FROM collector_schema_migrations",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, 4);
+        let legacy = get_operation_receipt(&migrated, "tenant-a", "legacy-operation")
+            .unwrap()
+            .unwrap();
+        assert_eq!(legacy.tracestate, None);
+
+        let current = sample_operation_receipt("tenant-a", "current-operation");
+        append_operation_receipt(&mut migrated, "tenant-a", &current).unwrap();
+        let stored: Option<String> = migrated
+            .query_row(
+                "SELECT tracestate FROM operation_receipt_revisions WHERE tenant_id = ? AND operation_id = ?",
+                params!["tenant-a", "current-operation"],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
+        drop(migrated);
+
+        let reopened = open_store(&database).unwrap();
+        let persisted = get_operation_receipt(&reopened, "tenant-a", "current-operation")
+            .unwrap()
+            .unwrap();
+        assert_eq!(persisted.tracestate, current.tracestate);
+        drop(reopened);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
 }
