@@ -25,7 +25,7 @@
     "retry_count": 0,
     "correlation_id": "checkout-req-01",
     "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
-    "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value"
+    "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
   },
   "cases": [
     {
