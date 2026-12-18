@@ -1,6 +1,6 @@
 use resilient_delivery_collector::{
     export_parquet_for_tenant, open_store, persist_batch_idempotent_for_tenant,
-    prune_retention_for_tenant, router_with_tenant_credentials_and_limits, CommitError,
+    prune_retention_for_tenant, router_with_tenant_credentials_and_limits_and_store, CommitError,
     IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
@@ -114,11 +114,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     {
         return Err("Collector rate limits are outside their supported range".into());
     }
-    let (app, mut queue) = router_with_tenant_credentials_and_limits(
+    let (app, mut queue) = router_with_tenant_credentials_and_limits_and_store(
         &credentials,
         DEFAULT_QUEUE_CAPACITY,
         rate_capacity,
         rate_per_second,
+        Some(database_path.clone()),
     );
     let consumer = task::spawn_blocking(move || {
         let mut connection = connection;

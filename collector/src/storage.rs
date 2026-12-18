@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{Outcome, TelemetryBatch};
+use crate::{OperationReceipt, Outcome, ReceiptUpdateOutcome, TelemetryBatch};
 
 pub fn open_store(
     path: impl AsRef<Path>,
@@ -37,7 +37,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 2 {
+    if current_version > 3 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -88,6 +88,46 @@ pub fn open_store(
         )?;
         transaction.execute(
             "INSERT INTO collector_schema_migrations (version) VALUES (2)",
+            [],
+        )?;
+    }
+    if current_version < 3 {
+        transaction.execute_batch(
+            "CREATE TABLE operation_receipt_revisions (
+                tenant_id VARCHAR NOT NULL,
+                operation_id VARCHAR NOT NULL,
+                revision UBIGINT NOT NULL CHECK (revision >= 1),
+                schema_version UTINYINT NOT NULL CHECK (schema_version = 1),
+                producer_id VARCHAR NOT NULL,
+                consumer_id VARCHAR NOT NULL,
+                destination_ref VARCHAR NOT NULL,
+                status VARCHAR NOT NULL CHECK (status IN ('queued', 'attempted', 'accepted', 'delivered', 'failed', 'expired')),
+                created_at VARCHAR NOT NULL,
+                updated_at VARCHAR NOT NULL,
+                expires_at VARCHAR NOT NULL,
+                attempt_count UBIGINT NOT NULL,
+                retry_count UBIGINT NOT NULL CHECK (retry_count <= attempt_count),
+                correlation_id VARCHAR,
+                traceparent VARCHAR,
+                failure_category VARCHAR,
+                failure_code VARCHAR,
+                receipt_json VARCHAR NOT NULL,
+                recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (tenant_id, operation_id, revision),
+                CHECK (
+                    (status = 'failed' AND failure_category IS NOT NULL AND failure_code IS NOT NULL)
+                    OR (status <> 'failed' AND failure_category IS NULL AND failure_code IS NULL)
+                ),
+                CHECK (status <> 'queued' OR (attempt_count = 0 AND retry_count = 0)),
+                CHECK (status NOT IN ('attempted', 'accepted', 'delivered', 'failed') OR attempt_count >= 1)
+            );
+            CREATE INDEX operation_receipt_tenant_status_recorded
+                ON operation_receipt_revisions (tenant_id, status, recorded_at);
+            CREATE INDEX operation_receipt_tenant_recorded
+                ON operation_receipt_revisions (tenant_id, recorded_at);",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (3)",
             [],
         )?;
     }
@@ -233,10 +273,172 @@ pub fn persist_batch_idempotent_for_tenant(
     Ok(PersistOutcome::Inserted)
 }
 
+fn insert_operation_receipt_revision(
+    connection: &Connection,
+    receipt: &OperationReceipt,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let receipt_json = serde_json::to_string(receipt)?;
+    let failure_category = receipt
+        .failure
+        .as_ref()
+        .map(|failure| failure.category.as_str());
+    let failure_code = receipt
+        .failure
+        .as_ref()
+        .map(|failure| failure.code.as_str());
+    connection.execute(
+        "INSERT INTO operation_receipt_revisions (
+            tenant_id, operation_id, revision, schema_version, producer_id, consumer_id,
+            destination_ref, status, created_at, updated_at, expires_at, attempt_count,
+            retry_count, correlation_id, traceparent, failure_category, failure_code, receipt_json
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            receipt.tenant_id.as_str(),
+            receipt.operation_id.as_str(),
+            receipt.revision,
+            receipt.schema_version,
+            receipt.producer_id.as_str(),
+            receipt.consumer_id.as_str(),
+            receipt.destination_ref.as_str(),
+            receipt.status.as_str(),
+            receipt.created_at.as_str(),
+            receipt.updated_at.as_str(),
+            receipt.expires_at.as_str(),
+            receipt.attempt_count,
+            receipt.retry_count,
+            receipt.correlation_id.as_deref(),
+            receipt.traceparent.as_deref(),
+            failure_category,
+            failure_code,
+            receipt_json
+        ],
+    )?;
+    Ok(())
+}
+
+/// Appends a validated v1 receipt revision under the tenant resolved by
+/// authentication. Older revisions are stale no-ops; exact duplicates are
+/// idempotent; conflicting or skipped revisions are rejected.
+pub fn append_operation_receipt(
+    connection: &mut Connection,
+    authenticated_tenant_id: &str,
+    receipt: &OperationReceipt,
+) -> Result<ReceiptUpdateOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(authenticated_tenant_id)?;
+    receipt.validate_for_tenant(authenticated_tenant_id)?;
+
+    let transaction = connection.transaction()?;
+    let count: i64 = transaction.query_row(
+        "SELECT COUNT(*) FROM operation_receipt_revisions WHERE tenant_id = ? AND operation_id = ?",
+        params![authenticated_tenant_id, receipt.operation_id.as_str()],
+        |row| row.get(0),
+    )?;
+
+    let outcome = if count == 0 {
+        receipt.validate_initial()?;
+        ReceiptUpdateOutcome::Inserted
+    } else {
+        let latest_json: String = transaction.query_row(
+            "SELECT receipt_json FROM operation_receipt_revisions
+             WHERE tenant_id = ? AND operation_id = ?
+             ORDER BY revision DESC LIMIT 1",
+            params![authenticated_tenant_id, receipt.operation_id.as_str()],
+            |row| row.get(0),
+        )?;
+        let current: OperationReceipt = serde_json::from_str(&latest_json)?;
+        current.apply_update(receipt)?
+    };
+
+    if matches!(
+        outcome,
+        ReceiptUpdateOutcome::Duplicate | ReceiptUpdateOutcome::Stale
+    ) {
+        drop(transaction);
+        return Ok(outcome);
+    }
+
+    match insert_operation_receipt_revision(&transaction, receipt) {
+        Ok(()) => match transaction.commit() {
+            Ok(()) => Ok(outcome),
+            Err(commit_error) => {
+                let existing = get_operation_receipt(
+                    connection,
+                    authenticated_tenant_id,
+                    &receipt.operation_id,
+                )?;
+                match existing {
+                    Some(current) if current == *receipt => Ok(ReceiptUpdateOutcome::Duplicate),
+                    Some(current) => match current.apply_update(receipt) {
+                        Ok(ReceiptUpdateOutcome::Duplicate) => Ok(ReceiptUpdateOutcome::Duplicate),
+                        Ok(ReceiptUpdateOutcome::Stale) => Ok(ReceiptUpdateOutcome::Stale),
+                        _ => Err(Box::new(commit_error)),
+                    },
+                    None => Err(Box::new(commit_error)),
+                }
+            }
+        },
+        Err(insert_error) => {
+            drop(transaction);
+            let existing =
+                get_operation_receipt(connection, authenticated_tenant_id, &receipt.operation_id)?;
+            match existing {
+                Some(current) if current == *receipt => Ok(ReceiptUpdateOutcome::Duplicate),
+                Some(current) => match current.apply_update(receipt) {
+                    Ok(ReceiptUpdateOutcome::Duplicate) => Ok(ReceiptUpdateOutcome::Duplicate),
+                    Ok(ReceiptUpdateOutcome::Stale) => Ok(ReceiptUpdateOutcome::Stale),
+                    _ => Err(insert_error),
+                },
+                None => Err(insert_error),
+            }
+        }
+    }
+}
+
+/// Returns only the latest receipt revision inside the authenticated tenant's
+/// namespace. Operation IDs are never treated as authorization credentials.
+pub fn get_operation_receipt(
+    connection: &Connection,
+    tenant_id: &str,
+    operation_id: &str,
+) -> Result<Option<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
+    if operation_id.is_empty() || operation_id.len() > 128 {
+        return Ok(None);
+    }
+    let count: i64 = connection.query_row(
+        "SELECT COUNT(*) FROM operation_receipt_revisions WHERE tenant_id = ? AND operation_id = ?",
+        params![tenant_id, operation_id],
+        |row| row.get(0),
+    )?;
+    if count == 0 {
+        return Ok(None);
+    }
+    let receipt_json: String = connection.query_row(
+        "SELECT receipt_json FROM operation_receipt_revisions
+         WHERE tenant_id = ? AND operation_id = ?
+         ORDER BY revision DESC LIMIT 1",
+        params![tenant_id, operation_id],
+        |row| row.get(0),
+    )?;
+    Ok(Some(serde_json::from_str(&receipt_json)?))
+}
+
+/// Opens a short-lived connection for an HTTP read handler. The caller must
+/// initialize/migrate the store before serving requests.
+pub fn read_operation_receipt_from_path(
+    path: impl AsRef<Path>,
+    tenant_id: &str,
+    operation_id: &str,
+) -> Result<Option<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
+    let connection = Connection::open(path)?;
+    get_operation_receipt(&connection, tenant_id, operation_id)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetentionSummary {
     pub observations_deleted: usize,
     pub receipts_deleted: usize,
+    pub operation_receipt_revisions_deleted: usize,
 }
 
 /// Deletes observations and their idempotency receipts older than the same
@@ -267,11 +469,24 @@ pub fn prune_retention_for_tenant(
         &format!("DELETE FROM batch_receipts WHERE tenant_id = ? AND accepted_at < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}"),
         params![tenant_id],
     )?;
+    let operation_receipt_revisions_deleted = transaction.execute(
+        &format!(
+            "DELETE FROM operation_receipt_revisions
+             WHERE tenant_id = ? AND operation_id IN (
+                 SELECT operation_id FROM operation_receipt_revisions
+                 WHERE tenant_id = ?
+                 GROUP BY operation_id
+                 HAVING MAX(recorded_at) < CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - {interval}
+             )"
+        ),
+        params![tenant_id, tenant_id],
+    )?;
     transaction.commit()?;
     connection.execute_batch("CHECKPOINT;")?;
     Ok(RetentionSummary {
         observations_deleted,
         receipts_deleted,
+        operation_receipt_revisions_deleted,
     })
 }
 
@@ -375,7 +590,7 @@ fn temporary_path(destination: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Observation, Outcome};
+    use crate::{Observation, OperationReceipt, Outcome, ReceiptStatus, ReceiptUpdateOutcome};
     use std::{
         env,
         time::{SystemTime, UNIX_EPOCH},
@@ -389,6 +604,27 @@ mod tests {
         let directory = env::temp_dir().join(format!("resilient-delivery-{nonce}"));
         fs::create_dir_all(&directory).expect("create isolated test directory");
         directory
+    }
+
+    fn sample_operation_receipt(tenant_id: &str, operation_id: &str) -> OperationReceipt {
+        OperationReceipt {
+            schema_version: 1,
+            revision: 1,
+            operation_id: operation_id.to_owned(),
+            tenant_id: tenant_id.to_owned(),
+            producer_id: "checkout".to_owned(),
+            consumer_id: "orders".to_owned(),
+            destination_ref: "orders-primary".to_owned(),
+            status: ReceiptStatus::Queued,
+            created_at: "2026-12-17T00:00:00Z".to_owned(),
+            updated_at: "2026-12-17T00:00:00Z".to_owned(),
+            expires_at: "2026-12-18T00:00:00Z".to_owned(),
+            attempt_count: 0,
+            retry_count: 0,
+            correlation_id: Some("checkout-request-01".to_owned()),
+            traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
+            failure: None,
+        }
     }
 
     fn sample_batch() -> TelemetryBatch {
@@ -448,12 +684,23 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
         );
         assert_eq!(receipts, 1, "legacy receipt must survive migration");
+        let operation_receipts: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM operation_receipt_revisions",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            operation_receipts, 0,
+            "v3 migration starts with no operation receipts"
+        );
         let legacy_tenant: String = migrated
             .query_row(
                 "SELECT tenant_id FROM batch_receipts WHERE idempotency_key = 'legacy-key'",
@@ -835,6 +1082,273 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM observations", [], |row| row.get(0))
             .unwrap();
         assert_eq!(count, 0);
+        fs::remove_dir_all(directory).unwrap();
+    }
+    #[test]
+    fn operation_receipts_are_revisioned_idempotent_and_tenant_scoped() {
+        let directory = test_dir();
+        let database = directory.join("operation-receipts.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        let tenant_a_v1 = sample_operation_receipt("tenant-a", "same-operation");
+        let tenant_b_v1 = sample_operation_receipt("tenant-b", "same-operation");
+        assert_eq!(
+            append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v1).unwrap(),
+            ReceiptUpdateOutcome::Inserted
+        );
+        assert_eq!(
+            append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v1).unwrap(),
+            ReceiptUpdateOutcome::Duplicate
+        );
+        assert_eq!(
+            append_operation_receipt(&mut connection, "tenant-b", &tenant_b_v1).unwrap(),
+            ReceiptUpdateOutcome::Inserted
+        );
+
+        let mut tenant_a_v2 = tenant_a_v1.clone();
+        tenant_a_v2.revision = 2;
+        tenant_a_v2.status = ReceiptStatus::Attempted;
+        tenant_a_v2.attempt_count = 1;
+        tenant_a_v2.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        assert_eq!(
+            append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v2).unwrap(),
+            ReceiptUpdateOutcome::Updated
+        );
+        assert_eq!(
+            append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v2).unwrap(),
+            ReceiptUpdateOutcome::Duplicate
+        );
+        assert_eq!(
+            append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v1).unwrap(),
+            ReceiptUpdateOutcome::Stale
+        );
+
+        let mut conflicting = tenant_a_v2.clone();
+        conflicting.destination_ref = "orders-secondary".to_owned();
+        assert!(append_operation_receipt(&mut connection, "tenant-a", &conflicting).is_err());
+
+        let mut skipped = tenant_a_v2.clone();
+        skipped.revision = 4;
+        skipped.status = ReceiptStatus::Accepted;
+        skipped.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        assert!(append_operation_receipt(&mut connection, "tenant-a", &skipped).is_err());
+
+        let mut tenant_a_v3 = tenant_a_v2.clone();
+        tenant_a_v3.revision = 3;
+        tenant_a_v3.status = ReceiptStatus::Accepted;
+        tenant_a_v3.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        assert_eq!(
+            append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v3).unwrap(),
+            ReceiptUpdateOutcome::Updated
+        );
+        let mut tenant_a_v4 = tenant_a_v3.clone();
+        tenant_a_v4.revision = 4;
+        tenant_a_v4.status = ReceiptStatus::Delivered;
+        tenant_a_v4.updated_at = "2026-12-17T00:00:03Z".to_owned();
+        assert_eq!(
+            append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v4).unwrap(),
+            ReceiptUpdateOutcome::Updated
+        );
+        let mut terminal_update = tenant_a_v4.clone();
+        terminal_update.revision = 5;
+        terminal_update.status = ReceiptStatus::Attempted;
+        terminal_update.attempt_count = 2;
+        terminal_update.retry_count = 1;
+        terminal_update.updated_at = "2026-12-17T00:00:04Z".to_owned();
+        assert!(append_operation_receipt(&mut connection, "tenant-a", &terminal_update).is_err());
+
+        assert!(append_operation_receipt(&mut connection, "tenant-b", &tenant_a_v1).is_err());
+        assert_eq!(
+            get_operation_receipt(&connection, "tenant-a", "same-operation")
+                .unwrap()
+                .unwrap(),
+            tenant_a_v4
+        );
+        assert_eq!(
+            get_operation_receipt(&connection, "tenant-b", "same-operation")
+                .unwrap()
+                .unwrap(),
+            tenant_b_v1
+        );
+        assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a")
+            .unwrap()
+            .is_none());
+
+        drop(connection);
+        let reopened = open_store(&database).unwrap();
+        assert_eq!(
+            get_operation_receipt(&reopened, "tenant-a", "same-operation")
+                .unwrap()
+                .unwrap(),
+            tenant_a_v4
+        );
+        drop(reopened);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn operation_receipt_retention_prunes_complete_history_for_only_one_tenant() {
+        let directory = test_dir();
+        let database = directory.join("operation-retention.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        let tenant_a_v1 = sample_operation_receipt("tenant-a", "old-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v1).unwrap();
+        let mut tenant_a_v2 = tenant_a_v1.clone();
+        tenant_a_v2.revision = 2;
+        tenant_a_v2.status = ReceiptStatus::Attempted;
+        tenant_a_v2.attempt_count = 1;
+        tenant_a_v2.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &tenant_a_v2).unwrap();
+
+        let tenant_b = sample_operation_receipt("tenant-b", "fresh-operation");
+        append_operation_receipt(&mut connection, "tenant-b", &tenant_b).unwrap();
+        connection
+            .execute(
+                "UPDATE operation_receipt_revisions
+                 SET recorded_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '10 days'
+                 WHERE tenant_id = 'tenant-a'",
+                [],
+            )
+            .unwrap();
+
+        let summary = prune_retention_for_tenant(&mut connection, "tenant-a", 7).unwrap();
+        assert_eq!(summary.operation_receipt_revisions_deleted, 2);
+        assert!(
+            get_operation_receipt(&connection, "tenant-a", "old-operation")
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            get_operation_receipt(&connection, "tenant-b", "fresh-operation")
+                .unwrap()
+                .unwrap(),
+            tenant_b
+        );
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn schema_v3_migration_rolls_back_when_receipt_index_creation_fails() {
+        let directory = test_dir();
+        let database = directory.join("v2-migration-failure.duckdb");
+        {
+            let legacy = Connection::open(&database).unwrap();
+            legacy
+                .execute_batch(
+                    "CREATE TABLE collector_schema_migrations (
+                        version INTEGER PRIMARY KEY,
+                        applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    INSERT INTO collector_schema_migrations (version) VALUES (1), (2);
+                    CREATE TABLE observations (
+                        tenant_id VARCHAR NOT NULL,
+                        schema_version UTINYINT NOT NULL,
+                        route_index UTINYINT NOT NULL,
+                        outcome VARCHAR NOT NULL,
+                        duration_ms UINTEGER NOT NULL,
+                        status USMALLINT,
+                        ingested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    INSERT INTO observations (tenant_id, schema_version, route_index, outcome, duration_ms)
+                    VALUES ('tenant-a', 1, 1, 'success', 10);
+                    CREATE TABLE batch_receipts (
+                        tenant_id VARCHAR NOT NULL,
+                        idempotency_key VARCHAR NOT NULL,
+                        payload_sha256 VARCHAR NOT NULL,
+                        accepted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    INSERT INTO batch_receipts (tenant_id, idempotency_key, payload_sha256)
+                    VALUES ('tenant-a', 'existing-key', 'existing-digest');
+                    CREATE TABLE migration_blocker (
+                        tenant_id VARCHAR NOT NULL,
+                        status VARCHAR NOT NULL,
+                        recorded_at TIMESTAMP NOT NULL
+                    );
+                    CREATE INDEX operation_receipt_tenant_status_recorded
+                        ON migration_blocker (tenant_id, status, recorded_at);
+                    CHECKPOINT;",
+                )
+                .unwrap();
+        }
+
+        assert!(open_store(&database).is_err());
+        {
+            let verify = Connection::open(&database).unwrap();
+            let version: i64 = verify
+                .query_row(
+                    "SELECT MAX(version) FROM collector_schema_migrations",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            let observations: i64 = verify
+                .query_row("SELECT COUNT(*) FROM observations", [], |row| row.get(0))
+                .unwrap();
+            let receipts: i64 = verify
+                .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
+                .unwrap();
+            let operation_table: i64 = verify
+                .query_row(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'operation_receipt_revisions'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(version, 2);
+            assert_eq!(observations, 1);
+            assert_eq!(receipts, 1);
+            assert_eq!(operation_table, 0);
+        }
+
+        let repaired = Connection::open(&database).unwrap();
+        repaired
+            .execute("DROP INDEX operation_receipt_tenant_status_recorded", [])
+            .unwrap();
+        repaired
+            .execute("DROP TABLE migration_blocker", [])
+            .unwrap();
+        drop(repaired);
+        let migrated = open_store(&database).unwrap();
+        let version: i64 = migrated
+            .query_row(
+                "SELECT MAX(version) FROM collector_schema_migrations",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, 3);
+        drop(migrated);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn concurrent_duplicate_operation_receipt_updates_are_idempotent() {
+        use std::sync::{Arc, Mutex};
+        use std::thread;
+
+        let directory = test_dir();
+        let database = directory.join("operation-concurrency.duckdb");
+        let connection = Arc::new(Mutex::new(open_store(&database).unwrap()));
+        let receipt = sample_operation_receipt("tenant-a", "concurrent-operation");
+        let first_connection = Arc::clone(&connection);
+        let second_connection = Arc::clone(&connection);
+        let first_receipt = receipt.clone();
+        let second_receipt = receipt.clone();
+
+        let first = thread::spawn(move || {
+            let mut connection = first_connection.lock().unwrap();
+            append_operation_receipt(&mut connection, "tenant-a", &first_receipt).unwrap()
+        });
+        let second = thread::spawn(move || {
+            let mut connection = second_connection.lock().unwrap();
+            append_operation_receipt(&mut connection, "tenant-a", &second_receipt).unwrap()
+        });
+        let outcomes = [first.join().unwrap(), second.join().unwrap()];
+        assert!(outcomes.contains(&ReceiptUpdateOutcome::Inserted));
+        assert!(outcomes.contains(&ReceiptUpdateOutcome::Duplicate));
+        drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
 }
