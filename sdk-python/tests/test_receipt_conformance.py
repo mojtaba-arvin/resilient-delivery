@@ -5,7 +5,7 @@ from pathlib import Path
 
 SUITE_PATH = Path(__file__).resolve().parents[2] / "spec" / "conformance" / "v1.1" / "cases.json"
 SUITE = json.loads(SUITE_PATH.read_text(encoding="utf-8"))
-TRACEPARENT = re.compile(r"^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$")
+TRACEPARENT = re.compile(r"^00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-0[01]$")
 
 
 def receipt(changes):
