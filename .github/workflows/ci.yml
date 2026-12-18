@@ -154,7 +154,9 @@ jobs:
           files="$(gofmt -l .)"
           if [ -n "$files" ]; then
             printf "Files requiring gofmt:\n%s\n" "$files"
-            gofmt -d $files
+            while IFS= read -r file; do
+              gofmt -d "$file"
+            done <<< "$files"
             exit 1
           fi
       - name: Run race-enabled Go tests
