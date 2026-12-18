@@ -21,5 +21,7 @@ test("shared receipt conformance v" + suite.suiteVersion + " (Node.js)", () => {
     assert.equal(apply(current, incoming), vector.expected, vector.id);
   }
   assert.throws(() => validateReceipt(receipt({ traceparent: suite.invalid.traceparent })), /invalid traceparent/);
+  assert.throws(() => validateReceipt(receipt({ tracestate: suite.invalid.tracestate })), /duplicate tracestate key/);
+  assert.equal(validateReceipt(receipt({ tracestate: "" })).tracestate, "");
   assert.throws(() => validateReceipt({ ...suite.base, payload: "must-not-be-captured" }), /unknown field/);
 });
