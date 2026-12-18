@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 type receiptVector struct {
@@ -74,7 +75,12 @@ func receiptOutcome(current, incoming map[string]any) string {
 	if incomingRevision != currentRevision+1 {
 		return "invalid"
 	}
-	if incoming["updated_at"].(string) <= current["updated_at"].(string) {
+	currentUpdatedAt, err := time.Parse(time.RFC3339Nano, current["updated_at"].(string))
+	if err != nil {
+		return "invalid"
+	}
+	incomingUpdatedAt, err := time.Parse(time.RFC3339Nano, incoming["updated_at"].(string))
+	if err != nil || !incomingUpdatedAt.After(currentUpdatedAt) {
 		return "invalid"
 	}
 
@@ -133,9 +139,15 @@ func TestSharedReceiptConformanceV11(t *testing.T) {
 		t.Fatal("shared valid traceparent rejected")
 	}
 	invalidTraceparent := suite.Invalid["traceparent"].(string)
-	if validTraceparent.MatchString(invalidTraceparent) &&
-		invalidTraceparent[3:35] != strings.Repeat("0", 32) &&
-		invalidTraceparent[36:52] != strings.Repeat("0", 16) {
+	isValidTraceparent := func(value string) bool {
+		return validTraceparent.MatchString(value) &&
+			value[3:35] != strings.Repeat("0", 32) &&
+			value[36:52] != strings.Repeat("0", 16)
+	}
+	if !isValidTraceparent(suite.Base["traceparent"].(string)) {
+		t.Fatal("valid trace context was rejected")
+	}
+	if isValidTraceparent(invalidTraceparent) {
 		t.Fatal("invalid all-zero trace context was accepted")
 	}
 	allowedFields := make(map[string]bool, len(suite.Base))
