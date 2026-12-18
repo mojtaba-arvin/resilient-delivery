@@ -59,6 +59,12 @@ func hasUnknownReceiptField(receipt map[string]any, allowed map[string]bool) boo
 }
 
 func receiptOutcome(current, incoming map[string]any) string {
+	immutable := []string{"schema_version", "operation_id", "tenant_id", "producer_id", "consumer_id", "destination_ref", "created_at", "expires_at", "correlation_id", "traceparent", "tracestate"}
+	for _, key := range immutable {
+		if current[key] != incoming[key] {
+			return "invalid"
+		}
+	}
 	currentRevision := current["revision"].(float64)
 	incomingRevision := incoming["revision"].(float64)
 	if incomingRevision < currentRevision {
