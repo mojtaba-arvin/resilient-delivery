@@ -182,17 +182,6 @@ func TestSharedReceiptConformanceV11(t *testing.T) {
 	if validTracestate(strings.Join(many, ",")) || validTracestate(strings.Repeat("v=x", 171)) {
 		t.Fatal("tracestate bounds were not enforced")
 	}
-	if !validTracestate(suite.Base["tracestate"].(string)) || !validTracestate("") || !validTracestate(", vendor=value , ,rojo=next") {
-		t.Fatal("valid tracestate was rejected")
-	}
-	if validTracestate(suite.Invalid["tracestate"].(string)) || validTracestate("Vendor=value") || validTracestate("vendor=trailing ") || validTracestate("vendor=é") {
-		t.Fatal("invalid tracestate was accepted")
-	}
-	many := make([]string, 33)
-	for i := range many { many[i] = "v=x" }
-	if validTracestate(strings.Join(many, ",")) || validTracestate(strings.Repeat("v=x", 171)) {
-		t.Fatal("tracestate bounds were not enforced")
-	}
 	allowedFields := make(map[string]bool, len(suite.Base))
 	for key := range suite.Base {
 		allowedFields[key] = true
