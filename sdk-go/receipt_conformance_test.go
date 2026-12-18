@@ -124,20 +124,32 @@ func receiptOutcome(current, incoming map[string]any) string {
 
 
 func validTracestate(value string) bool {
-	if len(value) > 512 { return false }
-	if value == "" { return true }
+	if len(value) > 512 {
+		return false
+	}
+	if value == "" {
+		return true
+	}
 	members := strings.Split(value, ",")
-	if len(members) > 32 { return false }
+	if len(members) > 32 {
+		return false
+	}
 	keyPattern := regexp.MustCompile("^(?:[a-z][a-z0-9_*/-]{0,255}|[a-z0-9][a-z0-9_*/-]{0,240}@[a-z][a-z0-9_*/-]{0,13})$")
 	valuePattern := regexp.MustCompile("^[\\x20-\\x2B\\x2D-\\x3C\\x3E-\\x7E]{0,255}[\\x21-\\x2B\\x2D-\\x3C\\x3E-\\x7E]$")
 	seen := map[string]bool{}
 	for _, raw := range members {
 		member := strings.Trim(raw, " \\t")
-		if member == "" { continue }
-		if strings.Count(member, "=") != 1 { return false }
+		if member == "" {
+			continue
+		}
+		if strings.Count(member, "=") != 1 {
+			return false
+		}
 		parts := strings.SplitN(member, "=", 2)
 		key, entryValue := parts[0], parts[1]
-		if !keyPattern.MatchString(key) || seen[key] || len(entryValue) < 1 || len(entryValue) > 256 || !valuePattern.MatchString(entryValue) { return false }
+		if !keyPattern.MatchString(key) || seen[key] || len(entryValue) < 1 || len(entryValue) > 256 || !valuePattern.MatchString(entryValue) {
+			return false
+		}
 		seen[key] = true
 	}
 	return true
@@ -178,7 +190,9 @@ func TestSharedReceiptConformanceV11(t *testing.T) {
 		t.Fatal("invalid tracestate was accepted")
 	}
 	many := make([]string, 33)
-	for i := range many { many[i] = "v=x" }
+	for i := range many {
+		many[i] = "v=x"
+	}
 	if validTracestate(strings.Join(many, ",")) || validTracestate(strings.Repeat("v=x", 171)) {
 		t.Fatal("tracestate bounds were not enforced")
 	}
