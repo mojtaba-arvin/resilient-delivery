@@ -216,10 +216,10 @@ fn days_in_month(year: u32, month: u32) -> u32 {
 }
 
 fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
-    let year = year - i64::from(month <= 2);
-    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year = year - if month <= 2 { 1 } else { 0 };
+    let era = (if year >= 0 { year } else { year - 399 }) / 400;
     let year_of_era = year - era * 400;
-    let adjusted_month = i64::from(month) + if month > 2 { -3 } else { 9 };
+    let adjusted_month = i64::from(month) + (if month > 2 { -3 } else { 9 });
     let day_of_year = (153 * adjusted_month + 2) / 5 + i64::from(day) - 1;
     let day_of_era =
         year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
@@ -284,11 +284,11 @@ fn parse_timestamp(value: &str, field: &str) -> Result<i128, ReceiptError> {
     }
 
     let offset_seconds = match bytes.get(index) {
-        Some(b'Z') | Some(b'z') => {
+        Some(&b'Z') | Some(&b'z') => {
             index += 1;
             0_i128
         }
-        Some(b'+') | Some(b'-') => {
+        Some(&b'+') | Some(&b'-') => {
             let sign = if bytes[index] == b'+' { 1_i128 } else { -1_i128 };
             if index + 6 != bytes.len() || bytes[index + 3] != b':' {
                 return Err(invalid());
