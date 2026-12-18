@@ -221,8 +221,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let year_of_era = year - era * 400;
     let adjusted_month = i64::from(month) + (if month > 2 { -3 } else { 9 });
     let day_of_year = (153 * adjusted_month + 2) / 5 + i64::from(day) - 1;
-    let day_of_era =
-        year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
 }
 
@@ -289,14 +288,16 @@ fn parse_timestamp(value: &str, field: &str) -> Result<i128, ReceiptError> {
             0_i128
         }
         Some(&b'+') | Some(&b'-') => {
-            let sign = if bytes[index] == b'+' { 1_i128 } else { -1_i128 };
+            let sign = if bytes[index] == b'+' {
+                1_i128
+            } else {
+                -1_i128
+            };
             if index + 6 != bytes.len() || bytes[index + 3] != b':' {
                 return Err(invalid());
             }
-            let offset_hours =
-                parse_decimal(&bytes[index + 1..index + 3]).ok_or_else(invalid)?;
-            let offset_minutes =
-                parse_decimal(&bytes[index + 4..index + 6]).ok_or_else(invalid)?;
+            let offset_hours = parse_decimal(&bytes[index + 1..index + 3]).ok_or_else(invalid)?;
+            let offset_minutes = parse_decimal(&bytes[index + 4..index + 6]).ok_or_else(invalid)?;
             if offset_hours > 23 || offset_minutes > 59 {
                 return Err(invalid());
             }
@@ -737,5 +738,4 @@ mod tests {
         assert!(parse_timestamp("2024-02-29T00:00:00Z", "created_at").is_ok());
         assert!(parse_timestamp("2026-12-17T00:00:00", "created_at").is_err());
     }
-
 }
