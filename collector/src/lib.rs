@@ -1318,7 +1318,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tenant_a.tenant_id, "tenant-a");
-        assert_eq!(tenant_a.tracestate.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
+        assert_eq!(
+            tenant_a.tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
 
         let tenant_b = app
             .clone()
@@ -1333,7 +1336,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tenant_b.tenant_id, "tenant-b");
-        assert_eq!(tenant_b.tracestate.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
+        assert_eq!(
+            tenant_b.tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
 
         let cross_tenant = app
             .clone()
