@@ -163,4 +163,3 @@ The Gateway Issue Inbox is not a native ChatGPT tool or MCP endpoint. ChatGPT us
 - **Mutation:** high-risk and requires `administration:write`; PATCH only `default_branch`. Never alter refs, protections, rulesets, visibility, or other repository metadata.
 - **Read-back:** independently fetch repository metadata and the requested branch ref; require the new default and target SHA to match exactly. A stale precondition returns a structured error without mutation.
 - **Boundary:** no PAT, direct API fallback, branch deletion, force-push, protection bypass, or unrelated settings update.
-
