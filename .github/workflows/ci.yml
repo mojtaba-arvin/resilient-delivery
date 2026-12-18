@@ -911,8 +911,6 @@ jobs:
                       matched.add("sdk-conformance")
                   if path in {"spec/delivery-receipt-v1.schema.json", "spec/delivery-receipt-v1.md"}:
                       matched.add("sdk-conformance")
-                  if False:
-                      matched.add("sdk-conformance")
                   if path.startswith("integration/"):
                       matched.update(("otlp-integration", "protocol-expansion"))
                   if path.startswith("collector/"):
