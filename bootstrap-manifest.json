@@ -574,12 +574,12 @@
         "source_path": ".agents/skills/versioning-and-release-engineering/references/versioning-policy.md"
       },
       ".github/workflows/pending-actions-manual.yml": {
-        "owner": "bootstrap-managed",
+        "owner": "owner-managed",
         "sha256": "a66771e864bb4a6b0299e3792484d34a24a7423dc7e85ce4ba4eda2222df4424",
         "source_path": ".github/workflows/pending-actions-manual.yml"
       },
       ".github/workflows/pending-actions.yml": {
-        "owner": "bootstrap-managed",
+        "owner": "owner-managed",
         "sha256": "83abfd324923f455c81574d25073e23eb751b28585cf4fa0d66db6be4a553785",
         "source_path": ".github/workflows/pending-actions.yml"
       },
