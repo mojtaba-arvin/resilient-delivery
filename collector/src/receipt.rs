@@ -824,6 +824,14 @@ mod tests {
         assert!(receipt.validate().is_ok());
         receipt.tracestate = Some(", vendor=value , ,2vendor=next".to_owned());
         assert!(receipt.validate().is_ok());
+        let exactly_32 = (0..32)
+            .map(|index| format!("v{index}=x"))
+            .collect::<Vec<_>>()
+            .join(",");
+        receipt.tracestate = Some(exactly_32);
+        assert!(receipt.validate().is_ok());
+        receipt.tracestate = Some(format!("v={}", "x".repeat(256)));
+        assert!(receipt.validate().is_ok());
         for invalid in [
             "vendor=one,vendor=two",
             "Vendor=value",
