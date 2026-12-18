@@ -21,8 +21,6 @@ describe("shared receipt conformance v" + suite.suiteVersion + " (Web)", () => {
     expect(() => validateReceipt(receipt({ traceparent: suite.invalid.traceparent }))).toThrow(/invalid traceparent/);
     expect(() => validateReceipt(receipt({ tracestate: suite.invalid.tracestate }))).toThrow(/duplicate tracestate key/);
     expect(validateReceipt(receipt({ tracestate: "" })).tracestate).toBe("");
-    expect(() => validateReceipt(receipt({ tracestate: suite.invalid.tracestate }))).toThrow(/duplicate tracestate key/);
-    expect(validateReceipt(receipt({ tracestate: "" })).tracestate).toBe("");
     expect(() => validateReceipt({ ...suite.base, payload: "must-not-be-captured" })).toThrow(/unknown field/);
   });
 });
