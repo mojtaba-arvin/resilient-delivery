@@ -21,41 +21,139 @@
     "retry_count"
   ],
   "properties": {
-    "schema_version": { "const": 1 },
-    "revision": { "type": "integer", "minimum": 1 },
-    "operation_id": { "$ref": "#/$defs/identifier" },
-    "tenant_id": { "$ref": "#/$defs/identifier" },
-    "producer_id": { "$ref": "#/$defs/identifier" },
-    "consumer_id": { "$ref": "#/$defs/identifier" },
-    "destination_ref": { "$ref": "#/$defs/identifier" },
-    "status": {
-      "enum": ["queued", "attempted", "accepted", "delivered", "failed", "expired"]
+    "schema_version": {
+      "const": 1
     },
-    "created_at": { "type": "string", "format": "date-time" },
-    "updated_at": { "type": "string", "format": "date-time" },
-    "expires_at": { "type": "string", "format": "date-time" },
-    "attempt_count": { "type": "integer", "minimum": 0 },
-    "retry_count": { "type": "integer", "minimum": 0 },
-    "correlation_id": { "$ref": "#/$defs/identifier" },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "operation_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "tenant_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "producer_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "consumer_id": {
+      "$ref": "#/$defs/identifier"
+    },
+    "destination_ref": {
+      "$ref": "#/$defs/identifier"
+    },
+    "status": {
+      "enum": [
+        "queued",
+        "attempted",
+        "accepted",
+        "delivered",
+        "failed",
+        "expired"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "attempt_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "retry_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "correlation_id": {
+      "$ref": "#/$defs/identifier"
+    },
     "traceparent": {
       "type": "string",
-      "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$"
+      "pattern": "^00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-0[01]$"
     },
-    "failure": { "$ref": "#/$defs/failure" }
+    "failure": {
+      "$ref": "#/$defs/failure"
+    }
   },
   "allOf": [
     {
-      "if": { "properties": { "status": { "const": "queued" } }, "required": ["status"] },
-      "then": { "properties": { "attempt_count": { "const": 0 }, "retry_count": { "const": 0 } } }
+      "if": {
+        "properties": {
+          "status": {
+            "const": "queued"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "attempt_count": {
+            "const": 0
+          },
+          "retry_count": {
+            "const": 0
+          }
+        }
+      }
     },
     {
-      "if": { "properties": { "status": { "enum": ["attempted", "accepted", "delivered", "failed"] } }, "required": ["status"] },
-      "then": { "properties": { "attempt_count": { "minimum": 1 } } }
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "attempted",
+              "accepted",
+              "delivered",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "attempt_count": {
+            "minimum": 1
+          }
+        }
+      }
     },
     {
-      "if": { "properties": { "status": { "const": "failed" } }, "required": ["status"] },
-      "then": { "required": ["failure"] },
-      "else": { "not": { "required": ["failure"] } }
+      "if": {
+        "properties": {
+          "status": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "failure"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "failure"
+          ]
+        }
+      }
     }
   ],
   "$defs": {
@@ -68,10 +166,23 @@
     "failure": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["category", "code"],
+      "required": [
+        "category",
+        "code"
+      ],
       "properties": {
         "category": {
-          "enum": ["transport", "authentication", "authorization", "validation", "throttling", "storage", "consumer", "expiry", "unknown"]
+          "enum": [
+            "transport",
+            "authentication",
+            "authorization",
+            "validation",
+            "throttling",
+            "storage",
+            "consumer",
+            "expiry",
+            "unknown"
+          ]
         },
         "code": {
           "type": "string",
