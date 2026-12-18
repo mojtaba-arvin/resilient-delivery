@@ -60,3 +60,7 @@ The public Bootstrap Agent Skills catalog is at `.agents/skills/README.md`. Load
 
 GitHub operation routing is documented in `.github/agent-capabilities.md`. Keep the complete Gateway routing contract there rather than duplicating it in this file.
 <!-- github-repository-bootstrap:skill-catalog:end -->
+
+## Repository-specific Gateway release status
+
+The optional Python/PyPI release capability status for this repository is maintained in [docs/operations/gateway-release-capability.md](docs/operations/gateway-release-capability.md). Gateway installation or qualification does not prove package publication; this document remains authoritative for this repository's release gates.
