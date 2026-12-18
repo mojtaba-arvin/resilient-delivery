@@ -79,4 +79,28 @@ class ReceiptConformanceTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main()def valid_tracestate(value):
+    if not isinstance(value, str) or len(value) > 512:
+        return False
+    if value == "":
+        return True
+    members = value.split(",")
+    if len(members) > 32:
+        return False
+    seen = set()
+    for raw in members:
+        member = raw.strip(" \t")
+        if not member:
+            continue
+        if member.count("=") != 1:
+            return False
+        key, entry_value = member.split("=", 1)
+        if not TRACESTATE_KEY.fullmatch(key) or key in seen:
+            return False
+        if not 1 <= len(entry_value) <= 256 or not TRACESTATE_VALUE.fullmatch(entry_value):
+            return False
+        seen.add(key)
+    return True
+
+
+
