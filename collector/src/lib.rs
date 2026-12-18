@@ -21,13 +21,16 @@ use tokio::sync::{mpsc, oneshot};
 
 pub mod receipt;
 pub mod storage;
-pub use receipt::{FailureCategory, OperationReceipt, ReceiptError, ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome};
+pub use receipt::{
+    FailureCategory, OperationReceipt, ReceiptError, ReceiptFailure, ReceiptStatus,
+    ReceiptUpdateOutcome,
+};
 pub use storage::{
-    append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant, get_operation_receipt,
-    open_store, persist_batch,
-    persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
-    prune_retention, prune_retention_for_tenant, read_operation_receipt_from_path, IdempotencyConflict, PersistOutcome,
-    RetentionSummary,
+    append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant,
+    get_operation_receipt, open_store, persist_batch, persist_batch_for_tenant,
+    persist_batch_idempotent, persist_batch_idempotent_for_tenant, prune_retention,
+    prune_retention_for_tenant, read_operation_receipt_from_path, IdempotencyConflict,
+    PersistOutcome, RetentionSummary,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -541,7 +544,6 @@ async fn ingest(
     }
 }
 
-
 async fn operation_receipt(
     State(state): State<AppState>,
     Path(operation_id): Path<String>,
@@ -552,11 +554,7 @@ async fn operation_receipt(
         return Err(ApiError::Unavailable.response());
     };
     let result = tokio::task::spawn_blocking(move || {
-        storage::read_operation_receipt_from_path(
-            database_path.as_ref(),
-            &tenant_id,
-            &operation_id,
-        )
+        storage::read_operation_receipt_from_path(database_path.as_ref(), &tenant_id, &operation_id)
     })
     .await
     .map_err(|_| ApiError::Unavailable.response())?;
@@ -1240,9 +1238,7 @@ mod tests {
             attempt_count: 0,
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
-            traceparent: Some(
-                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
-            ),
+            traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
             failure: None,
         }
     }
@@ -1363,10 +1359,7 @@ mod tests {
             .unwrap();
         assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
 
-        let (without_store, _rx) = router_with_tenant_credentials(
-            &[tenant_a_token.to_owned()],
-            4,
-        );
+        let (without_store, _rx) = router_with_tenant_credentials(&[tenant_a_token.to_owned()], 4);
         let unavailable = without_store
             .oneshot(lookup(Some(tenant_a_token), "op-shared"))
             .await
@@ -1375,5 +1368,4 @@ mod tests {
 
         std::fs::remove_dir_all(directory).unwrap();
     }
-
 }

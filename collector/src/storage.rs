@@ -273,7 +273,6 @@ pub fn persist_batch_idempotent_for_tenant(
     Ok(PersistOutcome::Inserted)
 }
 
-
 fn insert_operation_receipt_revision(
     connection: &Connection,
     receipt: &OperationReceipt,
@@ -283,7 +282,10 @@ fn insert_operation_receipt_revision(
         .failure
         .as_ref()
         .map(|failure| failure.category.as_str());
-    let failure_code = receipt.failure.as_ref().map(|failure| failure.code.as_str());
+    let failure_code = receipt
+        .failure
+        .as_ref()
+        .map(|failure| failure.code.as_str());
     connection.execute(
         "INSERT INTO operation_receipt_revisions (
             tenant_id, operation_id, revision, schema_version, producer_id, consumer_id,
@@ -347,7 +349,10 @@ pub fn append_operation_receipt(
         current.apply_update(receipt)?
     };
 
-    if matches!(outcome, ReceiptUpdateOutcome::Duplicate | ReceiptUpdateOutcome::Stale) {
+    if matches!(
+        outcome,
+        ReceiptUpdateOutcome::Duplicate | ReceiptUpdateOutcome::Stale
+    ) {
         drop(transaction);
         return Ok(outcome);
     }
@@ -374,11 +379,8 @@ pub fn append_operation_receipt(
         },
         Err(insert_error) => {
             drop(transaction);
-            let existing = get_operation_receipt(
-                connection,
-                authenticated_tenant_id,
-                &receipt.operation_id,
-            )?;
+            let existing =
+                get_operation_receipt(connection, authenticated_tenant_id, &receipt.operation_id)?;
             match existing {
                 Some(current) if current == *receipt => Ok(ReceiptUpdateOutcome::Duplicate),
                 Some(current) => match current.apply_update(receipt) {
@@ -588,7 +590,10 @@ fn temporary_path(destination: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{FailureCategory, Observation, OperationReceipt, Outcome, ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome};
+    use crate::{
+        FailureCategory, Observation, OperationReceipt, Outcome, ReceiptFailure, ReceiptStatus,
+        ReceiptUpdateOutcome,
+    };
     use std::{
         env,
         time::{SystemTime, UNIX_EPOCH},
@@ -603,7 +608,6 @@ mod tests {
         fs::create_dir_all(&directory).expect("create isolated test directory");
         directory
     }
-
 
     fn sample_operation_receipt(tenant_id: &str, operation_id: &str) -> OperationReceipt {
         OperationReceipt {
@@ -621,9 +625,7 @@ mod tests {
             attempt_count: 0,
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
-            traceparent: Some(
-                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
-            ),
+            traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
             failure: None,
         }
     }
@@ -692,9 +694,16 @@ mod tests {
         );
         assert_eq!(receipts, 1, "legacy receipt must survive migration");
         let operation_receipts: i64 = migrated
-            .query_row("SELECT COUNT(*) FROM operation_receipt_revisions", [], |row| row.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM operation_receipt_revisions",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
-        assert_eq!(operation_receipts, 0, "v3 migration starts with no operation receipts");
+        assert_eq!(
+            operation_receipts, 0,
+            "v3 migration starts with no operation receipts"
+        );
         let legacy_tenant: String = migrated
             .query_row(
                 "SELECT tenant_id FROM batch_receipts WHERE idempotency_key = 'legacy-key'",
@@ -1164,7 +1173,9 @@ mod tests {
                 .unwrap(),
             tenant_b_v1
         );
-        assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a").unwrap().is_none());
+        assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a")
+            .unwrap()
+            .is_none());
 
         drop(connection);
         let reopened = open_store(&database).unwrap();
@@ -1206,9 +1217,11 @@ mod tests {
 
         let summary = prune_retention_for_tenant(&mut connection, "tenant-a", 7).unwrap();
         assert_eq!(summary.operation_receipt_revisions_deleted, 2);
-        assert!(get_operation_receipt(&connection, "tenant-a", "old-operation")
-            .unwrap()
-            .is_none());
+        assert!(
+            get_operation_receipt(&connection, "tenant-a", "old-operation")
+                .unwrap()
+                .is_none()
+        );
         assert_eq!(
             get_operation_receipt(&connection, "tenant-b", "fresh-operation")
                 .unwrap()
@@ -1267,7 +1280,11 @@ mod tests {
         {
             let verify = Connection::open(&database).unwrap();
             let version: i64 = verify
-                .query_row("SELECT MAX(version) FROM collector_schema_migrations", [], |row| row.get(0))
+                .query_row(
+                    "SELECT MAX(version) FROM collector_schema_migrations",
+                    [],
+                    |row| row.get(0),
+                )
                 .unwrap();
             let observations: i64 = verify
                 .query_row("SELECT COUNT(*) FROM observations", [], |row| row.get(0))
@@ -1289,12 +1306,20 @@ mod tests {
         }
 
         let repaired = Connection::open(&database).unwrap();
-        repaired.execute("DROP INDEX operation_receipt_tenant_status_recorded", []).unwrap();
-        repaired.execute("DROP TABLE migration_blocker", []).unwrap();
+        repaired
+            .execute("DROP INDEX operation_receipt_tenant_status_recorded", [])
+            .unwrap();
+        repaired
+            .execute("DROP TABLE migration_blocker", [])
+            .unwrap();
         drop(repaired);
         let migrated = open_store(&database).unwrap();
         let version: i64 = migrated
-            .query_row("SELECT MAX(version) FROM collector_schema_migrations", [], |row| row.get(0))
+            .query_row(
+                "SELECT MAX(version) FROM collector_schema_migrations",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
         assert_eq!(version, 3);
         drop(migrated);
@@ -1329,6 +1354,4 @@ mod tests {
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
-
-
 }

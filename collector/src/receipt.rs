@@ -93,11 +93,23 @@ pub struct OperationReceipt {
     pub expires_at: String,
     pub attempt_count: u64,
     pub retry_count: u64,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub correlation_id: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub traceparent: Option<String>,
-    #[serde(default, deserialize_with = "deserialize_optional_non_null", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub failure: Option<ReceiptFailure>,
 }
 
@@ -121,9 +133,15 @@ impl fmt::Display for ReceiptError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid(reason) => write!(formatter, "invalid operation receipt: {reason}"),
-            Self::TenantMismatch => formatter.write_str("receipt tenant does not match authenticated tenant"),
-            Self::Conflict => formatter.write_str("operation receipt update conflicts with the current revision"),
-            Self::OutOfOrder => formatter.write_str("operation receipt revision is not the next expected revision"),
+            Self::TenantMismatch => {
+                formatter.write_str("receipt tenant does not match authenticated tenant")
+            }
+            Self::Conflict => {
+                formatter.write_str("operation receipt update conflicts with the current revision")
+            }
+            Self::OutOfOrder => {
+                formatter.write_str("operation receipt revision is not the next expected revision")
+            }
         }
     }
 }
@@ -135,9 +153,9 @@ fn valid_identifier(value: &str) -> bool {
     !bytes.is_empty()
         && bytes.len() <= 128
         && bytes[0].is_ascii_alphanumeric()
-        && bytes.iter().all(|byte| {
-            byte.is_ascii_alphanumeric() || b"._:-".contains(byte)
-        })
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(byte))
 }
 
 fn valid_tenant_id(value: &str) -> bool {
@@ -145,9 +163,9 @@ fn valid_tenant_id(value: &str) -> bool {
     !bytes.is_empty()
         && bytes.len() <= 128
         && bytes[0].is_ascii_alphanumeric()
-        && bytes.iter().all(|byte| {
-            byte.is_ascii_alphanumeric() || b"._-".contains(byte)
-        })
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(byte))
 }
 
 fn valid_failure_code(value: &str) -> bool {
@@ -155,9 +173,9 @@ fn valid_failure_code(value: &str) -> bool {
     !bytes.is_empty()
         && bytes.len() <= 64
         && bytes[0].is_ascii_uppercase()
-        && bytes.iter().all(|byte| {
-            byte.is_ascii_uppercase() || byte.is_ascii_digit() || *byte == b'_'
-        })
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || *byte == b'_')
 }
 
 fn valid_traceparent(value: &str) -> bool {
@@ -167,27 +185,33 @@ fn valid_traceparent(value: &str) -> bool {
         && parts[1].len() == 32
         && parts[2].len() == 16
         && matches!(parts[3], "00" | "01")
-        && parts[1].bytes().all(|byte| {
-            byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
-        })
-        && parts[2].bytes().all(|byte| {
-            byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
-        })
+        && parts[1]
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        && parts[2]
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn parse_timestamp(value: &str, field: &str) -> Result<DateTime<FixedOffset>, ReceiptError> {
     DateTime::parse_from_rfc3339(value).map_err(|_| {
-        ReceiptError::Invalid(format!("{field} must be an RFC 3339 date-time with an explicit UTC offset"))
+        ReceiptError::Invalid(format!(
+            "{field} must be an RFC 3339 date-time with an explicit UTC offset"
+        ))
     })
 }
 
 impl OperationReceipt {
     pub fn validate(&self) -> Result<(), ReceiptError> {
         if self.schema_version != 1 {
-            return Err(ReceiptError::Invalid("unsupported schema_version".to_owned()));
+            return Err(ReceiptError::Invalid(
+                "unsupported schema_version".to_owned(),
+            ));
         }
         if self.revision == 0 || self.revision > MAX_SAFE_INTEGER {
-            return Err(ReceiptError::Invalid("revision must be a positive safe integer".to_owned()));
+            return Err(ReceiptError::Invalid(
+                "revision must be a positive safe integer".to_owned(),
+            ));
         }
         if !valid_identifier(&self.operation_id)
             || !valid_tenant_id(&self.tenant_id)
@@ -195,25 +219,33 @@ impl OperationReceipt {
             || !valid_identifier(&self.consumer_id)
             || !valid_identifier(&self.destination_ref)
         {
-            return Err(ReceiptError::Invalid("one or more identifiers are invalid".to_owned()));
+            return Err(ReceiptError::Invalid(
+                "one or more identifiers are invalid".to_owned(),
+            ));
         }
 
         let created_at = parse_timestamp(&self.created_at, "created_at")?;
         let updated_at = parse_timestamp(&self.updated_at, "updated_at")?;
         parse_timestamp(&self.expires_at, "expires_at")?;
         if updated_at < created_at {
-            return Err(ReceiptError::Invalid("updated_at precedes created_at".to_owned()));
+            return Err(ReceiptError::Invalid(
+                "updated_at precedes created_at".to_owned(),
+            ));
         }
 
         if self.attempt_count > MAX_SAFE_INTEGER
             || self.retry_count > MAX_SAFE_INTEGER
             || self.retry_count > self.attempt_count
         {
-            return Err(ReceiptError::Invalid("attempt/retry counters are outside the safe integer range".to_owned()));
+            return Err(ReceiptError::Invalid(
+                "attempt/retry counters are outside the safe integer range".to_owned(),
+            ));
         }
         match self.status {
             ReceiptStatus::Queued if self.attempt_count != 0 || self.retry_count != 0 => {
-                return Err(ReceiptError::Invalid("queued receipt cannot have attempts or retries".to_owned()));
+                return Err(ReceiptError::Invalid(
+                    "queued receipt cannot have attempts or retries".to_owned(),
+                ));
             }
             ReceiptStatus::Attempted
             | ReceiptStatus::Accepted
@@ -221,7 +253,9 @@ impl OperationReceipt {
             | ReceiptStatus::Failed
                 if self.attempt_count == 0 =>
             {
-                return Err(ReceiptError::Invalid("this status requires at least one attempt".to_owned()));
+                return Err(ReceiptError::Invalid(
+                    "this status requires at least one attempt".to_owned(),
+                ));
             }
             _ => {}
         }
@@ -233,18 +267,32 @@ impl OperationReceipt {
                 }
             }
             (ReceiptStatus::Failed, None) => {
-                return Err(ReceiptError::Invalid("failed receipt requires normalized failure details".to_owned()));
+                return Err(ReceiptError::Invalid(
+                    "failed receipt requires normalized failure details".to_owned(),
+                ));
             }
             (_, Some(_)) => {
-                return Err(ReceiptError::Invalid("failure is allowed only for failed receipts".to_owned()));
+                return Err(ReceiptError::Invalid(
+                    "failure is allowed only for failed receipts".to_owned(),
+                ));
             }
             (_, None) => {}
         }
 
-        if self.correlation_id.as_deref().is_some_and(|value| !valid_identifier(value)) {
-            return Err(ReceiptError::Invalid("correlation_id is invalid".to_owned()));
+        if self
+            .correlation_id
+            .as_deref()
+            .is_some_and(|value| !valid_identifier(value))
+        {
+            return Err(ReceiptError::Invalid(
+                "correlation_id is invalid".to_owned(),
+            ));
         }
-        if self.traceparent.as_deref().is_some_and(|value| !valid_traceparent(value)) {
+        if self
+            .traceparent
+            .as_deref()
+            .is_some_and(|value| !valid_traceparent(value))
+        {
             return Err(ReceiptError::Invalid("traceparent is invalid".to_owned()));
         }
         Ok(())
@@ -402,36 +450,126 @@ mod tests {
     fn validates_v1_receipt_and_enforces_attempt_retry_transitions() {
         let queued = queued();
         queued.validate_initial().unwrap();
-        let attempted = next(&queued, 2, ReceiptStatus::Attempted, 1, 0, "2026-12-17T00:00:01Z");
-        assert_eq!(queued.apply_update(&attempted).unwrap(), ReceiptUpdateOutcome::Updated);
-        let retried = next(&attempted, 3, ReceiptStatus::Attempted, 2, 1, "2026-12-17T00:00:02Z");
-        assert_eq!(attempted.apply_update(&retried).unwrap(), ReceiptUpdateOutcome::Updated);
-        let accepted = next(&retried, 4, ReceiptStatus::Accepted, 2, 1, "2026-12-17T00:00:03Z");
-        assert_eq!(retried.apply_update(&accepted).unwrap(), ReceiptUpdateOutcome::Updated);
-        let delivered = next(&accepted, 5, ReceiptStatus::Delivered, 2, 1, "2026-12-17T00:00:04Z");
-        assert_eq!(accepted.apply_update(&delivered).unwrap(), ReceiptUpdateOutcome::Updated);
+        let attempted = next(
+            &queued,
+            2,
+            ReceiptStatus::Attempted,
+            1,
+            0,
+            "2026-12-17T00:00:01Z",
+        );
+        assert_eq!(
+            queued.apply_update(&attempted).unwrap(),
+            ReceiptUpdateOutcome::Updated
+        );
+        let retried = next(
+            &attempted,
+            3,
+            ReceiptStatus::Attempted,
+            2,
+            1,
+            "2026-12-17T00:00:02Z",
+        );
+        assert_eq!(
+            attempted.apply_update(&retried).unwrap(),
+            ReceiptUpdateOutcome::Updated
+        );
+        let accepted = next(
+            &retried,
+            4,
+            ReceiptStatus::Accepted,
+            2,
+            1,
+            "2026-12-17T00:00:03Z",
+        );
+        assert_eq!(
+            retried.apply_update(&accepted).unwrap(),
+            ReceiptUpdateOutcome::Updated
+        );
+        let delivered = next(
+            &accepted,
+            5,
+            ReceiptStatus::Delivered,
+            2,
+            1,
+            "2026-12-17T00:00:04Z",
+        );
+        assert_eq!(
+            accepted.apply_update(&delivered).unwrap(),
+            ReceiptUpdateOutcome::Updated
+        );
     }
 
     #[test]
     fn duplicate_stale_conflicting_and_out_of_order_revisions_are_deterministic() {
         let queued = queued();
-        let attempted = next(&queued, 2, ReceiptStatus::Attempted, 1, 0, "2026-12-17T00:00:01Z");
-        assert_eq!(attempted.apply_update(&attempted).unwrap(), ReceiptUpdateOutcome::Duplicate);
-        assert_eq!(attempted.apply_update(&queued).unwrap(), ReceiptUpdateOutcome::Stale);
+        let attempted = next(
+            &queued,
+            2,
+            ReceiptStatus::Attempted,
+            1,
+            0,
+            "2026-12-17T00:00:01Z",
+        );
+        assert_eq!(
+            attempted.apply_update(&attempted).unwrap(),
+            ReceiptUpdateOutcome::Duplicate
+        );
+        assert_eq!(
+            attempted.apply_update(&queued).unwrap(),
+            ReceiptUpdateOutcome::Stale
+        );
         let mut conflicting = attempted.clone();
         conflicting.destination_ref = "orders-secondary".to_owned();
-        assert_eq!(attempted.apply_update(&conflicting), Err(ReceiptError::Conflict));
-        let skipped = next(&attempted, 4, ReceiptStatus::Accepted, 1, 0, "2026-12-17T00:00:02Z");
-        assert_eq!(attempted.apply_update(&skipped), Err(ReceiptError::OutOfOrder));
+        assert_eq!(
+            attempted.apply_update(&conflicting),
+            Err(ReceiptError::Conflict)
+        );
+        let skipped = next(
+            &attempted,
+            4,
+            ReceiptStatus::Accepted,
+            1,
+            0,
+            "2026-12-17T00:00:02Z",
+        );
+        assert_eq!(
+            attempted.apply_update(&skipped),
+            Err(ReceiptError::OutOfOrder)
+        );
     }
 
     #[test]
     fn terminal_receipts_cannot_transition() {
         let queued = queued();
-        let attempted = next(&queued, 2, ReceiptStatus::Attempted, 1, 0, "2026-12-17T00:00:01Z");
-        let delivered = next(&attempted, 3, ReceiptStatus::Delivered, 1, 0, "2026-12-17T00:00:02Z");
-        assert_eq!(attempted.apply_update(&delivered).unwrap(), ReceiptUpdateOutcome::Updated);
-        let later = next(&delivered, 4, ReceiptStatus::Attempted, 2, 1, "2026-12-17T00:00:03Z");
+        let attempted = next(
+            &queued,
+            2,
+            ReceiptStatus::Attempted,
+            1,
+            0,
+            "2026-12-17T00:00:01Z",
+        );
+        let delivered = next(
+            &attempted,
+            3,
+            ReceiptStatus::Delivered,
+            1,
+            0,
+            "2026-12-17T00:00:02Z",
+        );
+        assert_eq!(
+            attempted.apply_update(&delivered).unwrap(),
+            ReceiptUpdateOutcome::Updated
+        );
+        let later = next(
+            &delivered,
+            4,
+            ReceiptStatus::Attempted,
+            2,
+            1,
+            "2026-12-17T00:00:03Z",
+        );
         assert_eq!(delivered.apply_update(&later), Err(ReceiptError::Conflict));
     }
 
