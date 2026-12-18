@@ -120,6 +120,7 @@ const report = {
   runtimes,
   sdkSources,
   conformanceSource,
+  receiptSuite,
   telemetrySchemaSource,
   integrationSource,
   adapterSources,
