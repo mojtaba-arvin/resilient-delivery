@@ -44,5 +44,13 @@ The compatibility report records the candidate PR head, checkout commit, source 
 
 - The shared receipt contract and schema include optional, ordered tracestate metadata tied to a valid traceparent.
 - Web, Node.js, Python, and Go test adapters exercise the same valid multi-vendor/multi-tenant fixture and duplicate-key rejection.
-- Coverage includes empty members, empty header values, duplicate keys, key/value grammar, ASCII-only values, the 32-member limit, and the 512-character bound.
-- This is conformance-harness evidence only; it does not claim production SDK receipt APIs, crash recovery, or real-collector persistence.
+- Coverage includes Trace Context Level 2 key/value grammar, empty members and values, duplicate keys, ASCII-only values, the 32-member limit, and the 512-character bound.
+- The SDK conformance suite verifies adapter behavior; the collector's persisted receipt representation is addressed separately below.
+
+
+## Collector operation-receipt tracestate persistence — PR #276
+
+- The Rust `OperationReceipt` model accepts optional tracestate only when a valid, non-zero-ID traceparent is present. Validation follows Trace Context Level 2 grammar and the shared 32-member/512-character bounds.
+- DuckDB schema v4 adds a nullable `tracestate` column through an additive v3-to-v4 migration. Older receipt JSON without the field remains readable as `tracestate: None`.
+- The internal append/read path stores tracestate in both the receipt JSON and dedicated column. Tests cover tenant-scoped readback, persistence after database reopen, migration from v3, and immutability across receipt revisions.
+- This does not yet prove process crash/restart recovery during an in-flight write, before/after-commit fault injection, or production worker/transport propagation. Those remain open under #247.
