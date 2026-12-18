@@ -235,9 +235,7 @@ fn valid_tracestate(value: &str) -> bool {
         let key_bytes = key.as_bytes();
         if !(key_bytes[0].is_ascii_lowercase() || key_bytes[0].is_ascii_digit())
             || !key_bytes.iter().all(|byte| {
-                byte.is_ascii_lowercase()
-                    || byte.is_ascii_digit()
-                    || b"_*/@-".contains(byte)
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_*/@-".contains(byte)
             })
             || keys.contains(&key)
         {
@@ -478,7 +476,9 @@ impl OperationReceipt {
             return Err(ReceiptError::Invalid("traceparent is invalid".to_owned()));
         }
         if self.tracestate.is_some() && self.traceparent.is_none() {
-            return Err(ReceiptError::Invalid("tracestate requires traceparent".to_owned()));
+            return Err(ReceiptError::Invalid(
+                "tracestate requires traceparent".to_owned(),
+            ));
         }
         if self
             .tracestate
@@ -880,14 +880,11 @@ mod tests {
     #[test]
     fn rejects_all_zero_traceparent_identifiers() {
         let mut receipt = queued();
-        receipt.traceparent = Some(
-            "00-00000000000000000000000000000000-00f067aa0ba902b7-01".to_owned(),
-        );
+        receipt.traceparent =
+            Some("00-00000000000000000000000000000000-00f067aa0ba902b7-01".to_owned());
         assert!(receipt.validate().is_err());
-        receipt.traceparent = Some(
-            "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01".to_owned(),
-        );
+        receipt.traceparent =
+            Some("00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01".to_owned());
         assert!(receipt.validate().is_err());
     }
-
 }
