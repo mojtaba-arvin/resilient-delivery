@@ -58,6 +58,7 @@ export function applyReceiptUpdate(current, incoming) {
     throw new TypeError("same revision has conflicting content");
   }
   assert(incoming.revision === current.revision + 1, "receipt revision must advance by exactly one");
+  assert(Date.parse(incoming.updated_at) > Date.parse(current.updated_at), "updated_at must advance with each revision");
   assert(!TERMINAL.has(current.status), "terminal receipt cannot transition");
   const transitions = {
     queued: new Set(["attempted", "failed", "expired"]),
