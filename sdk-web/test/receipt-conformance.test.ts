@@ -8,7 +8,7 @@ const apply = (current, incoming) => {
   try { return applyReceiptUpdate(current, incoming).outcome; }
   catch (error) {
     if (/same revision has conflicting content/.test(error.message)) return "conflict";
-    if (/updated_at must advance/.test(error.message)) return "invalid";
+    if (/updated_at must advance|tracestate is immutable/.test(error.message)) return "invalid";
     throw error;
   }
 };
@@ -19,6 +19,8 @@ describe("shared receipt conformance v" + suite.suiteVersion + " (Web)", () => {
       expect(apply(receipt(vector.current), receipt(vector.incoming)), vector.id).toBe(vector.expected);
     }
     expect(() => validateReceipt(receipt({ traceparent: suite.invalid.traceparent }))).toThrow(/invalid traceparent/);
+    expect(() => validateReceipt(receipt({ tracestate: suite.invalid.tracestate }))).toThrow(/duplicate tracestate key/);
+    expect(validateReceipt(receipt({ tracestate: "" })).tracestate).toBe("");
     expect(() => validateReceipt({ ...suite.base, payload: "must-not-be-captured" })).toThrow(/unknown field/);
   });
 });

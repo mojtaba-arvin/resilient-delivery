@@ -37,3 +37,11 @@ The compatibility report records the candidate PR head, checkout commit, source 
 - **Do not mark v1.1 conformance verified yet.** The current merged change does not establish a retrievable exact-source v1.1 compatibility report with four SDK blob SHAs, runtimes, suite hash, and real-collector result.
 - Remaining Issue #247 acceptance includes deterministic before/after-commit network/storage fault injection, process crash/restart and durable recovery, real-collector receipt persistence/replay, previous/current schema compatibility, and full W3C tracestate propagation. These must be implemented and verified before closing #247.
 - No SDK package publication is authorized by this conformance work.
+
+
+## Receipt conformance v1.1 — W3C tracestate extension
+
+- The shared receipt contract and schema include optional, ordered tracestate metadata tied to a valid traceparent.
+- Web, Node.js, Python, and Go test adapters exercise the same valid multi-vendor/multi-tenant fixture and duplicate-key rejection.
+- Coverage includes empty members, empty header values, duplicate keys, key/value grammar, ASCII-only values, the 32-member limit, and the 512-character bound.
+- This is conformance-harness evidence only; it does not claim production SDK receipt APIs, crash recovery, or real-collector persistence.

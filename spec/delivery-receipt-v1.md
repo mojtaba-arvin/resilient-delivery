@@ -6,9 +6,27 @@ This contract describes one logical delivery operation. It is not the collector'
 
 - `operation_id` is stable across retries and re-drive. It is the lookup and idempotency correlation key for this logical operation.
 - `tenant_id`, `producer_id`, `consumer_id`, and `destination_ref` are opaque owner-defined identifiers. They are authorization references, not display names or URLs.
-- `correlation_id` is optional application correlation metadata. `traceparent` is optional W3C Trace Context version 00; its trace ID and parent ID MUST both be non-zero.
+- `correlation_id` is optional application correlation metadata. `traceparent` is optional W3C Trace Context version 00; its trace ID and parent ID MUST both be non-zero. `tracestate` is optional and MUST be accompanied by a valid `traceparent`. `tracestate` is optional and MUST be accompanied by a valid `traceparent`.
 - Receipts MUST NOT contain payloads, credentials, full destination URLs, IP addresses, stable device identifiers, or free-form exception text. Failure details are normalized to a bounded category and code.
 - A receipt is scoped to the authenticated tenant. Implementations MUST authorize every read and update; possession or guessing of an operation ID is not authorization.
+
+## Trace context propagation
+
+- Preserve `tracestate` as an opaque, ordered list; do not reinterpret vendor values or reorder entries.
+- Accept an empty value and empty list members, as required for interoperable header combination.
+- A non-empty value is limited to 512 ASCII characters and 32 comma-separated members. Each non-empty member contains exactly one key/value separator.
+- Keys follow Trace Context Level 2 grammar: a lowercase letter or digit first, followed by up to 255 lowercase letters, digits, underscores, dashes, asterisks, forward slashes, or at signs. Values contain 1–256 printable ASCII characters, excluding comma and equals; tabs and newlines inside a value are invalid; optional space/tab surrounding list members is ignored.
+- Duplicate keys, malformed members, non-ASCII values, oversized values, and more than 32 members are rejected.
+- `tracestate` is immutable across revisions of one receipt. A tracing adapter that mutates its active context must create the receipt from the resulting operation context rather than silently rewriting an existing receipt.
+
+## Trace context propagation
+
+- Preserve `tracestate` as an opaque, ordered list; do not reinterpret vendor values or reorder entries.
+- Accept an empty value and empty list members, as required for interoperable header combination.
+- A non-empty value is limited to 512 ASCII characters and 32 comma-separated members. Each non-empty member contains exactly one key/value separator.
+- Keys follow the W3C simple-key or multi-tenant-key grammar. Values contain 1–256 printable ASCII characters, excluding comma and equals; a trailing space is invalid.
+- Duplicate keys, malformed members, non-ASCII values, oversized values, and more than 32 members are rejected.
+- `tracestate` is immutable across revisions of one receipt.
 
 ## Lifecycle
 

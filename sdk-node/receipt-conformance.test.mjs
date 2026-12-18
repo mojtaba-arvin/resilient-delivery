@@ -9,7 +9,7 @@ const apply = (current, incoming) => {
   try { return applyReceiptUpdate(current, incoming).outcome; }
   catch (error) {
     if (/same revision has conflicting content/.test(error.message)) return "conflict";
-    if (/updated_at must advance/.test(error.message)) return "invalid";
+    if (/updated_at must advance|tracestate is immutable/.test(error.message)) return "invalid";
     throw error;
   }
 };
@@ -21,5 +21,7 @@ test("shared receipt conformance v" + suite.suiteVersion + " (Node.js)", () => {
     assert.equal(apply(current, incoming), vector.expected, vector.id);
   }
   assert.throws(() => validateReceipt(receipt({ traceparent: suite.invalid.traceparent })), /invalid traceparent/);
+  assert.throws(() => validateReceipt(receipt({ tracestate: suite.invalid.tracestate })), /duplicate tracestate key/);
+  assert.equal(validateReceipt(receipt({ tracestate: "" })).tracestate, "");
   assert.throws(() => validateReceipt({ ...suite.base, payload: "must-not-be-captured" }), /unknown field/);
 });

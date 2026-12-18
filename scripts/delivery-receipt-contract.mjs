@@ -5,8 +5,8 @@ const TRACEPARENT = /^00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-0[01]$/;
 const FAILURE_CATEGORIES = new Set(["transport", "authentication", "authorization", "validation", "throttling", "storage", "consumer", "expiry", "unknown"]);
 const FAILURE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 const REQUIRED = ["schema_version", "revision", "operation_id", "tenant_id", "producer_id", "consumer_id", "destination_ref", "status", "created_at", "updated_at", "expires_at", "attempt_count", "retry_count"];
-const ALLOWED = new Set([...REQUIRED, "correlation_id", "traceparent", "failure"]);
-const IMMUTABLE = ["schema_version", "operation_id", "tenant_id", "producer_id", "consumer_id", "destination_ref", "created_at", "expires_at", "correlation_id", "traceparent"];
+const ALLOWED = new Set([...REQUIRED, "correlation_id", "traceparent", "tracestate", "failure"]);
+const IMMUTABLE = ["schema_version", "operation_id", "tenant_id", "producer_id", "consumer_id", "destination_ref", "created_at", "expires_at", "correlation_id", "traceparent", "tracestate"];
 
 function assert(condition, message) {
   if (!condition) throw new TypeError(message);
@@ -16,6 +16,28 @@ function validTimestamp(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
 }
 
+export function validateTracestate(value) {
+  assert(typeof value === "string" && value.length <= 512, "invalid tracestate length (maximum 512 characters)");
+  if (value === "") return value;
+  const members = value.split(",");
+  assert(members.length <= 32, "tracestate exceeds 32 members");
+  const keys = new Set();
+  const keyPattern = /^[a-z0-9][a-z0-9_*\/@-]{0,255}$/;
+  const valuePattern = /^[\x20-\x2B\x2D-\x3C\x3E-\x7E]{0,255}[\x21-\x2B\x2D-\x3C\x3E-\x7E]$/;
+  for (const raw of members) {
+    const member = raw.replace(/^[ \t]+|[ \t]+$/g, "");
+    if (member === "") continue;
+    const separator = member.indexOf("=");
+    assert(separator > 0 && separator === member.lastIndexOf("="), "invalid tracestate member");
+    const key = member.slice(0, separator);
+    const entryValue = member.slice(separator + 1);
+    assert(keyPattern.test(key), "invalid tracestate key");
+    assert(!keys.has(key), "duplicate tracestate key");
+    assert(entryValue.length >= 1 && entryValue.length <= 256 && valuePattern.test(entryValue), "invalid tracestate value");
+    keys.add(key);
+  }
+  return value;
+}
 export function validateReceipt(receipt) {
   assert(receipt && typeof receipt === "object" && !Array.isArray(receipt), "receipt must be an object");
   for (const key of REQUIRED) assert(Object.hasOwn(receipt, key), `missing required field: ${key}`);
@@ -40,6 +62,14 @@ export function validateReceipt(receipt) {
   }
   if (receipt.correlation_id !== undefined) assert(typeof receipt.correlation_id === "string" && IDENTIFIER.test(receipt.correlation_id), "invalid correlation_id");
   if (receipt.traceparent !== undefined) assert(typeof receipt.traceparent === "string" && TRACEPARENT.test(receipt.traceparent), "invalid traceparent");
+  if (receipt.tracestate !== undefined) {
+    assert(receipt.traceparent !== undefined, "tracestate requires traceparent");
+    validateTracestate(receipt.tracestate);
+  }
+  if (receipt.tracestate !== undefined) {
+    assert(receipt.traceparent !== undefined, "tracestate requires traceparent");
+    validateTracestate(receipt.tracestate);
+  }
   return receipt;
 }
 
