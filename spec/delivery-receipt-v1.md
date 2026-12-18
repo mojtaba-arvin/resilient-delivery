@@ -15,7 +15,7 @@ This contract describes one logical delivery operation. It is not the collector'
 - Preserve `tracestate` as an opaque, ordered list; do not reinterpret vendor values or reorder entries.
 - Accept an empty value and empty list members, as required for interoperable header combination.
 - A non-empty value is limited to 512 ASCII characters and 32 comma-separated members. Each non-empty member contains exactly one key/value separator.
-- Keys follow the W3C simple-key or multi-tenant-key grammar. Values contain 1–256 printable ASCII characters, excluding comma and equals; tabs and newlines inside a value are invalid; optional space/tab surrounding list members is ignored.
+- Keys follow Trace Context Level 2 grammar: a lowercase letter or digit first, followed by up to 255 lowercase letters, digits, underscores, dashes, asterisks, forward slashes, or at signs. Values contain 1–256 printable ASCII characters, excluding comma and equals; tabs and newlines inside a value are invalid; optional space/tab surrounding list members is ignored.
 - Duplicate keys, malformed members, non-ASCII values, oversized values, and more than 32 members are rejected.
 - `tracestate` is immutable across revisions of one receipt. A tracing adapter that mutates its active context must create the receipt from the resulting operation context rather than silently rewriting an existing receipt.
 
