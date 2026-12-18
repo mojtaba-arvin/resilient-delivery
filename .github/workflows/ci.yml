@@ -150,7 +150,13 @@ jobs:
           cache-dependency-path: sdk-go/go.mod
       - name: Verify Go formatting
         working-directory: sdk-go
-        run: test -z "$(gofmt -l .)"
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            printf "Files requiring gofmt:\n%s\n" "$files"
+            gofmt -d $files
+            exit 1
+          fi
       - name: Run race-enabled Go tests
         working-directory: sdk-go
         run: go test -race ./...
