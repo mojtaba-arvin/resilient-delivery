@@ -907,7 +907,7 @@ jobs:
                       matched.add("python-sdk")
                   if path.startswith("sdk-go/"):
                       matched.add("go-sdk")
-                  if path.startswith(("sdk-web/", "sdk-node/", "sdk-python/", "sdk-go/", "spec/conformance/", "scripts/conformance/")):
+                  if path.startswith(("sdk-web/", "sdk-node/", "sdk-python/", "sdk-go/", "spec/conformance/", "scripts/conformance/", "scripts/delivery-receipt-contract")):
                       matched.add("sdk-conformance")
                   if path.startswith("integration/"):
                       matched.update(("otlp-integration", "protocol-expansion"))
@@ -984,6 +984,7 @@ jobs:
           python_case = classify(["sdk-python/resilient_delivery/client.py"])
           go_case = classify(["sdk-go/client.go"])
           conformance_case = classify(["spec/conformance/v1/cases.json"])
+          receipt_contract_case = classify(["scripts/delivery-receipt-contract.mjs"])
           e2e_case = classify(["scripts/sdk-collector-integration.mjs"])
           python_workflow_case = classify([".github/workflows/python-sdk.yml"])
           collector_case = classify(["collector/src/main.rs"])
@@ -1003,6 +1004,7 @@ jobs:
           assert node_case[2]["web-sdk"] and node_case[2]["protocol-expansion"] and node_case[2]["sdk-conformance"] and node_case[2]["python-sdk"] and node_case[2]["go-sdk"] and node_case[2]["container-image"] and node_case[2]["rust-collector"] and not node_case[3]
           assert python_case[2]["python-sdk"] and python_case[2]["sdk-conformance"] and python_case[2]["web-sdk"] and python_case[2]["go-sdk"] and python_case[2]["container-image"] and python_case[2]["rust-collector"] and not python_case[3]
           assert go_case[2]["go-sdk"] and go_case[2]["sdk-conformance"] and not go_case[3]
+          assert receipt_contract_case[2]["sdk-conformance"] and receipt_contract_case[2]["web-sdk"] and receipt_contract_case[2]["python-sdk"] and receipt_contract_case[2]["go-sdk"] and receipt_contract_case[2]["container-image"] and receipt_contract_case[2]["rust-collector"] and not receipt_contract_case[3]
           assert conformance_case[2]["sdk-conformance"] and conformance_case[2]["web-sdk"] and conformance_case[2]["python-sdk"] and conformance_case[2]["go-sdk"] and conformance_case[2]["container-image"] and conformance_case[2]["rust-collector"] and not conformance_case[3]
           assert e2e_case[2]["sdk-conformance"] and e2e_case[2]["container-image"] and e2e_case[2]["web-sdk"] and e2e_case[2]["rust-collector"] and not e2e_case[3]
           assert python_workflow_case[2]["python-sdk"] and not python_workflow_case[3]
