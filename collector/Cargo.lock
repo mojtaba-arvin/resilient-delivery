@@ -1124,6 +1124,7 @@ name = "resilient-delivery-collector"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
  "duckdb",
  "http-body-util",
  "libc",

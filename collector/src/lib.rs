@@ -1,6 +1,6 @@
 use axum::body::Bytes;
 use axum::{
-    extract::{DefaultBodyLimit, State},
+    extract::{DefaultBodyLimit, Path, State},
     http::{header, HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex,
@@ -18,11 +19,14 @@ use std::{
 use subtle::ConstantTimeEq;
 use tokio::sync::{mpsc, oneshot};
 
+pub mod receipt;
 pub mod storage;
+pub use receipt::{FailureCategory, OperationReceipt, ReceiptError, ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome};
 pub use storage::{
-    compact_store, export_parquet, export_parquet_for_tenant, open_store, persist_batch,
+    append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant, get_operation_receipt,
+    open_store, persist_batch,
     persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
-    prune_retention, prune_retention_for_tenant, IdempotencyConflict, PersistOutcome,
+    prune_retention, prune_retention_for_tenant, read_operation_receipt_from_path, IdempotencyConflict, PersistOutcome,
     RetentionSummary,
 };
 
@@ -163,6 +167,7 @@ struct AppState {
     per_tenant_queue_capacity: usize,
     rate_capacity: f64,
     rate_per_second: f64,
+    database_path: Option<Arc<PathBuf>>,
 }
 
 impl AppState {
@@ -327,6 +332,22 @@ pub fn router_with_tenant_credentials_and_limits(
     rate_capacity: f64,
     rate_per_second: f64,
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    router_with_tenant_credentials_and_limits_and_store(
+        credentials,
+        queue_capacity,
+        rate_capacity,
+        rate_per_second,
+        None,
+    )
+}
+
+pub fn router_with_tenant_credentials_and_limits_and_store(
+    credentials: &[TenantCredential],
+    queue_capacity: usize,
+    rate_capacity: f64,
+    rate_per_second: f64,
+    database_path: Option<PathBuf>,
+) -> (Router, mpsc::Receiver<QueuedBatch>) {
     assert!(rate_capacity.is_finite() && (1.0..=1_000_000.0).contains(&rate_capacity));
     assert!(rate_per_second.is_finite() && (0.01..=1_000_000.0).contains(&rate_per_second));
     assert!(
@@ -376,6 +397,7 @@ pub fn router_with_tenant_credentials_and_limits(
     let state = AppState {
         credentials: credential_map,
         sender,
+        database_path: database_path.map(Arc::new),
         limiter: Arc::new(Mutex::new(HashMap::new())),
         metrics: Arc::new(CollectorMetrics::default()),
         tenant_metrics: Arc::new(Mutex::new(HashMap::new())),
@@ -396,6 +418,7 @@ pub fn router_with_tenant_credentials_and_limits(
         .route("/healthz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/readyz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/metrics", get(metrics))
+        .route("/v1/operations/:operation_id", get(operation_receipt))
         .route("/v1/telemetry/batches", post(ingest))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state);
@@ -515,6 +538,33 @@ async fn ingest(
             metrics.storage_errors_total.fetch_add(1, Ordering::Relaxed);
             Err(ApiError::Unavailable.response())
         }
+    }
+}
+
+
+async fn operation_receipt(
+    State(state): State<AppState>,
+    Path(operation_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<OperationReceipt>, (StatusCode, &'static str)> {
+    let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
+    let Some(database_path) = state.database_path.clone() else {
+        return Err(ApiError::Unavailable.response());
+    };
+    let result = tokio::task::spawn_blocking(move || {
+        storage::read_operation_receipt_from_path(
+            database_path.as_ref(),
+            &tenant_id,
+            &operation_id,
+        )
+    })
+    .await
+    .map_err(|_| ApiError::Unavailable.response())?;
+
+    match result {
+        Ok(Some(receipt)) => Ok(Json(receipt)),
+        Ok(None) => Err((StatusCode::NOT_FOUND, "not_found")),
+        Err(_) => Err(ApiError::Unavailable.response()),
     }
 }
 
@@ -1173,4 +1223,157 @@ mod tests {
             StatusCode::BAD_REQUEST
         );
     }
+
+    fn sample_operation_receipt(tenant_id: &str, operation_id: &str) -> OperationReceipt {
+        OperationReceipt {
+            schema_version: 1,
+            revision: 1,
+            operation_id: operation_id.to_owned(),
+            tenant_id: tenant_id.to_owned(),
+            producer_id: "checkout".to_owned(),
+            consumer_id: "orders".to_owned(),
+            destination_ref: "orders-primary".to_owned(),
+            status: ReceiptStatus::Queued,
+            created_at: "2026-12-17T00:00:00Z".to_owned(),
+            updated_at: "2026-12-17T00:00:00Z".to_owned(),
+            expires_at: "2026-12-18T00:00:00Z".to_owned(),
+            attempt_count: 0,
+            retry_count: 0,
+            correlation_id: Some("checkout-request-01".to_owned()),
+            traceparent: Some(
+                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
+            ),
+            failure: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn operation_receipt_lookup_is_authenticated_and_tenant_scoped() {
+        let directory = std::env::temp_dir().join(format!(
+            "resilient-delivery-operation-api-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = directory.join("collector.duckdb");
+        let mut connection = open_store(&database).unwrap();
+        append_operation_receipt(
+            &mut connection,
+            "tenant-a",
+            &sample_operation_receipt("tenant-a", "op-shared"),
+        )
+        .unwrap();
+        append_operation_receipt(
+            &mut connection,
+            "tenant-b",
+            &sample_operation_receipt("tenant-b", "op-shared"),
+        )
+        .unwrap();
+        append_operation_receipt(
+            &mut connection,
+            "tenant-a",
+            &sample_operation_receipt("tenant-a", "only-a"),
+        )
+        .unwrap();
+        drop(connection);
+
+        let tenant_a_token = "tenant-a-secret-token-for-tests-0001";
+        let tenant_b_token = "tenant-b-secret-token-for-tests-0001";
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: tenant_a_token.to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-b".to_owned(),
+                token: tenant_b_token.to_owned(),
+            },
+        ];
+        let (app, _rx) = router_with_tenant_credentials_and_limits_and_store(
+            &credentials,
+            4,
+            RATE_CAPACITY,
+            RATE_PER_SECOND,
+            Some(database.clone()),
+        );
+        let lookup = |token: Option<&'static str>, operation_id: &'static str| {
+            let mut builder = Request::builder()
+                .method("GET")
+                .uri(format!("/v1/operations/{operation_id}"));
+            if let Some(token) = token {
+                builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            builder.body(Body::empty()).unwrap()
+        };
+
+        let tenant_a = app
+            .clone()
+            .oneshot(lookup(Some(tenant_a_token), "op-shared"))
+            .await
+            .unwrap();
+        assert_eq!(tenant_a.status(), StatusCode::OK);
+        let tenant_a: OperationReceipt = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_a.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(tenant_a.tenant_id, "tenant-a");
+
+        let tenant_b = app
+            .clone()
+            .oneshot(lookup(Some(tenant_b_token), "op-shared"))
+            .await
+            .unwrap();
+        assert_eq!(tenant_b.status(), StatusCode::OK);
+        let tenant_b: OperationReceipt = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_b.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(tenant_b.tenant_id, "tenant-b");
+
+        let cross_tenant = app
+            .clone()
+            .oneshot(lookup(Some(tenant_b_token), "only-a"))
+            .await
+            .unwrap();
+        let missing = app
+            .clone()
+            .oneshot(lookup(Some(tenant_b_token), "does-not-exist"))
+            .await
+            .unwrap();
+        assert_eq!(cross_tenant.status(), StatusCode::NOT_FOUND);
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        let cross_body = axum::body::to_bytes(cross_tenant.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let missing_body = axum::body::to_bytes(missing.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(cross_body, missing_body);
+
+        let unauthorized = app
+            .clone()
+            .oneshot(lookup(None, "op-shared"))
+            .await
+            .unwrap();
+        assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+
+        let (without_store, _rx) = router_with_tenant_credentials(
+            &[tenant_a_token.to_owned()],
+            4,
+        );
+        let unavailable = without_store
+            .oneshot(lookup(Some(tenant_a_token), "op-shared"))
+            .await
+            .unwrap();
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
 }

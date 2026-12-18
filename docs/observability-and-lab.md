@@ -4,6 +4,15 @@
 
 The collector exposes \`GET /metrics\` as bearer-authenticated JSON. It reports ingestion request totals, committed batches/events, idempotent duplicates, authentication and validation failures, rate limiting, queue rejections, storage failures, idempotency conflicts, and current queue capacity/availability.
 
+## Tenant-scoped operation receipt lookup
+
+The collector also exposes GET /v1/operations/{operation_id} on the collector listener. It requires a configured bearer credential and resolves tenant identity from that credential; the operation ID is only a lookup key and never selects a tenant. The response is the latest accepted revision of the v1 operation receipt for that tenant. A missing operation and an operation owned by another tenant both return the same 404 not_found response.
+
+Receipt revisions are persisted in DuckDB and survive collector restart. The internal storage append API validates the v1 schema, immutable operation identity, monotonic revisions, lifecycle transitions, attempt/retry counters, and duplicate/conflicting updates. There is deliberately no public receipt-write, replay, acknowledge, enumerate, administrative, deletion, or audit-query route. Receipt history is retained using the collector's tenant-scoped retention window, measured from server-recorded receipt time.
+
+The lookup returns only contract fields such as stable IDs, destination reference, lifecycle status/timestamps, attempt/retry counters, correlation ID, traceparent, and normalized failure category/code. It never returns bearer tokens, raw payloads, full destination URLs, IP addresses, or arbitrary request headers. The dashboard sidecar currently proxies /metrics only; same-origin dashboard drill-down and historical trend views remain part of the parent observability work.
+
+
 The default Docker Compose stack serves \`dashboard/index.html\` at \`http://127.0.0.1:8081\` through a loopback-only Caddy sidecar. The sidecar serves the static page and proxies the same-origin \`/metrics\` path to the collector, so the browser does not need permissive CORS. The collector's own port remains loopback-only at \`http://127.0.0.1:8080\`. Enter the bearer token in the dashboard; it is held only in page memory and is not written to local storage. Both host ports are loopback-only by default. Do not expose the metrics endpoint publicly without TLS and access controls.
 
 ## Repeatable benchmark
@@ -32,4 +41,4 @@ The proxy can add fixed latency, return a chosen status every Nth request, or dr
 
 ## Limits
 
-Metrics are in-memory and reset when the collector restarts. They are process-local, not a durable audit log or distributed monitoring system. The dashboard is a thin read-only view; no historical time series or multi-tenant views are included.
+Metrics are in-memory and reset when the collector restarts. They are process-local, not a durable audit log or distributed monitoring system. The dashboard is a thin read-only view; tenant-scoped operation lookup exists on the collector API, while same-origin drill-down, historical time series, and multi-tenant administrative views are not included.

@@ -27,9 +27,10 @@ The router currently exposes only these paths:
 | GET | /healthz | Public liveness response only; no tenant data |
 | GET | /readyz | Public readiness response only; no tenant data |
 | GET | /metrics | Requires a configured bearer credential; returns only that credential's tenant metrics |
+| GET | /v1/operations/{operation_id} | Requires a configured bearer credential; returns only the latest receipt revision for that authenticated tenant. Missing and cross-tenant IDs both return 404. |
 | POST | /v1/telemetry/batches | Requires a configured bearer credential; tenant identity is resolved server-side and carried into queue/storage |
 
-There are no tenant-facing administrative, operation, receipt-read, deletion, or audit-query endpoints in this version. These are not treated as implicitly protected or implemented. The integration suite asserts that currently unimplemented management/operation paths remain absent (404). If any such route is introduced, it must first resolve the authenticated tenant and scope every lookup, mutation, response, and audit event before the route can be enabled.
+The only operation-facing route is the read-only GET /v1/operations/{operation_id} lookup. It resolves tenant identity from the bearer credential, returns the latest receipt revision for that tenant, and returns the same 404 response for a missing ID and an ID owned by another tenant. Receipt writes remain internal to the storage/worker API. There are no public receipt-write, acknowledge, replay, enumerate, administrative, deletion, or audit-query endpoints. The integration suite asserts that these unimplemented management paths remain absent (404). Any future route must resolve the authenticated tenant and scope every lookup, mutation, response, and audit event before it can be enabled.
 
 The request schema rejects unknown fields, including caller-supplied tenantId; a request cannot switch tenant context by adding a body field. Unauthenticated and unknown credentials are rejected on both existing data-bearing routes.
 
@@ -53,7 +54,7 @@ A batch receipt is durable idempotency evidence (tenant ID, key, payload digest,
 
 The verified boundary covers authenticated identity resolution, request authorization, queue messages, idempotency namespaces, persistent rows, background retention, exports, metrics, and resource quotas. Rate limiting alone is not isolation. Random or guessed operation IDs are not authorization. Tenant IDs are never accepted as proof of identity from request bodies or query parameters.
 
-The current product has no operation/receipt read, acknowledge, replay, enumerate, administrative, or audit-query API. Consequently, those actions cannot currently be performed through the collector HTTP surface; their future introduction is gated by tenant-scoped authorization and adversarial tests. The local adapter is not SSO or distributed identity federation. TLS termination, host filesystem permissions, backup protection, operator audit, and credential lifecycle remain deployment responsibilities.
+The current product exposes only tenant-scoped read-only operation receipt lookup; it has no public receipt-write, acknowledge, replay, enumerate, administrative, deletion, or audit-query API. Operation IDs are never authorization credentials, and cross-tenant lookup is indistinguishable from absence. Any future write or administrative surface remains gated by tenant-scoped authorization and adversarial tests. The local adapter is not SSO or distributed identity federation. TLS termination, host filesystem permissions, backup protection, operator audit, and credential lifecycle remain deployment responsibilities.
 
 ## Consequences
 
