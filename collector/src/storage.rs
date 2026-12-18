@@ -1188,7 +1188,10 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(stored_tracestate.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
+        assert_eq!(
+            stored_tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
         assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a")
             .unwrap()
             .is_none());
@@ -1416,7 +1419,10 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(stored.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
+        assert_eq!(
+            stored.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
         drop(migrated);
 
         let reopened = open_store(&database).unwrap();
@@ -1427,5 +1433,4 @@ mod tests {
         drop(reopened);
         fs::remove_dir_all(directory).unwrap();
     }
-
 }
