@@ -591,8 +591,7 @@ fn temporary_path(destination: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use crate::{
-        FailureCategory, Observation, OperationReceipt, Outcome, ReceiptFailure, ReceiptStatus,
-        ReceiptUpdateOutcome,
+        Observation, OperationReceipt, Outcome, ReceiptStatus, ReceiptUpdateOutcome,
     };
     use std::{
         env,
