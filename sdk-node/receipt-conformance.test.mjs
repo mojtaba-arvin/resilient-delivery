@@ -9,6 +9,7 @@ const apply = (current, incoming) => {
   try { return applyReceiptUpdate(current, incoming).outcome; }
   catch (error) {
     if (/same revision has conflicting content/.test(error.message)) return "conflict";
+    if (/updated_at must advance/.test(error.message)) return "invalid";
     throw error;
   }
 };
