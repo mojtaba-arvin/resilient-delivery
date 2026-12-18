@@ -1,4 +1,3 @@
-use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fmt;
 
@@ -193,12 +192,129 @@ fn valid_traceparent(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn parse_timestamp(value: &str, field: &str) -> Result<DateTime<FixedOffset>, ReceiptError> {
-    DateTime::parse_from_rfc3339(value).map_err(|_| {
+fn parse_decimal(bytes: &[u8]) -> Option<u32> {
+    bytes.iter().try_fold(0_u32, |value, byte| {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        value.checked_mul(10)?.checked_add(u32::from(*byte - b'0'))
+    })
+}
+
+fn is_leap_year(year: u32) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+fn days_in_month(year: u32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let year = year - i64::from(month <= 2);
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = year - era * 400;
+    let adjusted_month = i64::from(month) + if month > 2 { -3 } else { 9 };
+    let day_of_year = (153 * adjusted_month + 2) / 5 + i64::from(day) - 1;
+    let day_of_era =
+        year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+fn parse_timestamp(value: &str, field: &str) -> Result<i128, ReceiptError> {
+    const FRACTION_SCALE: i128 = 1_000_000_000_000_000_000;
+    let bytes = value.as_bytes();
+    let invalid = || {
         ReceiptError::Invalid(format!(
             "{field} must be an RFC 3339 date-time with an explicit UTC offset"
         ))
-    })
+    };
+
+    if bytes.len() < 20
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !matches!(bytes[10], b'T' | b't')
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+    {
+        return Err(invalid());
+    }
+
+    let year = parse_decimal(&bytes[0..4]).ok_or_else(invalid)?;
+    let month = parse_decimal(&bytes[5..7]).ok_or_else(invalid)?;
+    let day = parse_decimal(&bytes[8..10]).ok_or_else(invalid)?;
+    let hour = parse_decimal(&bytes[11..13]).ok_or_else(invalid)?;
+    let minute = parse_decimal(&bytes[14..16]).ok_or_else(invalid)?;
+    let second = parse_decimal(&bytes[17..19]).ok_or_else(invalid)?;
+
+    if year == 0
+        || month == 0
+        || month > 12
+        || day == 0
+        || day > days_in_month(year, month)
+        || hour > 23
+        || minute > 59
+        || second > 59
+    {
+        return Err(invalid());
+    }
+
+    let mut index = 19;
+    let mut fractional_units = 0_i128;
+    if bytes.get(index) == Some(&b'.') {
+        index += 1;
+        let start = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        let precision = index - start;
+        if precision == 0 || precision > 18 {
+            return Err(invalid());
+        }
+        let mut fraction = 0_i128;
+        for byte in &bytes[start..index] {
+            fraction = fraction * 10 + i128::from(*byte - b'0');
+        }
+        fractional_units = fraction * 10_i128.pow((18 - precision) as u32);
+    }
+
+    let offset_seconds = match bytes.get(index) {
+        Some(b'Z') | Some(b'z') => {
+            index += 1;
+            0_i128
+        }
+        Some(b'+') | Some(b'-') => {
+            let sign = if bytes[index] == b'+' { 1_i128 } else { -1_i128 };
+            if index + 6 != bytes.len() || bytes[index + 3] != b':' {
+                return Err(invalid());
+            }
+            let offset_hours =
+                parse_decimal(&bytes[index + 1..index + 3]).ok_or_else(invalid)?;
+            let offset_minutes =
+                parse_decimal(&bytes[index + 4..index + 6]).ok_or_else(invalid)?;
+            if offset_hours > 23 || offset_minutes > 59 {
+                return Err(invalid());
+            }
+            index += 6;
+            sign * i128::from(offset_hours * 3_600 + offset_minutes * 60)
+        }
+        _ => return Err(invalid()),
+    };
+    if index != bytes.len() {
+        return Err(invalid());
+    }
+
+    let days = days_from_civil(i64::from(year), month, day);
+    let local_seconds = i128::from(days) * 86_400
+        + i128::from(hour) * 3_600
+        + i128::from(minute) * 60
+        + i128::from(second);
+    Ok((local_seconds - offset_seconds) * FRACTION_SCALE + fractional_units)
 }
 
 impl OperationReceipt {
@@ -603,4 +719,23 @@ mod tests {
         });
         assert!(non_failed.validate().is_err());
     }
+
+    #[test]
+    fn timestamp_parser_normalizes_offsets_and_rejects_invalid_calendar_values() {
+        let utc = parse_timestamp("2026-12-17T00:00:00Z", "created_at").unwrap();
+        let offset = parse_timestamp("2026-12-17T02:00:00+02:00", "created_at").unwrap();
+        assert_eq!(utc, offset);
+
+        let fraction_a =
+            parse_timestamp("2026-12-17T00:00:00.000000000000000001Z", "updated_at").unwrap();
+        let fraction_b =
+            parse_timestamp("2026-12-17T00:00:00.000000000000000000Z", "updated_at").unwrap();
+        assert!(fraction_a > fraction_b);
+
+        assert!(parse_timestamp("2026-02-30T00:00:00Z", "created_at").is_err());
+        assert!(parse_timestamp("2025-02-29T00:00:00Z", "created_at").is_err());
+        assert!(parse_timestamp("2024-02-29T00:00:00Z", "created_at").is_ok());
+        assert!(parse_timestamp("2026-12-17T00:00:00", "created_at").is_err());
+    }
+
 }
