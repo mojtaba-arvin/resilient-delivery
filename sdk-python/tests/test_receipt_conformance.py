@@ -8,6 +8,8 @@ SUITE = json.loads(SUITE_PATH.read_text(encoding="utf-8"))
 TRACEPARENT = re.compile(r"^00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-0[01]$")
 TRACESTATE_KEY = re.compile(r"^(?:[a-z][a-z0-9_*/-]{0,255}|[a-z0-9][a-z0-9_*/-]{0,240}@[a-z][a-z0-9_*/-]{0,13})$")
 TRACESTATE_VALUE = re.compile(r"^[\x20-\x2B\x2D-\x3C\x3E-\x7E]{0,255}[\x21-\x2B\x2D-\x3C\x3E-\x7E]$")
+TRACESTATE_KEY = re.compile(r"^(?:[a-z][a-z0-9_*/-]{0,255}|[a-z0-9][a-z0-9_*/-]{0,240}@[a-z][a-z0-9_*/-]{0,13})$")
+TRACESTATE_VALUE = re.compile(r"^[\x20-\x2B\x2D-\x3C\x3E-\x7E]{0,255}[\x21-\x2B\x2D-\x3C\x3E-\x7E]$")
 
 
 def receipt(changes):
@@ -60,6 +62,16 @@ class ReceiptConformanceTests(unittest.TestCase):
 
     def test_trace_context_and_payload_privacy(self):
         self.assertRegex(SUITE["base"]["traceparent"], TRACEPARENT)
+        self.assertTrue(valid_tracestate(SUITE["base"]["tracestate"]))
+        self.assertTrue(valid_tracestate(""))
+        self.assertTrue(valid_tracestate(", vendor=value , ,rojo=next"))
+        self.assertFalse(valid_tracestate(SUITE["invalid"]["tracestate"]))
+        self.assertFalse(valid_tracestate("Vendor=value"))
+        self.assertFalse(valid_tracestate("vendor=bad,value"))
+        self.assertFalse(valid_tracestate("vendor=trailing "))
+        self.assertFalse(valid_tracestate("vendor=é"))
+        self.assertFalse(valid_tracestate(",".join(f"v{i}=x" for i in range(33))))
+        self.assertFalse(valid_tracestate("v=x" * 171))
         self.assertTrue(valid_tracestate(SUITE["base"]["tracestate"]))
         self.assertTrue(valid_tracestate(""))
         self.assertTrue(valid_tracestate(", vendor=value , ,rojo=next"))
