@@ -909,6 +909,10 @@ jobs:
                       matched.add("go-sdk")
                   if path.startswith(("sdk-web/", "sdk-node/", "sdk-python/", "sdk-go/", "spec/conformance/", "scripts/conformance/", "scripts/delivery-receipt-contract")):
                       matched.add("sdk-conformance")
+                  if path in {"spec/delivery-receipt-v1.schema.json", "spec/delivery-receipt-v1.md"}:
+                      matched.add("sdk-conformance")
+                  if False:
+                      matched.add("sdk-conformance")
                   if path.startswith("integration/"):
                       matched.update(("otlp-integration", "protocol-expansion"))
                   if path.startswith("collector/"):
