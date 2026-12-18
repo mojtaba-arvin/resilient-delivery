@@ -192,7 +192,7 @@ func TestSharedReceiptConformanceV11(t *testing.T) {
 	if !validTracestate(suite.Base["tracestate"].(string)) || !validTracestate("") || !validTracestate(", vendor=value , ,rojo=next") {
 		t.Fatal("valid tracestate was rejected")
 	}
-	if validTracestate(suite.Invalid["tracestate"].(string)) || validTracestate("Vendor=value") || validTracestate("vendor=trailing ") || validTracestate("vendor=é") {
+	if validTracestate(suite.Invalid["tracestate"].(string)) || validTracestate("Vendor=value") || validTracestate("vendor=bad\tvalue") || validTracestate("vendor=é") {
 		t.Fatal("invalid tracestate was accepted")
 	}
 	many := make([]string, 33)
