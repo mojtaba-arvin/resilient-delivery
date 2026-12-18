@@ -91,10 +91,10 @@ test("receipt compatibility report binds the additive v1.1 suite and all four ad
   assert.equal(report.receiptSuite.contractImplementation.path, "scripts/delivery-receipt-contract.mjs");
   assert.match(report.receiptSuite.contractImplementation.gitBlobSha, /^[0-9a-f]{40}$/);
   const receiptConsumptionPatterns = {
-    web: /suite\\.cases/,
-    node: /suite\\.cases/,
-    python: /SUITE\\["cases"\\]/,
-    go: /suite\\.Cases/,
+    web: /suite\.cases/,
+    node: /suite\.cases/,
+    python: /SUITE\["cases"\]/,
+    go: /suite\.Cases/,
   };
   for (const runtime of runtimes) {
     const adapter = report.receiptSuite.adapters[runtime];
@@ -102,6 +102,6 @@ test("receipt compatibility report binds the additive v1.1 suite and all four ad
     assert.match(adapter.gitBlobSha, /^[0-9a-f]{40}$/);
     assert.deepEqual(report.receiptSuite.selectedCases[runtime], receiptSpec.cases.map(testCase => testCase.id));
     const source = readFileSync(adapter.path, "utf8");
-    assert.match(source, /suite\.cases/, `receipt vectors are not consumed by ${runtime}`);
+    assert.match(source, receiptConsumptionPatterns[runtime], `receipt vectors are not consumed by ${runtime}`);
   }
 });
