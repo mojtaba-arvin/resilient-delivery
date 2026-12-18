@@ -12,6 +12,12 @@ def receipt(changes):
     return {**SUITE["base"], **changes}
 
 
+def reject_unknown_fields(value):
+    unknown = set(value) - set(SUITE["base"])
+    if unknown:
+        raise ValueError("unknown receipt fields: " + ", ".join(sorted(unknown)))
+
+
 def apply_receipt(current, incoming):
     if incoming["revision"] < current["revision"]:
         return "stale"
@@ -54,9 +60,10 @@ class ReceiptConformanceTests(unittest.TestCase):
         self.assertRegex(SUITE["base"]["traceparent"], TRACEPARENT)
         self.assertNotRegex(SUITE["invalid"]["traceparent"], TRACEPARENT)
         self.assertNotIn("payload", SUITE["base"])
-        unsafe = {**SUITE["base"], "payload": "must-not-be-captured"}
-        self.assertIn("payload", unsafe)
-        self.assertNotIn("payload", set(SUITE["base"]))
+        unsafe = {**SUITE["base"], SUITE["invalid"]["unknownField"]: "must-not-be-captured"}
+        with self.assertRaisesRegex(ValueError, "unknown receipt fields"):
+            reject_unknown_fields(unsafe)
+        reject_unknown_fields(SUITE["base"])
 
 
 if __name__ == "__main__":
