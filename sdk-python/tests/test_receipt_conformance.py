@@ -21,6 +21,9 @@ def reject_unknown_fields(value):
 
 
 def apply_receipt(current, incoming):
+    immutable = ("schema_version", "operation_id", "tenant_id", "producer_id", "consumer_id", "destination_ref", "created_at", "expires_at", "correlation_id", "traceparent", "tracestate")
+    if any(current.get(key) != incoming.get(key) for key in immutable):
+        return "invalid"
     if incoming["revision"] < current["revision"]:
         return "stale"
     if incoming["revision"] == current["revision"]:
