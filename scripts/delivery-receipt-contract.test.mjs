@@ -49,7 +49,7 @@ test("requires a normalized reason for permanent failure", () => {
 test("supports expiry as a terminal outcome", () => {
   const expired = update(base, { revision: 2, status: "expired", updated_at: "2026-12-18T00:00:01Z" });
   assert.equal(applyReceiptUpdate(base, expired).receipt.status, "expired");
-  assert.throws(() => applyReceiptUpdate(expired, update(expired, { revision: 3, status: "attempted", attempt_count: 1 })), /terminal receipt/);
+  assert.throws(() => applyReceiptUpdate(expired, update(expired, { revision: 3, status: "attempted", attempt_count: 1, updated_at: "2026-12-18T00:00:02Z" })), /terminal receipt/);
 });
 
 test("treats identical acknowledgements as duplicates and ignores stale revisions", () => {
@@ -63,7 +63,7 @@ test("rejects unknown states, unsafe fields, malformed timestamps, and illegal t
   assert.throws(() => validateReceipt(update(base, { status: "processed" })), /invalid status/);
   assert.throws(() => validateReceipt(update(base, { payload: "must-not-be-captured" })), /unknown field/);
   assert.throws(() => validateReceipt(update(base, { updated_at: "not-a-date" })), /invalid updated_at/);
-  assert.throws(() => applyReceiptUpdate(base, update(base, { revision: 2, status: "delivered", attempt_count: 1 })), /illegal transition/);
+  assert.throws(() => applyReceiptUpdate(base, update(base, { revision: 2, status: "delivered", attempt_count: 1, updated_at: "2026-12-17T00:00:01Z" })), /illegal transition/);
 });
 
 
