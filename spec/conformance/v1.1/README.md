@@ -8,7 +8,7 @@ This additive suite extends (and does not rewrite) the verified v1.0.0 configure
 - Canonical vectors: `cases.json`. Adapters must consume these vectors rather than duplicate expected revisions, states, counters, or outcomes.
 - The receipt lifecycle and privacy contract is defined by `../../delivery-receipt-v1.md` and `../../delivery-receipt-v1.schema.json`.
 - Each adapter must exercise first-attempt, retry counter progression, accepted-to-delivered, expiry, duplicate acknowledgement, stale revision, and same-revision conflict, and strictly increasing update timestamps.
-- Each adapter must also reject an all-zero W3C trace ID and unknown/payload fields.
+- Each adapter must also reject an all-zero W3C trace ID, duplicate tracestate keys, invalid tracestate syntax/bounds, and unknown/payload fields. Tracestate remains ordered and immutable across receipt revisions; empty values and empty list members are accepted.
 - v1.0.0 remains independently reproducible; this suite does not supersede its exact-source report.
 
 ## Acceptance boundary
