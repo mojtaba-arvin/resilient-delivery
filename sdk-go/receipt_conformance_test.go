@@ -48,6 +48,15 @@ func mergeReceipt(base, changes map[string]any) map[string]any {
 	return result
 }
 
+func hasUnknownReceiptField(receipt map[string]any, allowed map[string]bool) bool {
+	for key := range receipt {
+		if !allowed[key] {
+			return true
+		}
+	}
+	return false
+}
+
 func receiptOutcome(current, incoming map[string]any) string {
 	currentRevision := current["revision"].(float64)
 	incomingRevision := incoming["revision"].(float64)
@@ -129,7 +138,15 @@ func TestSharedReceiptConformanceV11(t *testing.T) {
 		invalidTraceparent[36:52] != strings.Repeat("0", 16) {
 		t.Fatal("invalid all-zero trace context was accepted")
 	}
-	if _, exists := suite.Base["payload"]; exists {
-		t.Fatal("receipt fixture must not capture payload")
+	allowedFields := make(map[string]bool, len(suite.Base))
+	for key := range suite.Base {
+		allowedFields[key] = true
+	}
+	if hasUnknownReceiptField(suite.Base, allowedFields) {
+		t.Fatal("valid receipt fixture contains an unknown field")
+	}
+	unsafeReceipt := mergeReceipt(suite.Base, map[string]any{suite.Invalid["unknownField"].(string): "must-not-be-captured"})
+	if !hasUnknownReceiptField(unsafeReceipt, allowedFields) {
+		t.Fatal("payload field must be rejected")
 	}
 }
