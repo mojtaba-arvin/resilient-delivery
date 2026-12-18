@@ -505,17 +505,18 @@ impl OperationReceipt {
             return Err(ReceiptError::Conflict);
         }
 
-        if self.status == ReceiptStatus::Queued && incoming.status == ReceiptStatus::Attempted {
-            if incoming.attempt_count != 1 || incoming.retry_count != 0 {
-                return Err(ReceiptError::Conflict);
-            }
+        if self.status == ReceiptStatus::Queued
+            && incoming.status == ReceiptStatus::Attempted
+            && (incoming.attempt_count != 1 || incoming.retry_count != 0)
+        {
+            return Err(ReceiptError::Conflict);
         }
-        if self.status == ReceiptStatus::Attempted && incoming.status == ReceiptStatus::Attempted {
-            if incoming.attempt_count != self.attempt_count + 1
-                || incoming.retry_count != self.retry_count + 1
-            {
-                return Err(ReceiptError::Conflict);
-            }
+        if self.status == ReceiptStatus::Attempted
+            && incoming.status == ReceiptStatus::Attempted
+            && (incoming.attempt_count != self.attempt_count + 1
+                || incoming.retry_count != self.retry_count + 1)
+        {
+            return Err(ReceiptError::Conflict);
         }
         Ok(ReceiptUpdateOutcome::Updated)
     }
