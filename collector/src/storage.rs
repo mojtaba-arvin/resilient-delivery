@@ -141,6 +141,11 @@ pub fn open_store(
         )?;
     }
     transaction.commit()?;
+    if current_version < 4 {
+        // Persist catalog migrations before the collector begins accepting writes.
+        // This keeps schema DDL out of the WAL that must be replayed after a crash.
+        connection.execute_batch("CHECKPOINT;")?;
+    }
     Ok(connection)
 }
 
