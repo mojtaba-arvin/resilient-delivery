@@ -82,6 +82,11 @@
     },
     "failure": {
       "$ref": "#/$defs/failure"
+    },
+    "tracestate": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "Optional W3C Trace Context tracestate list; semantic validation enforces member/key/value grammar, uniqueness, and the 32-member limit."
     }
   },
   "allOf": [
@@ -153,6 +158,18 @@
             "failure"
           ]
         }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "tracestate"
+        ]
+      },
+      "then": {
+        "required": [
+          "traceparent"
+        ]
       }
     }
   ],
