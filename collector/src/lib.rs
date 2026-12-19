@@ -620,6 +620,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn same_tenant_old_and_new_tokens_support_rotation_overlap_and_revocation() {
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: "old-credential-token-with-32-bytes".to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: "new-credential-token-with-32-bytes".to_owned(),
+            },
+        ];
+        let (overlap_app, mut queue) = router_with_tenant_credentials(&credentials, 4);
+        for token in [
+            "old-credential-token-with-32-bytes",
+            "new-credential-token-with-32-bytes",
+        ] {
+            let response = tokio::spawn({
+                let app = overlap_app.clone();
+                let token = token.to_owned();
+                async move {
+                    app.oneshot(request_with_token(batch(), &token))
+                        .await
+                        .unwrap()
+                        .status()
+                }
+            });
+            let queued = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+                .await
+                .expect("overlap credential request was not queued")
+                .unwrap();
+            assert_eq!(queued.tenant_id, "tenant-a");
+            queued
+                .acknowledgement
+                .send(Ok(PersistOutcome::Inserted))
+                .unwrap();
+            assert_eq!(response.await.unwrap(), StatusCode::ACCEPTED);
+        }
+
+        let (rotated_app, _queue) = router_with_tenant_credentials(&credentials[1..], 4);
+        let revoked = Request::builder()
+            .uri("/metrics")
+            .header(header::AUTHORIZATION, "Bearer old-credential-token-with-32-bytes")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            rotated_app.oneshot(revoked).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    #[tokio::test]
     async fn metrics_endpoint_requires_bearer_authentication() {
         let (app, _rx) = router("test-secret", 4);
         let unauthorized = Request::builder()
