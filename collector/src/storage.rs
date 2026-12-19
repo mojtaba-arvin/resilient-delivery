@@ -1415,4 +1415,53 @@ mod tests {
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
+
+    #[test]
+    fn durable_receipt_metrics_count_latest_state_and_retries_per_tenant() {
+        let directory = test_dir();
+        let database = directory.join("receipt-metrics.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        let queued = sample_operation_receipt("tenant-a", "queued-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &queued).unwrap();
+
+        let mut attempted = sample_operation_receipt("tenant-a", "active-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &attempted).unwrap();
+        attempted.revision = 2;
+        attempted.status = ReceiptStatus::Attempted;
+        attempted.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        attempted.attempt_count = 1;
+        append_operation_receipt(&mut connection, "tenant-a", &attempted).unwrap();
+        attempted.revision = 3;
+        attempted.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        attempted.attempt_count = 2;
+        attempted.retry_count = 1;
+        append_operation_receipt(&mut connection, "tenant-a", &attempted).unwrap();
+
+        let mut delivered = sample_operation_receipt("tenant-a", "delivered-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 2;
+        delivered.status = ReceiptStatus::Attempted;
+        delivered.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        delivered.attempt_count = 1;
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 3;
+        delivered.status = ReceiptStatus::Delivered;
+        delivered.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+
+        let metrics = operation_receipt_metrics(&connection, "tenant-a").unwrap();
+        assert_eq!(metrics.operations_total, 3);
+        assert_eq!(metrics.operations_queued, 1);
+        assert_eq!(metrics.operations_attempted, 1);
+        assert_eq!(metrics.operations_delivered, 1);
+        assert_eq!(metrics.operation_retries_total, 1);
+        assert!(metrics.oldest_active_operation_age_seconds > 0);
+        let other_tenant = operation_receipt_metrics(&connection, "tenant-b").unwrap();
+        assert_eq!(other_tenant.operations_total, 0);
+        assert_eq!(other_tenant.operation_retries_total, 0);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
 }
