@@ -48,7 +48,7 @@ The compatibility report records the candidate PR head, checkout commit, source 
 - The SDK conformance suite verifies adapter behavior; the collector's persisted receipt representation is addressed separately below.
 
 
-## Collector operation-receipt tracestate persistence — PR #285
+## Collector operation-receipt tracestate persistence — PR #286
 
 - The Rust `OperationReceipt` model accepts optional tracestate only when a valid, non-zero-ID traceparent is present. Validation follows Trace Context Level 2 grammar and the shared 32-member/512-character bounds.
 - DuckDB schema v4 adds a nullable `tracestate` column through an additive v3-to-v4 migration. Older receipt JSON without the field remains readable as `tracestate: None`.

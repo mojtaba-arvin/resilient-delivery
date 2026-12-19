@@ -1,6 +1,6 @@
 # ADR-0243: Versioned delivery operation receipts
 
-- **Status:** Proposed (implementation under review in PR #285)
+- **Status:** Proposed (implementation under review in PR #286)
 - **Date:** 2026-12-18
 - **Related issues:** #243, #244, #247
 

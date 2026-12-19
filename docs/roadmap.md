@@ -104,7 +104,7 @@ This roadmap distinguishes implemented code, conformance evidence, and publicati
 - **External/release gates:** GHCR package-write permission remains tracked by [#265](https://github.com/mojtaba-arvin/resilient-delivery/issues/265); do not weaken SBOM, provenance, digest, or package-permission controls. Owner Linux workstation acceptance remains distinct under #24/#31, and collector candidate OCI publication remains separate under #100. SDK package publication is still not claimed. Gateway queue dispatch latency is tracked separately in [Gateway #8962](https://github.com/mojtaba-arvin/github-agent-gateway/issues/8962); it did not prevent the completed GH-005 branch retirements.
 
 
-## Collector receipt tracestate persistence — implementation slice PR #285
+## Collector receipt tracestate persistence — implementation slice PR #286
 
 - The collector's `OperationReceipt` model now accepts optional W3C tracestate only alongside a valid traceparent, rejects all-zero trace/parent IDs, validates Trace Context Level 2 key/value grammar and the 32-member/512-character bounds, and keeps trace context immutable across revisions of the same receipt.
 - DuckDB schema v4 adds a nullable `tracestate` column with an additive v3-to-v4 migration. Legacy receipt JSON without the field remains readable; new receipts persist tracestate in both the JSON record and dedicated column.
