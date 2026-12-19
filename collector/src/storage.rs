@@ -434,6 +434,70 @@ pub fn read_operation_receipt_from_path(
     get_operation_receipt(&connection, tenant_id, operation_id)
 }
 
+/// Durable, tenant-scoped summary of the latest operation receipt state.
+/// Historical revisions are reduced to one row per operation before aggregation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OperationReceiptMetrics {
+    pub operations_total: u64,
+    pub operations_queued: u64,
+    pub operations_attempted: u64,
+    pub operations_accepted: u64,
+    pub operations_delivered: u64,
+    pub operations_failed: u64,
+    pub operations_expired: u64,
+    pub operation_retries_total: u64,
+    pub oldest_active_operation_age_seconds: u64,
+}
+
+pub fn operation_receipt_metrics(
+    connection: &Connection,
+    tenant_id: &str,
+) -> Result<OperationReceiptMetrics, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
+    let row = connection.query_row(
+        "WITH latest AS (
+            SELECT operation_id, status, retry_count, updated_at,
+                   ROW_NUMBER() OVER (PARTITION BY operation_id ORDER BY revision DESC) AS position
+            FROM operation_receipt_revisions
+            WHERE tenant_id = ?
+         )
+         SELECT
+            COUNT(*),
+            COUNT(*) FILTER (WHERE status = 'queued'),
+            COUNT(*) FILTER (WHERE status = 'attempted'),
+            COUNT(*) FILTER (WHERE status = 'accepted'),
+            COUNT(*) FILTER (WHERE status = 'delivered'),
+            COUNT(*) FILTER (WHERE status = 'failed'),
+            COUNT(*) FILTER (WHERE status = 'expired'),
+            COALESCE(SUM(retry_count), 0),
+            COALESCE(MAX(CASE WHEN status IN ('queued', 'attempted')
+                THEN GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
+                ELSE NULL END), 0)
+         FROM latest WHERE position = 1",
+        params![tenant_id],
+        |row| Ok(OperationReceiptMetrics {
+            operations_total: row.get::<_, i64>(0)? as u64,
+            operations_queued: row.get::<_, i64>(1)? as u64,
+            operations_attempted: row.get::<_, i64>(2)? as u64,
+            operations_accepted: row.get::<_, i64>(3)? as u64,
+            operations_delivered: row.get::<_, i64>(4)? as u64,
+            operations_failed: row.get::<_, i64>(5)? as u64,
+            operations_expired: row.get::<_, i64>(6)? as u64,
+            operation_retries_total: row.get::<_, i64>(7)? as u64,
+            oldest_active_operation_age_seconds: row.get::<_, i64>(8)? as u64,
+        }),
+    )?;
+    Ok(row)
+}
+
+pub fn operation_receipt_metrics_from_path(
+    path: impl AsRef<Path>,
+    tenant_id: &str,
+) -> Result<OperationReceiptMetrics, Box<dyn std::error::Error + Send + Sync>> {
+    let connection = Connection::open(path)?;
+    operation_receipt_metrics(&connection, tenant_id)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetentionSummary {
     pub observations_deleted: usize,
