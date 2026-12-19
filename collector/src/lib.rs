@@ -651,7 +651,7 @@ async fn metrics(
             tokio::task::spawn_blocking(move || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
                 let connection = database_connection
                     .lock()
-                    .map_err(|_| anyhow::anyhow!("collector storage connection lock poisoned"))?;
+                    .map_err(|_| std::io::Error::other("collector storage connection lock poisoned"))?;
                 let read_connection = connection.try_clone()?;
                 drop(connection);
                 storage::operation_receipt_metrics(&read_connection, &tenant_for_query)
