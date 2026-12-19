@@ -30,7 +30,7 @@ pub use storage::{
     get_operation_receipt, open_store, persist_batch, persist_batch_for_tenant,
     persist_batch_idempotent, persist_batch_idempotent_for_tenant, prune_retention,
     prune_retention_for_tenant, read_operation_receipt_from_path, IdempotencyConflict,
-    PersistOutcome, RetentionSummary,
+    operation_receipt_metrics_from_path, OperationReceiptMetrics, PersistOutcome, RetentionSummary,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -157,6 +157,15 @@ pub struct MetricsSnapshot {
     pub idempotency_conflicts_total: u64,
     pub queue_capacity: usize,
     pub queue_available: usize,
+    pub operations_total: u64,
+    pub operations_queued: u64,
+    pub operations_attempted: u64,
+    pub operations_accepted: u64,
+    pub operations_delivered: u64,
+    pub operations_failed: u64,
+    pub operations_expired: u64,
+    pub operation_retries_total: u64,
+    pub oldest_active_operation_age_seconds: u64,
 }
 
 #[derive(Clone)]
@@ -209,6 +218,15 @@ impl AppState {
             // shared channel's global capacity would leak other tenants' load.
             queue_capacity: self.per_tenant_queue_capacity,
             queue_available: self.per_tenant_queue_capacity.saturating_sub(pending),
+            operations_total: 0,
+            operations_queued: 0,
+            operations_attempted: 0,
+            operations_accepted: 0,
+            operations_delivered: 0,
+            operations_failed: 0,
+            operations_expired: 0,
+            operation_retries_total: 0,
+            oldest_active_operation_age_seconds: 0,
         }
     }
 
@@ -571,7 +589,26 @@ async fn metrics(
     headers: HeaderMap,
 ) -> Result<Json<MetricsSnapshot>, (StatusCode, &'static str)> {
     let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
-    Ok(Json(state.snapshot(&tenant_id)))
+    let mut snapshot = state.snapshot(&tenant_id);
+    if let Some(database_path) = state.database_path.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let durable = tokio::task::spawn_blocking(move || {
+            operation_receipt_metrics_from_path(database_path.as_ref(), &tenant_for_query)
+        })
+        .await
+        .map_err(|_| ApiError::Unavailable.response())?
+        .map_err(|_| ApiError::Unavailable.response())?;
+        snapshot.operations_total = durable.operations_total;
+        snapshot.operations_queued = durable.operations_queued;
+        snapshot.operations_attempted = durable.operations_attempted;
+        snapshot.operations_accepted = durable.operations_accepted;
+        snapshot.operations_delivered = durable.operations_delivered;
+        snapshot.operations_failed = durable.operations_failed;
+        snapshot.operations_expired = durable.operations_expired;
+        snapshot.operation_retries_total = durable.operation_retries_total;
+        snapshot.oldest_active_operation_age_seconds = durable.oldest_active_operation_age_seconds;
+    }
+    Ok(Json(snapshot))
 }
 
 fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
