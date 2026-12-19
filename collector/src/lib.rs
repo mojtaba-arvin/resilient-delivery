@@ -1373,7 +1373,6 @@ mod tests {
             let mut writer = connection.lock().unwrap();
             append_operation_receipt(
                 &mut writer,
-                "tenant-a",
                 &sample_operation_receipt("tenant-a", "op-shared-read"),
             )
             .unwrap();
