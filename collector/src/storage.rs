@@ -37,7 +37,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 3 {
+    if current_version > 4 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -131,7 +131,21 @@ pub fn open_store(
             [],
         )?;
     }
+    if current_version < 4 {
+        transaction.execute_batch(
+            "ALTER TABLE operation_receipt_revisions ADD COLUMN tracestate VARCHAR;",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (4)",
+            [],
+        )?;
+    }
     transaction.commit()?;
+    if current_version < 4 {
+        // Persist catalog migrations before the collector begins accepting writes.
+        // This keeps schema DDL out of the WAL that must be replayed after a crash.
+        connection.execute_batch("CHECKPOINT;")?;
+    }
     Ok(connection)
 }
 
@@ -290,8 +304,8 @@ fn insert_operation_receipt_revision(
         "INSERT INTO operation_receipt_revisions (
             tenant_id, operation_id, revision, schema_version, producer_id, consumer_id,
             destination_ref, status, created_at, updated_at, expires_at, attempt_count,
-            retry_count, correlation_id, traceparent, failure_category, failure_code, receipt_json
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            retry_count, correlation_id, traceparent, tracestate, failure_category, failure_code, receipt_json
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             receipt.tenant_id.as_str(),
             receipt.operation_id.as_str(),
@@ -308,6 +322,7 @@ fn insert_operation_receipt_revision(
             receipt.retry_count,
             receipt.correlation_id.as_deref(),
             receipt.traceparent.as_deref(),
+            receipt.tracestate.as_deref(),
             failure_category,
             failure_code,
             receipt_json
@@ -593,6 +608,7 @@ mod tests {
     use crate::{Observation, OperationReceipt, Outcome, ReceiptStatus, ReceiptUpdateOutcome};
     use std::{
         env,
+        process::Command,
         time::{SystemTime, UNIX_EPOCH},
     };
 
@@ -623,6 +639,7 @@ mod tests {
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
             traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
             failure: None,
         }
     }
@@ -684,7 +701,7 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
@@ -1170,6 +1187,17 @@ mod tests {
                 .unwrap(),
             tenant_b_v1
         );
+        let stored_tracestate: Option<String> = connection
+            .query_row(
+                "SELECT tracestate FROM operation_receipt_revisions WHERE tenant_id = ? AND operation_id = ? AND revision = 4",
+                params!["tenant-a", "same-operation"],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            stored_tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
         assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a")
             .unwrap()
             .is_none());
@@ -1318,7 +1346,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         drop(migrated);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -1350,5 +1378,200 @@ mod tests {
         assert!(outcomes.contains(&ReceiptUpdateOutcome::Duplicate));
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn schema_v3_to_v4_migration_adds_tracestate_and_preserves_receipt_history() {
+        let directory = test_dir();
+        let database = directory.join("v3-tracestate.duckdb");
+        {
+            let legacy = Connection::open(&database).unwrap();
+            legacy
+                .execute_batch(
+                    "CREATE TABLE collector_schema_migrations (
+                        version INTEGER PRIMARY KEY,
+                        applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    INSERT INTO collector_schema_migrations (version) VALUES (1), (2), (3);
+                    CREATE TABLE operation_receipt_revisions (
+                        tenant_id VARCHAR NOT NULL,
+                        operation_id VARCHAR NOT NULL,
+                        revision UBIGINT NOT NULL CHECK (revision >= 1),
+                        schema_version UTINYINT NOT NULL CHECK (schema_version = 1),
+                        producer_id VARCHAR NOT NULL,
+                        consumer_id VARCHAR NOT NULL,
+                        destination_ref VARCHAR NOT NULL,
+                        status VARCHAR NOT NULL CHECK (status IN ('queued', 'attempted', 'accepted', 'delivered', 'failed', 'expired')),
+                        created_at VARCHAR NOT NULL,
+                        updated_at VARCHAR NOT NULL,
+                        expires_at VARCHAR NOT NULL,
+                        attempt_count UBIGINT NOT NULL,
+                        retry_count UBIGINT NOT NULL CHECK (retry_count <= attempt_count),
+                        correlation_id VARCHAR,
+                        traceparent VARCHAR,
+                        failure_category VARCHAR,
+                        failure_code VARCHAR,
+                        receipt_json VARCHAR NOT NULL,
+                        recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (tenant_id, operation_id, revision),
+                        CHECK (
+                            (status = 'failed' AND failure_category IS NOT NULL AND failure_code IS NOT NULL)
+                            OR (status <> 'failed' AND failure_category IS NULL AND failure_code IS NULL)
+                        ),
+                        CHECK (status <> 'queued' OR (attempt_count = 0 AND retry_count = 0)),
+                        CHECK (status NOT IN ('attempted', 'accepted', 'delivered', 'failed') OR attempt_count >= 1)
+                    );
+                    CREATE INDEX operation_receipt_tenant_status_recorded
+                        ON operation_receipt_revisions (tenant_id, status, recorded_at);
+                    CREATE INDEX operation_receipt_tenant_recorded
+                        ON operation_receipt_revisions (tenant_id, recorded_at);",
+                )
+                .unwrap();
+
+            let mut legacy_receipt = sample_operation_receipt("tenant-a", "legacy-operation");
+            legacy_receipt.tracestate = None;
+            let receipt_json = serde_json::to_string(&legacy_receipt).unwrap();
+            legacy
+                .execute(
+                    "INSERT INTO operation_receipt_revisions (
+                        tenant_id, operation_id, revision, schema_version, producer_id,
+                        consumer_id, destination_ref, status, created_at, updated_at,
+                        expires_at, attempt_count, retry_count, correlation_id, traceparent,
+                        failure_category, failure_code, receipt_json
+                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    params![
+                        legacy_receipt.tenant_id,
+                        legacy_receipt.operation_id,
+                        legacy_receipt.revision,
+                        legacy_receipt.schema_version,
+                        legacy_receipt.producer_id,
+                        legacy_receipt.consumer_id,
+                        legacy_receipt.destination_ref,
+                        legacy_receipt.status.as_str(),
+                        legacy_receipt.created_at,
+                        legacy_receipt.updated_at,
+                        legacy_receipt.expires_at,
+                        legacy_receipt.attempt_count,
+                        legacy_receipt.retry_count,
+                        legacy_receipt.correlation_id,
+                        legacy_receipt.traceparent,
+                        Option::<&str>::None,
+                        Option::<&str>::None,
+                        receipt_json
+                    ],
+                )
+                .unwrap();
+        }
+
+        let mut migrated = open_store(&database).unwrap();
+        let version: i64 = migrated
+            .query_row(
+                "SELECT MAX(version) FROM collector_schema_migrations",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, 4);
+        let legacy = get_operation_receipt(&migrated, "tenant-a", "legacy-operation")
+            .unwrap()
+            .unwrap();
+        assert_eq!(legacy.tracestate, None);
+
+        let current = sample_operation_receipt("tenant-a", "current-operation");
+        append_operation_receipt(&mut migrated, "tenant-a", &current).unwrap();
+        let stored: Option<String> = migrated
+            .query_row(
+                "SELECT tracestate FROM operation_receipt_revisions WHERE tenant_id = ? AND operation_id = ?",
+                params!["tenant-a", "current-operation"],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            stored.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
+        drop(migrated);
+
+        let reopened = open_store(&database).unwrap();
+        let persisted = get_operation_receipt(&reopened, "tenant-a", "current-operation")
+            .unwrap()
+            .unwrap();
+        assert_eq!(persisted.tracestate, current.tracestate);
+        drop(reopened);
+        fs::remove_dir_all(directory).unwrap();
+    }
+    #[test]
+    fn operation_receipt_crash_child() {
+        let Ok(database) = env::var("RESILIENT_DELIVERY_CRASH_DB") else {
+            return;
+        };
+        let mode = env::var("RESILIENT_DELIVERY_CRASH_MODE").expect("crash mode");
+        let mut connection = open_store(&database).unwrap();
+        let receipt = sample_operation_receipt("tenant-a", "crash-recovery-operation");
+
+        match mode.as_str() {
+            "before_commit" => {
+                let transaction = connection.transaction().unwrap();
+                receipt.validate_for_tenant("tenant-a").unwrap();
+                receipt.validate_initial().unwrap();
+                insert_operation_receipt_revision(&transaction, &receipt).unwrap();
+                std::process::exit(86);
+            }
+            "after_commit" => {
+                assert_eq!(
+                    append_operation_receipt(&mut connection, "tenant-a", &receipt).unwrap(),
+                    ReceiptUpdateOutcome::Inserted
+                );
+                std::process::exit(86);
+            }
+            other => panic!("unsupported crash mode: {other}"),
+        }
+    }
+
+    #[test]
+    fn operation_receipt_recovery_is_atomic_across_process_crash_boundaries() {
+        for (mode, committed) in [("before_commit", false), ("after_commit", true)] {
+            let directory = test_dir();
+            let database = directory.join("crash-recovery.duckdb");
+            drop(open_store(&database).unwrap());
+
+            let status = Command::new(env::current_exe().unwrap())
+                .arg("--exact")
+                .arg("storage::tests::operation_receipt_crash_child")
+                .arg("--nocapture")
+                .env("RESILIENT_DELIVERY_CRASH_DB", &database)
+                .env("RESILIENT_DELIVERY_CRASH_MODE", mode)
+                .status()
+                .unwrap();
+            assert_eq!(
+                status.code(),
+                Some(86),
+                "child must terminate abruptly at the {mode} boundary"
+            );
+
+            let mut reopened = open_store(&database).unwrap();
+            let recovered =
+                get_operation_receipt(&reopened, "tenant-a", "crash-recovery-operation").unwrap();
+            let expected = sample_operation_receipt("tenant-a", "crash-recovery-operation");
+
+            if committed {
+                assert_eq!(recovered, Some(expected.clone()));
+                assert_eq!(
+                    append_operation_receipt(&mut reopened, "tenant-a", &expected).unwrap(),
+                    ReceiptUpdateOutcome::Duplicate,
+                    "replay after an ambiguous post-commit crash must be idempotent"
+                );
+            } else {
+                assert_eq!(recovered, None);
+                assert_eq!(
+                    append_operation_receipt(&mut reopened, "tenant-a", &expected).unwrap(),
+                    ReceiptUpdateOutcome::Inserted,
+                    "an uncommitted revision must not survive process termination"
+                );
+            }
+
+            drop(reopened);
+            fs::remove_dir_all(directory).unwrap();
+        }
     }
 }

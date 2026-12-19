@@ -107,20 +107,11 @@ test("validates W3C tracestate syntax, bounds, and uniqueness", () => {
   assert.throws(() => validateReceipt(withoutParent), /requires traceparent/);
 });
 
-
-test("validates W3C tracestate syntax, bounds, and uniqueness", () => {
-  const valid = update(base, { tracestate: "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value" });
-  assert.equal(validateReceipt(valid).tracestate, valid.tracestate);
-  assert.equal(validateReceipt(update(base, { tracestate: "" })).tracestate, "");
-  assert.equal(validateReceipt(update(base, { tracestate: ", congo=value , ,rojo=next" })).tracestate, ", congo=value , ,rojo=next");
-  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=one,vendor=two" })), /duplicate tracestate key/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: "Vendor=one" })), /invalid tracestate key/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=bad,value" })), /invalid tracestate member/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=bad\tvalue" })), /invalid tracestate value/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=é" })), /invalid tracestate value/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: "vendor=" })), /invalid tracestate value/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: Array.from({ length: 33 }, (_, i) => "v" + i + "=x").join(",") })), /32 members/);
-  assert.throws(() => validateReceipt(update(base, { tracestate: "v=x".repeat(171) })), /512/);
-  const withoutParent = { ...base, tracestate: "vendor=value" }; delete withoutParent.traceparent;
-  assert.throws(() => validateReceipt(withoutParent), /requires traceparent/);
+test("accepts the W3C Trace Context Level 2 trace-flags bitfield", () => {
+  for (const flags of ["00", "01", "02", "03", "ff"]) {
+    const traceparent = base.traceparent.slice(0, -2) + flags;
+    assert.equal(validateReceipt(update(base, { traceparent })).traceparent, traceparent);
+  }
+  const invalid = base.traceparent.slice(0, -2) + "0G";
+  assert.throws(() => validateReceipt(update(base, { traceparent: invalid })), /invalid traceparent/);
 });

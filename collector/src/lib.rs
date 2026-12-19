@@ -1239,6 +1239,7 @@ mod tests {
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
             traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
             failure: None,
         }
     }
@@ -1317,6 +1318,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tenant_a.tenant_id, "tenant-a");
+        assert_eq!(
+            tenant_a.tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
 
         let tenant_b = app
             .clone()
@@ -1331,6 +1336,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tenant_b.tenant_id, "tenant-b");
+        assert_eq!(
+            tenant_b.tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
 
         let cross_tenant = app
             .clone()
