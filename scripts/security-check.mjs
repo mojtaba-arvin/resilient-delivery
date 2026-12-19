@@ -10,7 +10,7 @@ const checks = [
   ["Environment files are ignored", /^\.env\*$/m.test(read("../.gitignore")) || /^\.env$/m.test(read("../.gitignore"))],
   ["OTLP adapter does not log payloads or bearer credentials", !/console\.(log|info|debug)\([^\n]*(?:request|body|token|authorization)/i.test(read("../integration/otlp-json-adapter.mjs"))],
   ["Collector stores token digests, not raw configured tokens", /Sha256::digest\(token\.as_bytes\(\)\)/.test(read("../collector/src/lib.rs"))],
-  ["Production runtime fails closed on shared-storage multi-tenant tokens", (() => { const runtime = read("../collector/src/main.rs"); const guard = runtime.indexOf("if configured_tenants.len() != 1"); const storage = runtime.indexOf("let mut connection = open_store"); return guard >= 0 && storage > guard; })()],
+  ["Production runtime fails closed on shared-storage multi-tenant tokens", (() => { const runtime = read("../collector/src/main.rs"); const guard = runtime.search(/if\\s+configured_tenants\\.len\\(\\)\\s*!=\\s*1\\s*\\{\\s*return\\s+Err\\(/); const storage = runtime.indexOf("let mut connection = open_store"); return guard >= 0 && storage > guard; })()],
   ["OTLP receiver ports are loopback-only", /127\.0\.0\.1:4317:4317/.test(read("../compose.yaml")) && /127\.0\.0\.1:4318:4318/.test(read("../compose.yaml"))],
 ];
 let failed = 0;
