@@ -470,7 +470,7 @@ pub fn operation_receipt_metrics(
             COUNT(*) FILTER (WHERE status = 'failed'),
             COUNT(*) FILTER (WHERE status = 'expired'),
             COALESCE(SUM(retry_count), 0),
-            COALESCE(MAX(CASE WHEN status IN ('queued', 'attempted')
+            COALESCE(MAX(CASE WHEN status IN ('queued', 'attempted', 'accepted')
                 THEN GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
                 ELSE NULL END), 0)
          FROM latest WHERE position = 1",
@@ -1450,10 +1450,23 @@ mod tests {
         delivered.updated_at = "2026-12-17T00:00:02Z".to_owned();
         append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
 
+        let mut accepted = sample_operation_receipt("tenant-a", "accepted-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &accepted).unwrap();
+        accepted.revision = 2;
+        accepted.status = ReceiptStatus::Attempted;
+        accepted.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        accepted.attempt_count = 1;
+        append_operation_receipt(&mut connection, "tenant-a", &accepted).unwrap();
+        accepted.revision = 3;
+        accepted.status = ReceiptStatus::Accepted;
+        accepted.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &accepted).unwrap();
+
         let metrics = operation_receipt_metrics(&connection, "tenant-a").unwrap();
-        assert_eq!(metrics.operations_total, 3);
+        assert_eq!(metrics.operations_total, 4);
         assert_eq!(metrics.operations_queued, 1);
         assert_eq!(metrics.operations_attempted, 1);
+        assert_eq!(metrics.operations_accepted, 1);
         assert_eq!(metrics.operations_delivered, 1);
         assert_eq!(metrics.operation_retries_total, 1);
         assert!(metrics.oldest_active_operation_age_seconds > 0);
