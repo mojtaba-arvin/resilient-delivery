@@ -1550,12 +1550,8 @@ mod tests {
             );
 
             let mut reopened = open_store(&database).unwrap();
-            let recovered = get_operation_receipt(
-                &reopened,
-                "tenant-a",
-                "crash-recovery-operation",
-            )
-            .unwrap();
+            let recovered =
+                get_operation_receipt(&reopened, "tenant-a", "crash-recovery-operation").unwrap();
             let expected = sample_operation_receipt("tenant-a", "crash-recovery-operation");
 
             if committed {
@@ -1578,6 +1574,4 @@ mod tests {
             fs::remove_dir_all(directory).unwrap();
         }
     }
-
-
 }
