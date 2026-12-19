@@ -617,6 +617,7 @@ async fn operation_receipt(
                 .lock()
                 .map_err(|_| anyhow::anyhow!("collector storage connection lock poisoned"))?;
             let read_connection = connection.try_clone()?;
+            drop(connection);
             storage::get_operation_receipt(&read_connection, &tenant_id, &operation_id)
         } else if let Some(database_path) = database_path {
             storage::read_operation_receipt_from_path(
@@ -652,6 +653,7 @@ async fn metrics(
                     .lock()
                     .map_err(|_| anyhow::anyhow!("collector storage connection lock poisoned"))?;
                 let read_connection = connection.try_clone()?;
+                drop(connection);
                 storage::operation_receipt_metrics(&read_connection, &tenant_for_query)
             })
             .await
