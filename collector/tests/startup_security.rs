@@ -120,6 +120,9 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap() {
 
     child.kill().expect("stop overlap test collector");
     child.wait().expect("reap overlap test collector");
-    assert!(database.exists(), "collector did not initialize tenant storage");
+    assert!(
+        database.exists(),
+        "collector did not initialize tenant storage"
+    );
     fs::remove_dir_all(directory).expect("remove isolated test directory");
 }
