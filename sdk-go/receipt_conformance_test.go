@@ -143,7 +143,7 @@ func validTracestate(value string) bool {
 	valuePattern := regexp.MustCompile("^[\\x20-\\x2B\\x2D-\\x3C\\x3E-\\x7E]{0,255}[\\x21-\\x2B\\x2D-\\x3C\\x3E-\\x7E]$")
 	seen := map[string]bool{}
 	for _, raw := range members {
-		member := strings.Trim(raw, " \\t")
+		member := strings.Trim(raw, " \t")
 		if member == "" {
 			continue
 		}
@@ -175,6 +175,16 @@ func TestSharedReceiptConformanceV11(t *testing.T) {
 	validTraceparent := regexp.MustCompile(`^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$`)
 	if !validTraceparent.MatchString(suite.Base["traceparent"].(string)) {
 		t.Fatal("shared valid traceparent rejected")
+	}
+	for _, flags := range []string{"00", "01", "02", "03", "ff"} {
+		candidate := suite.Base["traceparent"].(string)[:len(suite.Base["traceparent"].(string))-2] + flags
+		if !validTraceparent.MatchString(candidate) {
+			t.Fatalf("valid W3C trace flags %s were rejected", flags)
+		}
+	}
+	invalidFlags := suite.Base["traceparent"].(string)[:len(suite.Base["traceparent"].(string))-2] + "0G"
+	if validTraceparent.MatchString(invalidFlags) {
+		t.Fatal("invalid W3C trace flags were accepted")
 	}
 	invalidTraceparent := suite.Invalid["traceparent"].(string)
 	isValidTraceparent := func(value string) bool {
