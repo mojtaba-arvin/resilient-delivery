@@ -904,5 +904,4 @@ mod tests {
         );
         assert!(receipt.validate().is_err());
     }
-
 }
