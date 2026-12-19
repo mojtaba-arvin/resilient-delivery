@@ -1,8 +1,7 @@
 use resilient_delivery_collector::{
     export_parquet_for_tenant, open_store, persist_batch_idempotent_for_tenant,
     prune_retention_for_tenant, router_with_tenant_credentials_and_limits_and_connection,
-    CommitError,
-    IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
+    CommitError, IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
     env,
