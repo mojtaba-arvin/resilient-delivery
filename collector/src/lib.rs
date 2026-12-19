@@ -1,11 +1,11 @@
 use axum::body::Bytes;
-use duckdb::Connection;
 use axum::{
     extract::{DefaultBodyLimit, Path, State},
     http::{header, HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
 };
+use duckdb::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -611,24 +611,26 @@ async fn operation_receipt(
     if database_connection.is_none() && database_path.is_none() {
         return Err(ApiError::Unavailable.response());
     }
-    let result = tokio::task::spawn_blocking(move || -> Result<Option<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
-        if let Some(database_connection) = database_connection {
-            let connection = database_connection
-                .lock()
-                .map_err(|_| std::io::Error::other("collector storage connection lock poisoned"))?;
-            let read_connection = connection.try_clone()?;
-            drop(connection);
-            storage::get_operation_receipt(&read_connection, &tenant_id, &operation_id)
-        } else if let Some(database_path) = database_path {
-            storage::read_operation_receipt_from_path(
-                database_path.as_ref(),
-                &tenant_id,
-                &operation_id,
-            )
-        } else {
-            unreachable!("storage availability checked before spawning read")
-        }
-    })
+    let result = tokio::task::spawn_blocking(
+        move || -> Result<Option<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
+            if let Some(database_connection) = database_connection {
+                let connection = database_connection.lock().map_err(|_| {
+                    std::io::Error::other("collector storage connection lock poisoned")
+                })?;
+                let read_connection = connection.try_clone()?;
+                drop(connection);
+                storage::get_operation_receipt(&read_connection, &tenant_id, &operation_id)
+            } else if let Some(database_path) = database_path {
+                storage::read_operation_receipt_from_path(
+                    database_path.as_ref(),
+                    &tenant_id,
+                    &operation_id,
+                )
+            } else {
+                unreachable!("storage availability checked before spawning read")
+            }
+        },
+    )
     .await
     .map_err(|_| ApiError::Unavailable.response())?;
 
@@ -648,14 +650,16 @@ async fn metrics(
     let durable = if let Some(database_connection) = state.database_connection.clone() {
         let tenant_for_query = tenant_id.clone();
         Some(
-            tokio::task::spawn_blocking(move || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
-                let connection = database_connection
-                    .lock()
-                    .map_err(|_| std::io::Error::other("collector storage connection lock poisoned"))?;
-                let read_connection = connection.try_clone()?;
-                drop(connection);
-                storage::operation_receipt_metrics(&read_connection, &tenant_for_query)
-            })
+            tokio::task::spawn_blocking(
+                move || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
+                    let connection = database_connection.lock().map_err(|_| {
+                        std::io::Error::other("collector storage connection lock poisoned")
+                    })?;
+                    let read_connection = connection.try_clone()?;
+                    drop(connection);
+                    storage::operation_receipt_metrics(&read_connection, &tenant_for_query)
+                },
+            )
             .await
             .map_err(|_| ApiError::Unavailable.response())?
             .map_err(|_| ApiError::Unavailable.response())?,
@@ -1512,7 +1516,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tenant_a.tenant_id, "tenant-a");
-        assert_eq!(tenant_a.tracestate.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
+        assert_eq!(
+            tenant_a.tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
 
         let tenant_b = app
             .clone()
@@ -1527,7 +1534,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tenant_b.tenant_id, "tenant-b");
-        assert_eq!(tenant_b.tracestate.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
+        assert_eq!(
+            tenant_b.tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
 
         let cross_tenant = app
             .clone()
