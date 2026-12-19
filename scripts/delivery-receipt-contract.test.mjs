@@ -109,9 +109,9 @@ test("validates W3C tracestate syntax, bounds, and uniqueness", () => {
 
 test("accepts the W3C Trace Context Level 2 trace-flags bitfield", () => {
   for (const flags of ["00", "01", "02", "03", "ff"]) {
-    const traceparent = suite.base.traceparent.slice(0, -2) + flags;
-    assert.equal(validateReceipt(receipt({ traceparent })).traceparent, traceparent);
+    const traceparent = base.traceparent.slice(0, -2) + flags;
+    assert.equal(validateReceipt(update(base, { traceparent })).traceparent, traceparent);
   }
-  const invalid = suite.base.traceparent.slice(0, -2) + "0G";
-  assert.throws(() => validateReceipt(receipt({ traceparent: invalid })), /invalid traceparent/);
+  const invalid = base.traceparent.slice(0, -2) + "0G";
+  assert.throws(() => validateReceipt(update(base, { traceparent: invalid })), /invalid traceparent/);
 });
