@@ -661,7 +661,10 @@ mod tests {
         let (rotated_app, _queue) = router_with_tenant_credentials(&credentials[1..], 4);
         let revoked = Request::builder()
             .uri("/metrics")
-            .header(header::AUTHORIZATION, "Bearer old-credential-token-with-32-bytes")
+            .header(
+                header::AUTHORIZATION,
+                "Bearer old-credential-token-with-32-bytes",
+            )
             .body(Body::empty())
             .unwrap();
         assert_eq!(
