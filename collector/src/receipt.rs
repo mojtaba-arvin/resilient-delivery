@@ -189,7 +189,10 @@ fn valid_traceparent(value: &str) -> bool {
         && parts[0] == "00"
         && parts[1].len() == 32
         && parts[2].len() == 16
-        && matches!(parts[3], "00" | "01")
+        && parts[3].len() == 2
+        && parts[3]
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         && parts[1] != "00000000000000000000000000000000"
         && parts[2] != "0000000000000000"
         && parts[1]
@@ -887,4 +890,19 @@ mod tests {
             Some("00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01".to_owned());
         assert!(receipt.validate().is_err());
     }
+    #[test]
+    fn accepts_w3c_trace_flags_as_two_lowercase_hex_digits() {
+        let mut receipt = queued();
+        for flags in ["00", "01", "02", "03", "ff"] {
+            receipt.traceparent = Some(format!(
+                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-{flags}"
+            ));
+            receipt.validate().unwrap();
+        }
+        receipt.traceparent = Some(
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-0G".to_owned(),
+        );
+        assert!(receipt.validate().is_err());
+    }
+
 }
