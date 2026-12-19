@@ -44,12 +44,12 @@ The receipt contract remains `schema_version: 1`. The conformance suite has its 
 - The collector's v3-to-v4 migration is additive. Existing rows receive a null `tracestate` column; old receipt JSON remains readable.
 - The receipt's trace context is an immutable origin snapshot. Any propagation layer that creates a child span must use the child context for that hop while retaining the receipt's original context.
 - Schema compatibility must still be demonstrated against supported previous/current SDK versions; adding an optional property does not by itself prove old clients tolerate it.
-- Process crash/restart recovery, deterministic before/after-commit fault injection, and idempotent worker replay after a crash remain required work under #247.
+- Deterministic process termination before and after the local receipt transaction commit, plus ambiguous-response replay, are covered by the collector tests. Durable queue/worker restart recovery and production transport/worker trace propagation remain required work under #247.
 - No SDK package publication, stable SDK release, or collector OCI publication is authorized by this ADR.
 
 ## Verification
 
 - Validate the language-neutral JSON Schema and shared receipt vectors.
 - Run the Web, Node.js, Python, and Go conformance adapters against the same v1.1.0 suite.
-- Test collector receipt validation, trace-context immutability, tenant-scoped readback, v3-to-v4 migration, legacy JSON compatibility, and persistence after database reopen.
-- Keep process-kill recovery, before/after-commit fault injection, and production transport/worker propagation as separate acceptance gates under #247.
+- Test collector receipt validation, trace-context immutability, tenant-scoped readback, v3-to-v4 migration, legacy JSON compatibility, persistence after database reopen, and deterministic process termination before/after receipt commit with idempotent replay.
+- Keep durable queue/worker restart recovery and production transport/worker propagation as separate acceptance gates under #247.
