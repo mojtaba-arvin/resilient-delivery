@@ -608,6 +608,7 @@ mod tests {
     use crate::{Observation, OperationReceipt, Outcome, ReceiptStatus, ReceiptUpdateOutcome};
     use std::{
         env,
+        process::Command,
         time::{SystemTime, UNIX_EPOCH},
     };
 
@@ -1499,4 +1500,84 @@ mod tests {
         drop(reopened);
         fs::remove_dir_all(directory).unwrap();
     }
+    #[test]
+    fn operation_receipt_crash_child() {
+        let Ok(database) = env::var("RESILIENT_DELIVERY_CRASH_DB") else {
+            return;
+        };
+        let mode = env::var("RESILIENT_DELIVERY_CRASH_MODE").expect("crash mode");
+        let mut connection = open_store(&database).unwrap();
+        let receipt = sample_operation_receipt("tenant-a", "crash-recovery-operation");
+
+        match mode.as_str() {
+            "before_commit" => {
+                let transaction = connection.transaction().unwrap();
+                receipt.validate_for_tenant("tenant-a").unwrap();
+                receipt.validate_initial().unwrap();
+                insert_operation_receipt_revision(&transaction, &receipt).unwrap();
+                std::process::exit(86);
+            }
+            "after_commit" => {
+                assert_eq!(
+                    append_operation_receipt(&mut connection, "tenant-a", &receipt).unwrap(),
+                    ReceiptUpdateOutcome::Inserted
+                );
+                std::process::exit(86);
+            }
+            other => panic!("unsupported crash mode: {other}"),
+        }
+    }
+
+    #[test]
+    fn operation_receipt_recovery_is_atomic_across_process_crash_boundaries() {
+        for (mode, committed) in [("before_commit", false), ("after_commit", true)] {
+            let directory = test_dir();
+            let database = directory.join("crash-recovery.duckdb");
+            drop(open_store(&database).unwrap());
+
+            let status = Command::new(env::current_exe().unwrap())
+                .arg("--exact")
+                .arg("storage::tests::operation_receipt_crash_child")
+                .arg("--nocapture")
+                .env("RESILIENT_DELIVERY_CRASH_DB", &database)
+                .env("RESILIENT_DELIVERY_CRASH_MODE", mode)
+                .status()
+                .unwrap();
+            assert_eq!(
+                status.code(),
+                Some(86),
+                "child must terminate abruptly at the {mode} boundary"
+            );
+
+            let mut reopened = open_store(&database).unwrap();
+            let recovered = get_operation_receipt(
+                &reopened,
+                "tenant-a",
+                "crash-recovery-operation",
+            )
+            .unwrap();
+            let expected = sample_operation_receipt("tenant-a", "crash-recovery-operation");
+
+            if committed {
+                assert_eq!(recovered, Some(expected.clone()));
+                assert_eq!(
+                    append_operation_receipt(&mut reopened, "tenant-a", &expected).unwrap(),
+                    ReceiptUpdateOutcome::Duplicate,
+                    "replay after an ambiguous post-commit crash must be idempotent"
+                );
+            } else {
+                assert_eq!(recovered, None);
+                assert_eq!(
+                    append_operation_receipt(&mut reopened, "tenant-a", &expected).unwrap(),
+                    ReceiptUpdateOutcome::Inserted,
+                    "an uncommitted revision must not survive process termination"
+                );
+            }
+
+            drop(reopened);
+            fs::remove_dir_all(directory).unwrap();
+        }
+    }
+
+
 }
