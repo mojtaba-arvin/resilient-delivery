@@ -1258,7 +1258,10 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(stored_tracestate.as_deref(), Some("congo=t61rcWkgMzE,2vendor=level-two-key"));
+        assert_eq!(
+            stored_tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
         assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a")
             .unwrap()
             .is_none());
