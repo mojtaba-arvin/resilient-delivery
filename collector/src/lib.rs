@@ -30,7 +30,7 @@ pub use storage::{
     get_operation_receipt, open_store, persist_batch, persist_batch_for_tenant,
     persist_batch_idempotent, persist_batch_idempotent_for_tenant, prune_retention,
     prune_retention_for_tenant, read_operation_receipt_from_path, IdempotencyConflict,
-    operation_receipt_metrics_from_path, OperationReceiptMetrics, PersistOutcome, RetentionSummary,
+    operation_receipt_metrics_from_path, PersistOutcome, RetentionSummary,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
