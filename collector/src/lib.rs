@@ -611,11 +611,11 @@ async fn operation_receipt(
     if database_connection.is_none() && database_path.is_none() {
         return Err(ApiError::Unavailable.response());
     }
-    let result = tokio::task::spawn_blocking(move || -> anyhow::Result<Option<OperationReceipt>> {
+    let result = tokio::task::spawn_blocking(move || -> Result<Option<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
         if let Some(database_connection) = database_connection {
             let connection = database_connection
                 .lock()
-                .map_err(|_| anyhow::anyhow!("collector storage connection lock poisoned"))?;
+                .map_err(|_| std::io::Error::other("collector storage connection lock poisoned"))?;
             let read_connection = connection.try_clone()?;
             drop(connection);
             storage::get_operation_receipt(&read_connection, &tenant_id, &operation_id)
@@ -648,7 +648,7 @@ async fn metrics(
     let durable = if let Some(database_connection) = state.database_connection.clone() {
         let tenant_for_query = tenant_id.clone();
         Some(
-            tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+            tokio::task::spawn_blocking(move || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
                 let connection = database_connection
                     .lock()
                     .map_err(|_| anyhow::anyhow!("collector storage connection lock poisoned"))?;
@@ -1373,6 +1373,7 @@ mod tests {
             let mut writer = connection.lock().unwrap();
             append_operation_receipt(
                 &mut writer,
+                "tenant-a",
                 &sample_operation_receipt("tenant-a", "op-shared-read"),
             )
             .unwrap();
