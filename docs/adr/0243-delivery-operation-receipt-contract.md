@@ -10,7 +10,7 @@ The collector's HTTP 202 response acknowledges ingestion of a telemetry batch af
 
 The operation-level receipt must be portable across SDKs and collector boundaries, tenant-scoped, durable, idempotently revisioned, and privacy-minimized. It must preserve enough correlation metadata to connect a receipt to the originating trace without storing payloads, authorization values, full URLs, IP addresses, or persistent device identifiers.
 
-The existing receipt contract uses `schema_version: 1`. The conformance suite has its own independent version (`1.1.0)); that suite version is not a receipt schema version. The collector stores operation receipts in DuckDB and exposes authenticated, tenant-scoped readback.
+The existing receipt contract uses `schema_version: 1`. The conformance suite has its own independent version (`v1.1.0`); that suite version is not a receipt schema version. The collector stores operation receipts in DuckDB and exposes authenticated, tenant-scoped readback.
 
 ## Decision
 
