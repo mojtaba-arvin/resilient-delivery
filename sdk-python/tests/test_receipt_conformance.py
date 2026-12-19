@@ -87,6 +87,9 @@ class ReceiptConformanceTests(unittest.TestCase):
     def test_trace_context_and_payload_privacy(self):
         self.assertRegex(SUITE["base"]["traceparent"], TRACEPARENT)
         for flags in ("00", "01", "02", "03", "ff"):
+            self.assertRegex(SUITE["base"]["traceparent"][:-2] + flags, TRACEPARENT)
+        self.assertNotRegex(SUITE["base"]["traceparent"][:-2] + "0G", TRACEPARENT)
+        for flags in ("00", "01", "02", "03", "ff"):
             candidate = SUITE["base"]["traceparent"][:-2] + flags
             self.assertRegex(candidate, TRACEPARENT)
         self.assertNotRegex(SUITE["base"]["traceparent"][:-2] + "0G", TRACEPARENT)
