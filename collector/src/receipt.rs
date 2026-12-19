@@ -109,6 +109,12 @@ pub struct OperationReceipt {
         deserialize_with = "deserialize_optional_non_null",
         skip_serializing_if = "Option::is_none"
     )]
+    pub tracestate: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub failure: Option<ReceiptFailure>,
 }
 
@@ -184,12 +190,69 @@ fn valid_traceparent(value: &str) -> bool {
         && parts[1].len() == 32
         && parts[2].len() == 16
         && matches!(parts[3], "00" | "01")
+        && parts[1] != "00000000000000000000000000000000"
+        && parts[2] != "0000000000000000"
         && parts[1]
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         && parts[2]
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn valid_tracestate(value: &str) -> bool {
+    if value.len() > 512 || !value.is_ascii() {
+        return false;
+    }
+    if value.is_empty() {
+        return true;
+    }
+    let members = value.split(',').collect::<Vec<_>>();
+    if members.len() > 32 {
+        return false;
+    }
+    let mut keys = Vec::new();
+    for raw in members {
+        let member = raw.trim_matches(|character| character == ' ' || character == '\t');
+        if member.is_empty() {
+            continue;
+        }
+        let mut parts = member.split('=');
+        let Some(key) = parts.next() else {
+            return false;
+        };
+        let Some(entry_value) = parts.next() else {
+            return false;
+        };
+        if parts.next().is_some()
+            || key.is_empty()
+            || key.len() > 256
+            || entry_value.is_empty()
+            || entry_value.len() > 256
+        {
+            return false;
+        }
+        let key_bytes = key.as_bytes();
+        if !(key_bytes[0].is_ascii_lowercase() || key_bytes[0].is_ascii_digit())
+            || !key_bytes.iter().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_*/@-".contains(byte)
+            })
+            || keys.contains(&key)
+        {
+            return false;
+        }
+        keys.push(key);
+        let value_bytes = entry_value.as_bytes();
+        if value_bytes.iter().enumerate().any(|(index, byte)| {
+            let allowed = (0x20..=0x2b).contains(byte)
+                || (0x2d..=0x3c).contains(byte)
+                || (0x3e..=0x7e).contains(byte);
+            !allowed || (index + 1 == value_bytes.len() && *byte == 0x20)
+        }) {
+            return false;
+        }
+    }
+    true
 }
 
 fn parse_decimal(bytes: &[u8]) -> Option<u32> {
@@ -412,6 +475,18 @@ impl OperationReceipt {
         {
             return Err(ReceiptError::Invalid("traceparent is invalid".to_owned()));
         }
+        if self.tracestate.is_some() && self.traceparent.is_none() {
+            return Err(ReceiptError::Invalid(
+                "tracestate requires traceparent".to_owned(),
+            ));
+        }
+        if self
+            .tracestate
+            .as_deref()
+            .is_some_and(|value| !valid_tracestate(value))
+        {
+            return Err(ReceiptError::Invalid("tracestate is invalid".to_owned()));
+        }
         Ok(())
     }
 
@@ -451,7 +526,8 @@ impl OperationReceipt {
             && self.created_at == incoming.created_at
             && self.expires_at == incoming.expires_at
             && self.correlation_id == incoming.correlation_id
-            && self.traceparent == incoming.traceparent;
+            && self.traceparent == incoming.traceparent
+            && self.tracestate == incoming.tracestate;
         if !immutable_fields_match {
             return Err(ReceiptError::Conflict);
         }
@@ -543,6 +619,7 @@ mod tests {
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
             traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
             failure: None,
         }
     }
@@ -738,5 +815,76 @@ mod tests {
         assert!(parse_timestamp("2025-02-29T00:00:00Z", "created_at").is_err());
         assert!(parse_timestamp("2024-02-29T00:00:00Z", "created_at").is_ok());
         assert!(parse_timestamp("2026-12-17T00:00:00", "created_at").is_err());
+    }
+
+    #[test]
+    fn validates_w3c_tracestate_level_two_bounds_and_optional_whitespace() {
+        let mut receipt = queued();
+        receipt.tracestate = Some("".to_owned());
+        assert!(receipt.validate().is_ok());
+        receipt.tracestate = Some(", vendor=value , ,2vendor=next".to_owned());
+        assert!(receipt.validate().is_ok());
+        let exactly_32 = (0..32)
+            .map(|index| format!("v{index}=x"))
+            .collect::<Vec<_>>()
+            .join(",");
+        receipt.tracestate = Some(exactly_32);
+        assert!(receipt.validate().is_ok());
+        receipt.tracestate = Some(format!("v={}", "x".repeat(256)));
+        assert!(receipt.validate().is_ok());
+        for invalid in [
+            "vendor=one,vendor=two",
+            "Vendor=value",
+            "vendor=bad,value",
+            "vendor=bad\tvalue",
+            "vendor=é",
+            "vendor=",
+            "v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x,v=x",
+        ] {
+            receipt.tracestate = Some(invalid.to_owned());
+            assert!(receipt.validate().is_err(), "accepted invalid tracestate: {invalid}");
+        }
+        receipt.tracestate = Some(format!("vendor={}", "x".repeat(257)));
+        assert!(receipt.validate().is_err());
+        receipt.tracestate = Some("v=x".repeat(171));
+        assert!(receipt.validate().is_err());
+    }
+
+    #[test]
+    fn tracestate_requires_traceparent_and_is_immutable() {
+        let mut without_parent = queued();
+        without_parent.traceparent = None;
+        assert!(without_parent.validate().is_err());
+
+        let current = queued();
+        let mut changed = next(
+            &current,
+            2,
+            ReceiptStatus::Attempted,
+            1,
+            0,
+            "2026-12-17T00:00:01Z",
+        );
+        changed.tracestate = Some("congo=changed".to_owned());
+        assert_eq!(current.apply_update(&changed), Err(ReceiptError::Conflict));
+    }
+
+    #[test]
+    fn old_receipt_json_without_tracestate_remains_readable() {
+        let mut value = serde_json::to_value(queued()).unwrap();
+        value.as_object_mut().unwrap().remove("tracestate");
+        let decoded: OperationReceipt = serde_json::from_value(value).unwrap();
+        assert_eq!(decoded.tracestate, None);
+    }
+
+    #[test]
+    fn rejects_all_zero_traceparent_identifiers() {
+        let mut receipt = queued();
+        receipt.traceparent =
+            Some("00-00000000000000000000000000000000-00f067aa0ba902b7-01".to_owned());
+        assert!(receipt.validate().is_err());
+        receipt.traceparent =
+            Some("00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01".to_owned());
+        assert!(receipt.validate().is_err());
     }
 }
