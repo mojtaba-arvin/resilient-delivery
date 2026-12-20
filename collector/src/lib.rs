@@ -657,8 +657,14 @@ async fn metrics(
                 },
             )
             .await
-            .map_err(|_| ApiError::Unavailable.response())?
-            .map_err(|_| ApiError::Unavailable.response())?,
+            .map_err(|error| {
+                eprintln!("collector durable metrics task failed: {error}");
+                ApiError::Unavailable.response()
+            })?
+            .map_err(|error| {
+                eprintln!("collector durable metrics query failed: {error}");
+                ApiError::Unavailable.response()
+            })?,
         )
     } else if let Some(database_path) = state.database_path.clone() {
         let tenant_for_query = tenant_id.clone();
@@ -667,8 +673,14 @@ async fn metrics(
                 operation_receipt_metrics_from_path(database_path.as_ref(), &tenant_for_query)
             })
             .await
-            .map_err(|_| ApiError::Unavailable.response())?
-            .map_err(|_| ApiError::Unavailable.response())?,
+            .map_err(|error| {
+                eprintln!("collector durable metrics task failed: {error}");
+                ApiError::Unavailable.response()
+            })?
+            .map_err(|error| {
+                eprintln!("collector durable metrics query failed: {error}");
+                ApiError::Unavailable.response()
+            })?,
         )
     } else {
         None
