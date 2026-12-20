@@ -1414,25 +1414,40 @@ mod tests {
         assert_eq!(receipt.operation_id, "op-shared-read");
         assert_eq!(receipt.tenant_id, "tenant-a");
 
-        let metrics = app
-            .oneshot(
-                Request::builder()
-                    .uri("/metrics")
-                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                    .body(Body::empty())
+        // A newly committed receipt must be visible to the very next durable
+        // metrics read. Repeat reads to catch connection-clone/catalog races.
+        {
+            let mut writer = connection.lock().unwrap();
+            append_operation_receipt(
+                &mut writer,
+                "tenant-a",
+                &sample_operation_receipt("tenant-a", "op-after-read"),
+            )
+            .unwrap();
+        }
+
+        for _ in 0..5 {
+            let metrics = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/metrics")
+                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(metrics.status(), StatusCode::OK);
+            let metrics: serde_json::Value = serde_json::from_slice(
+                &axum::body::to_bytes(metrics.into_body(), usize::MAX)
+                    .await
                     .unwrap(),
             )
-            .await
             .unwrap();
-        assert_eq!(metrics.status(), StatusCode::OK);
-        let metrics: serde_json::Value = serde_json::from_slice(
-            &axum::body::to_bytes(metrics.into_body(), usize::MAX)
-                .await
-                .unwrap(),
-        )
-        .unwrap();
-        assert_eq!(metrics["operations_total"], 1);
-        assert_eq!(metrics["operations_queued"], 1);
+            assert_eq!(metrics["operations_total"], 2);
+            assert_eq!(metrics["operations_queued"], 2);
+        }
 
         drop(connection);
         std::fs::remove_dir_all(directory).unwrap();
