@@ -48,9 +48,9 @@ The compatibility report records the candidate PR head, checkout commit, source 
 - The SDK conformance suite verifies adapter behavior; the collector's persisted receipt representation is addressed separately below.
 
 
-## Collector operation-receipt tracestate persistence — candidate PR #300
+## Collector operation-receipt tracestate persistence — candidate PR #294
 
-- The signed tracestate and cross-SDK conformance implementation is still a candidate in open PR [#300](https://github.com/mojtaba-arvin/resilient-delivery/pull/300), not a merged main-branch capability. Earlier attempts in PRs #284, #285, #286, and #294 closed without merge. PR #297 separately carries the durable-read/Compose stabilization; exact-head checks must pass after branch synchronization before this capability is considered landed.
+- This collector persistence implementation is still a candidate in open PR [#294](https://github.com/mojtaba-arvin/resilient-delivery/pull/294), not a merged main-branch capability. PRs #284, #285, and #286 closed without merge. Exact-head Compose validation remains required before the candidate can be considered landed.
 - The Rust `OperationReceipt` model accepts optional tracestate only when a valid, non-zero-ID traceparent is present. Validation follows Trace Context Level 2 grammar and the shared 32-member/512-character bounds.
 - DuckDB schema v4 adds a nullable `tracestate` column through an additive v3-to-v4 migration. Older receipt JSON without the field remains readable as `tracestate: None`.
 - The internal append/read path stores tracestate in both the receipt JSON and dedicated column. Tests cover tenant-scoped readback, persistence after database reopen, migration from v3, and immutability across receipt revisions.
