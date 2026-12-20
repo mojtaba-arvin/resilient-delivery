@@ -143,7 +143,7 @@ func validTracestate(value string) bool {
 	valuePattern := regexp.MustCompile("^[\\x20-\\x2B\\x2D-\\x3C\\x3E-\\x7E]{0,255}[\\x21-\\x2B\\x2D-\\x3C\\x3E-\\x7E]$")
 	seen := map[string]bool{}
 	for _, raw := range members {
-		member := strings.Trim(raw, " \t")
+		member := strings.Trim(raw, " \\t")
 		if member == "" {
 			continue
 		}
