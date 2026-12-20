@@ -27,7 +27,7 @@ footer{margin-top:1.5rem;color:#9aa8bb;font-size:.85rem}
 </div>
 <p id="status" class="status">Metrics are fetched directly from your collector. The token is held in memory only.</p>
 <section id="metrics" class="grid" aria-live="polite"></section>
-<footer>Metrics endpoint is bearer-authenticated. Queue capacity is process-local. This page does not persist credentials or send telemetry.</footer>
+<footer>Metrics endpoint is bearer-authenticated. Admission capacity is process-local; operation lifecycle counts and retry totals are read from durable tenant-scoped receipts. This page does not persist credentials or send telemetry.</footer>
 <script>
 const fields=[
 ["requests_total","Ingestion requests"],["batches_committed_total","Committed batches"],
@@ -35,7 +35,12 @@ const fields=[
 ["auth_failures_total","Authentication failures"],["invalid_batches_total","Invalid batches"],
 ["rate_limited_total","Rate-limited"],["queue_rejected_total","Queue rejections"],
 ["storage_errors_total","Storage errors"],["idempotency_conflicts_total","Idempotency conflicts"],
-["queue_available","Queue slots available"],["queue_capacity","Queue capacity"]
+["queue_available","Queue slots available"],["queue_capacity","Queue capacity"],
+["operations_total","Delivery operations"],["operations_queued","Queued operations"],
+["operations_attempted","Attempting operations"],["operations_accepted","Transport accepted"],
+["operations_delivered","Delivered operations"],["operations_failed","Failed operations"],
+["operations_expired","Expired operations"],["operation_retries_total","Delivery retries"],
+["oldest_active_operation_age_seconds","Oldest active operation age (s)"]
 ];
 const root=document.querySelector("#metrics"),status=document.querySelector("#status"),updated=document.querySelector("#updated");
 root.innerHTML=fields.map(([key,label])=>'<article class="card"><span>'+label+'</span><strong id="'+key+'">—</strong></article>').join("");
