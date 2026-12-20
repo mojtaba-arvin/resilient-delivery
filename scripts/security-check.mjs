@@ -5,6 +5,7 @@ const checks = [
   ["Docker image declares a non-root runtime user", /USER\s+(?!root\b)[^\s]+/.test(read("../Dockerfile"))],
   ["Collector host port is loopback-only", /127\.0\.0\.1:\$\{COLLECTOR_HOST_PORT:-8080\}:8080/.test(read("../compose.yaml"))],
   ["Collector container is read-only", /read_only:\s*true/.test(read("../compose.yaml"))],
+  ["DuckDB extension cache is the only executable tmpfs and remains owner-restricted", /\/home\/collector\/\.duckdb:size=64m,mode=0700,uid=10001,gid=10001,nodev,nosuid,exec/.test(read("../compose.yaml")) && /\/tmp:size=16m,noexec,nosuid/.test(read("../compose.yaml"))],
   ["Container drops all Linux capabilities", /cap_drop:\s*\n\s*-\s*ALL/.test(read("../compose.yaml"))],
   ["Container prevents privilege escalation", /no-new-privileges:true/.test(read("../compose.yaml"))],
   ["Environment files are ignored", /^\.env\*$/m.test(read("../.gitignore")) || /^\.env$/m.test(read("../.gitignore"))],
