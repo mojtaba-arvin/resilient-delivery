@@ -7,12 +7,12 @@ test("security regression check is present and executable", () => {
   assert.match(source, /Collector host port is loopback-only/);
   assert.match(source, /DuckDB extension cache is the only executable tmpfs and remains owner-restricted/);
   assert.match(source, /Collector stores token digests/);
-  assert.match(source, /fails closed on shared-storage multi-tenant tokens/);
+  assert.match(source, /Production runtime fails closed on multiple tenant identities/);
   assert.match(source, /credentials/);
   assert.doesNotMatch(source, /tokens\.len/);
   assert.match(source, /OTLP receiver ports are loopback-only/);
   const main = readFileSync(new URL("../collector/src/main.rs", import.meta.url), "utf8");
-  assert.match(main, /if credentials\.len\(\) != 1/);
+  assert.match(main, /if configured_tenants\.len\(\) != 1/);
   assert.match(source, /process\.exitCode = 1/);
 });
 

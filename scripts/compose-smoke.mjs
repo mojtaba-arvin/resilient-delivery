@@ -159,7 +159,12 @@ try {
   assertStatus(unauthenticatedDashboardMetrics, 401, "dashboard metrics authentication");
   await unauthenticatedDashboardMetrics.arrayBuffer();
   const dashboardMetricsResponse = await dashboardRequest("/metrics");
-  assertStatus(dashboardMetricsResponse, 200, "same-origin authenticated dashboard metrics");
+  if (dashboardMetricsResponse.status !== 200) {
+    const proxyBody = await dashboardMetricsResponse.clone().text();
+    const directMetrics = await request("/metrics");
+    const directBody = await directMetrics.clone().text();
+    throw new Error(`same-origin authenticated dashboard metrics: expected HTTP 200, received ${dashboardMetricsResponse.status}; proxy body=${proxyBody}; direct collector HTTP ${directMetrics.status} body=${directBody}`);
+  }
   const dashboardMetrics = await dashboardMetricsResponse.json();
   if (!Number.isInteger(dashboardMetrics.queue_capacity) || !Number.isInteger(dashboardMetrics.queue_available)) {
     throw new Error("dashboard metrics proxy returned an unexpected metrics document");
