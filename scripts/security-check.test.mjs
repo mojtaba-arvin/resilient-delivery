@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 test("security regression check is present and executable", () => {
   const source = readFileSync(new URL("./security-check.mjs", import.meta.url), "utf8");
   assert.match(source, /Collector host port is loopback-only/);
+  assert.match(source, /DuckDB extension cache is the only executable tmpfs and remains owner-restricted/);
   assert.match(source, /Collector stores token digests/);
   assert.match(source, /fails closed on shared-storage multi-tenant tokens/);
   assert.match(source, /credentials/);
