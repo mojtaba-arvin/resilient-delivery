@@ -449,6 +449,70 @@ pub fn read_operation_receipt_from_path(
     get_operation_receipt(&connection, tenant_id, operation_id)
 }
 
+/// Durable, tenant-scoped summary of the latest operation receipt state.
+/// Historical revisions are reduced to one row per operation before aggregation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OperationReceiptMetrics {
+    pub operations_total: u64,
+    pub operations_queued: u64,
+    pub operations_attempted: u64,
+    pub operations_accepted: u64,
+    pub operations_delivered: u64,
+    pub operations_failed: u64,
+    pub operations_expired: u64,
+    pub operation_retries_total: u64,
+    pub oldest_active_operation_age_seconds: u64,
+}
+
+pub fn operation_receipt_metrics(
+    connection: &Connection,
+    tenant_id: &str,
+) -> Result<OperationReceiptMetrics, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
+    let row = connection.query_row(
+        "WITH latest AS (
+            SELECT operation_id, status, retry_count, updated_at,
+                   ROW_NUMBER() OVER (PARTITION BY operation_id ORDER BY revision DESC) AS position
+            FROM operation_receipt_revisions
+            WHERE tenant_id = ?
+         )
+         SELECT
+            COUNT(*),
+            COUNT(*) FILTER (WHERE status = 'queued'),
+            COUNT(*) FILTER (WHERE status = 'attempted'),
+            COUNT(*) FILTER (WHERE status = 'accepted'),
+            COUNT(*) FILTER (WHERE status = 'delivered'),
+            COUNT(*) FILTER (WHERE status = 'failed'),
+            COUNT(*) FILTER (WHERE status = 'expired'),
+            COALESCE(SUM(retry_count), 0),
+            COALESCE(MAX(CASE WHEN status IN ('queued', 'attempted', 'accepted')
+                THEN GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
+                ELSE NULL END), 0)
+         FROM latest WHERE position = 1",
+        params![tenant_id],
+        |row| Ok(OperationReceiptMetrics {
+            operations_total: row.get::<_, i64>(0)? as u64,
+            operations_queued: row.get::<_, i64>(1)? as u64,
+            operations_attempted: row.get::<_, i64>(2)? as u64,
+            operations_accepted: row.get::<_, i64>(3)? as u64,
+            operations_delivered: row.get::<_, i64>(4)? as u64,
+            operations_failed: row.get::<_, i64>(5)? as u64,
+            operations_expired: row.get::<_, i64>(6)? as u64,
+            operation_retries_total: row.get::<_, i64>(7)? as u64,
+            oldest_active_operation_age_seconds: row.get::<_, i64>(8)? as u64,
+        }),
+    )?;
+    Ok(row)
+}
+
+pub fn operation_receipt_metrics_from_path(
+    path: impl AsRef<Path>,
+    tenant_id: &str,
+) -> Result<OperationReceiptMetrics, Box<dyn std::error::Error + Send + Sync>> {
+    let connection = Connection::open(path)?;
+    operation_receipt_metrics(&connection, tenant_id)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetentionSummary {
     pub observations_deleted: usize,
@@ -1375,6 +1439,68 @@ mod tests {
         let outcomes = [first.join().unwrap(), second.join().unwrap()];
         assert!(outcomes.contains(&ReceiptUpdateOutcome::Inserted));
         assert!(outcomes.contains(&ReceiptUpdateOutcome::Duplicate));
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn durable_receipt_metrics_count_latest_state_and_retries_per_tenant() {
+        let directory = test_dir();
+        let database = directory.join("receipt-metrics.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        let queued = sample_operation_receipt("tenant-a", "queued-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &queued).unwrap();
+
+        let mut attempted = sample_operation_receipt("tenant-a", "active-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &attempted).unwrap();
+        attempted.revision = 2;
+        attempted.status = ReceiptStatus::Attempted;
+        attempted.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        attempted.attempt_count = 1;
+        append_operation_receipt(&mut connection, "tenant-a", &attempted).unwrap();
+        attempted.revision = 3;
+        attempted.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        attempted.attempt_count = 2;
+        attempted.retry_count = 1;
+        append_operation_receipt(&mut connection, "tenant-a", &attempted).unwrap();
+
+        let mut delivered = sample_operation_receipt("tenant-a", "delivered-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 2;
+        delivered.status = ReceiptStatus::Attempted;
+        delivered.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        delivered.attempt_count = 1;
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 3;
+        delivered.status = ReceiptStatus::Delivered;
+        delivered.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+
+        let mut accepted = sample_operation_receipt("tenant-a", "accepted-operation");
+        append_operation_receipt(&mut connection, "tenant-a", &accepted).unwrap();
+        accepted.revision = 2;
+        accepted.status = ReceiptStatus::Attempted;
+        accepted.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        accepted.attempt_count = 1;
+        append_operation_receipt(&mut connection, "tenant-a", &accepted).unwrap();
+        accepted.revision = 3;
+        accepted.status = ReceiptStatus::Accepted;
+        accepted.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &accepted).unwrap();
+
+        let metrics = operation_receipt_metrics(&connection, "tenant-a").unwrap();
+        assert_eq!(metrics.operations_total, 4);
+        assert_eq!(metrics.operations_queued, 1);
+        assert_eq!(metrics.operations_attempted, 1);
+        assert_eq!(metrics.operations_accepted, 1);
+        assert_eq!(metrics.operations_delivered, 1);
+        assert_eq!(metrics.operation_retries_total, 1);
+        assert!(metrics.oldest_active_operation_age_seconds > 0);
+        let other_tenant = operation_receipt_metrics(&connection, "tenant-b").unwrap();
+        assert_eq!(other_tenant.operations_total, 0);
+        assert_eq!(other_tenant.operation_retries_total, 0);
+
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
