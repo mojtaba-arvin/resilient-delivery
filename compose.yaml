@@ -21,6 +21,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=16m,noexec,nosuid
+      # DuckDB installs its signed core ICU extension under the collector home directory.
+      # Keep the extension cache writable without making the application root filesystem writable.
+      - /home/collector/.duckdb:size=64m,mode=0700,uid=10001,gid=10001,nodev,nosuid
     security_opt:
       - no-new-privileges:true
     cap_drop:
