@@ -4,6 +4,7 @@ use resilient_delivery_collector::{
     CommitError, IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
+    collections::HashSet,
     env,
     net::SocketAddr,
     path::PathBuf,
@@ -69,9 +70,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     // Shared-storage mode remains fail-closed until all tenant-scoped queue,
     // administrative, recovery, and adversarial isolation gates are complete.
-    if credentials.len() != 1 {
+    // Multiple credentials for the same stable tenant are allowed only to
+    // support an explicit old/new token overlap during credential rotation.
+    let configured_tenants = credentials
+        .iter()
+        .map(|credential| credential.tenant_id.as_str())
+        .collect::<HashSet<_>>();
+    if configured_tenants.len() != 1 {
         return Err(
-            "Shared-storage multi-tenant mode is disabled: configure one stable tenant credential per collector and storage volume"
+            "Shared-storage multi-tenant mode is disabled: configure credentials for exactly one stable tenant per collector and storage volume"
                 .into(),
         );
     }
