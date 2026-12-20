@@ -104,9 +104,9 @@ This roadmap distinguishes implemented code, conformance evidence, and publicati
 - **External/release gates:** GHCR package-write permission remains tracked by [#265](https://github.com/mojtaba-arvin/resilient-delivery/issues/265); do not weaken SBOM, provenance, digest, or package-permission controls. Owner Linux workstation acceptance remains distinct under #24/#31, and collector candidate OCI publication remains separate under #100. SDK package publication is still not claimed. Gateway queue dispatch latency is tracked separately in [Gateway #8962](https://github.com/mojtaba-arvin/github-agent-gateway/issues/8962); it did not prevent the completed GH-005 branch retirements.
 
 
-## Collector receipt tracestate persistence — candidate implementation in PR #294
+## Collector receipt tracestate persistence — candidate implementation in PR #297
 
-- The current candidate implementation is carried in open PR [#294](https://github.com/mojtaba-arvin/resilient-delivery/pull/294). Earlier attempts in PRs #284, #285, and #286 were closed without merge; this work must not be described as shipped until the replacement PR passes exact-head checks and merges.
+- The current candidate implementation is carried in open PR [#294](https://github.com/mojtaba-arvin/resilient-delivery/pull/297). Earlier attempts in PRs #284, #285, and #286 were closed without merge; this work must not be described as shipped until the replacement PR passes exact-head checks and merges.
 - The collector's `OperationReceipt` model now accepts optional W3C tracestate only alongside a valid traceparent, rejects all-zero trace/parent IDs, validates Trace Context Level 2 key/value grammar and the 32-member/512-character bounds, and keeps trace context immutable across revisions of the same receipt.
 - DuckDB schema v4 adds a nullable `tracestate` column with an additive v3-to-v4 migration. Legacy receipt JSON without the field remains readable; new receipts persist tracestate in both the JSON record and dedicated column.
 - Collector tests cover valid/invalid tracestate boundaries, old JSON compatibility, v3 migration, tenant-scoped API readback, and receipt persistence after database reopen.
