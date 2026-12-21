@@ -1860,6 +1860,80 @@ mod tests {
             Some("congo=t61rcWkgMzE,2vendor=level-two-key")
         );
 
+        let correlation_lookup =
+            |token: Option<&'static str>, correlation_id: &'static str, limit: usize| {
+                let mut builder = Request::builder().method("GET").uri(format!(
+                    "/v1/operations?correlation_id={correlation_id}&limit={limit}"
+                ));
+                if let Some(token) = token {
+                    builder =
+                        builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+                }
+                builder.body(Body::empty()).unwrap()
+            };
+
+        let tenant_a_correlations = app
+            .clone()
+            .oneshot(correlation_lookup(
+                Some(tenant_a_token),
+                "checkout-request-01",
+                20,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(tenant_a_correlations.status(), StatusCode::OK);
+        let tenant_a_correlations: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_a_correlations.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let tenant_a_receipts = tenant_a_correlations["receipts"].as_array().unwrap();
+        assert_eq!(tenant_a_receipts.len(), 2);
+        assert!(tenant_a_receipts
+            .iter()
+            .all(|receipt| receipt["tenant_id"] == "tenant-a"));
+
+        let tenant_b_correlations = app
+            .clone()
+            .oneshot(correlation_lookup(
+                Some(tenant_b_token),
+                "checkout-request-01",
+                20,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(tenant_b_correlations.status(), StatusCode::OK);
+        let tenant_b_correlations: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_b_correlations.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let tenant_b_receipts = tenant_b_correlations["receipts"].as_array().unwrap();
+        assert_eq!(tenant_b_receipts.len(), 1);
+        assert_eq!(tenant_b_receipts[0]["tenant_id"], "tenant-b");
+
+        let unauthenticated_correlation = app
+            .clone()
+            .oneshot(correlation_lookup(None, "checkout-request-01", 20))
+            .await
+            .unwrap();
+        assert_eq!(
+            unauthenticated_correlation.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let excessive_limit = app
+            .clone()
+            .oneshot(correlation_lookup(
+                Some(tenant_a_token),
+                "checkout-request-01",
+                51,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(excessive_limit.status(), StatusCode::BAD_REQUEST);
+
         let cross_tenant = app
             .clone()
             .oneshot(lookup(Some(tenant_b_token), "only-a"))
