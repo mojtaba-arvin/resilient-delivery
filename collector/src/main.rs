@@ -107,11 +107,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         },
         Err(_) => false,
     };
-    if require_signed_envelopes && !signing_keyring.has_active_key() {
-        return Err(
-            "COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true requires at least one active signing public key"
-                .into(),
-        );
+    if require_signed_envelopes {
+        let configured_tenant = &credentials[0].tenant_id;
+        if !signing_keyring.has_active_key_for_tenant(configured_tenant) {
+            return Err(
+                "COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true requires an active signing public key for the configured tenant"
+                    .into(),
+            );
+        }
     }
     let signing_key_provider: Option<Arc<dyn VerificationKeyProvider>> =
         if signing_keyring.is_empty() {
