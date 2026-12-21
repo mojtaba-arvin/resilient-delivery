@@ -5,6 +5,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use duckdb::Connection;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -180,6 +181,7 @@ struct AppState {
     rate_capacity: f64,
     rate_per_second: f64,
     database_path: Option<Arc<PathBuf>>,
+    database_connection: Option<Arc<Mutex<Connection>>>,
 }
 
 impl AppState {
@@ -369,6 +371,41 @@ pub fn router_with_tenant_credentials_and_limits_and_store(
     rate_per_second: f64,
     database_path: Option<PathBuf>,
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    router_with_tenant_credentials_and_limits_and_database(
+        credentials,
+        queue_capacity,
+        rate_capacity,
+        rate_per_second,
+        database_path,
+        None,
+    )
+}
+
+pub fn router_with_tenant_credentials_and_limits_and_connection(
+    credentials: &[TenantCredential],
+    queue_capacity: usize,
+    rate_capacity: f64,
+    rate_per_second: f64,
+    database_connection: Option<Arc<Mutex<Connection>>>,
+) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    router_with_tenant_credentials_and_limits_and_database(
+        credentials,
+        queue_capacity,
+        rate_capacity,
+        rate_per_second,
+        None,
+        database_connection,
+    )
+}
+
+fn router_with_tenant_credentials_and_limits_and_database(
+    credentials: &[TenantCredential],
+    queue_capacity: usize,
+    rate_capacity: f64,
+    rate_per_second: f64,
+    database_path: Option<PathBuf>,
+    database_connection: Option<Arc<Mutex<Connection>>>,
+) -> (Router, mpsc::Receiver<QueuedBatch>) {
     assert!(rate_capacity.is_finite() && (1.0..=1_000_000.0).contains(&rate_capacity));
     assert!(rate_per_second.is_finite() && (0.01..=1_000_000.0).contains(&rate_per_second));
     assert!(
@@ -419,6 +456,7 @@ pub fn router_with_tenant_credentials_and_limits_and_store(
         credentials: credential_map,
         sender,
         database_path: database_path.map(Arc::new),
+        database_connection,
         limiter: Arc::new(Mutex::new(HashMap::new())),
         metrics: Arc::new(CollectorMetrics::default()),
         tenant_metrics: Arc::new(Mutex::new(HashMap::new())),
@@ -568,12 +606,29 @@ async fn operation_receipt(
     headers: HeaderMap,
 ) -> Result<Json<OperationReceipt>, (StatusCode, &'static str)> {
     let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
-    let Some(database_path) = state.database_path.clone() else {
+    let database_connection = state.database_connection.clone();
+    let database_path = state.database_path.clone();
+    if database_connection.is_none() && database_path.is_none() {
         return Err(ApiError::Unavailable.response());
-    };
-    let result = tokio::task::spawn_blocking(move || {
-        storage::read_operation_receipt_from_path(database_path.as_ref(), &tenant_id, &operation_id)
-    })
+    }
+    let result = tokio::task::spawn_blocking(
+        move || -> Result<Option<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
+            if let Some(database_connection) = database_connection {
+                let connection = database_connection.lock().map_err(|_| {
+                    std::io::Error::other("collector storage connection lock poisoned")
+                })?;
+                storage::get_operation_receipt(&connection, &tenant_id, &operation_id)
+            } else if let Some(database_path) = database_path {
+                storage::read_operation_receipt_from_path(
+                    database_path.as_ref(),
+                    &tenant_id,
+                    &operation_id,
+                )
+            } else {
+                unreachable!("storage availability checked before spawning read")
+            }
+        },
+    )
     .await
     .map_err(|_| ApiError::Unavailable.response())?;
 
@@ -590,14 +645,47 @@ async fn metrics(
 ) -> Result<Json<MetricsSnapshot>, (StatusCode, &'static str)> {
     let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
     let mut snapshot = state.snapshot(&tenant_id);
-    if let Some(database_path) = state.database_path.clone() {
+    let durable = if let Some(database_connection) = state.database_connection.clone() {
         let tenant_for_query = tenant_id.clone();
-        let durable = tokio::task::spawn_blocking(move || {
-            operation_receipt_metrics_from_path(database_path.as_ref(), &tenant_for_query)
-        })
-        .await
-        .map_err(|_| ApiError::Unavailable.response())?
-        .map_err(|_| ApiError::Unavailable.response())?;
+        Some(
+            tokio::task::spawn_blocking(
+                move || -> Result<_, Box<dyn std::error::Error + Send + Sync>> {
+                    let connection = database_connection.lock().map_err(|_| {
+                        std::io::Error::other("collector storage connection lock poisoned")
+                    })?;
+                    storage::operation_receipt_metrics(&connection, &tenant_for_query)
+                },
+            )
+            .await
+            .map_err(|error| {
+                eprintln!("collector durable metrics task failed: {error}");
+                ApiError::Unavailable.response()
+            })?
+            .map_err(|error| {
+                eprintln!("collector durable metrics query failed: {error}");
+                ApiError::Unavailable.response()
+            })?,
+        )
+    } else if let Some(database_path) = state.database_path.clone() {
+        let tenant_for_query = tenant_id.clone();
+        Some(
+            tokio::task::spawn_blocking(move || {
+                operation_receipt_metrics_from_path(database_path.as_ref(), &tenant_for_query)
+            })
+            .await
+            .map_err(|error| {
+                eprintln!("collector durable metrics task failed: {error}");
+                ApiError::Unavailable.response()
+            })?
+            .map_err(|error| {
+                eprintln!("collector durable metrics query failed: {error}");
+                ApiError::Unavailable.response()
+            })?,
+        )
+    } else {
+        None
+    };
+    if let Some(durable) = durable {
         snapshot.operations_total = durable.operations_total;
         snapshot.operations_queued = durable.operations_queued;
         snapshot.operations_attempted = durable.operations_attempted;
@@ -654,6 +742,60 @@ mod tests {
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
             .body(Body::from(body))
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn same_tenant_old_and_new_tokens_support_rotation_overlap_and_revocation() {
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: "old-credential-token-with-32-bytes".to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: "new-credential-token-with-32-bytes".to_owned(),
+            },
+        ];
+        let (overlap_app, mut queue) = router_with_tenant_credentials(&credentials, 4);
+        for token in [
+            "old-credential-token-with-32-bytes",
+            "new-credential-token-with-32-bytes",
+        ] {
+            let response = tokio::spawn({
+                let app = overlap_app.clone();
+                let token = token.to_owned();
+                async move {
+                    app.oneshot(request_with_token(batch(), &token))
+                        .await
+                        .unwrap()
+                        .status()
+                }
+            });
+            let queued = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+                .await
+                .expect("overlap credential request was not queued")
+                .unwrap();
+            assert_eq!(queued.tenant_id, "tenant-a");
+            queued
+                .acknowledgement
+                .send(Ok(PersistOutcome::Inserted))
+                .unwrap();
+            assert_eq!(response.await.unwrap(), StatusCode::ACCEPTED);
+        }
+
+        let (rotated_app, _queue) = router_with_tenant_credentials(&credentials[1..], 4);
+        let revoked = Request::builder()
+            .uri("/metrics")
+            .header(
+                header::AUTHORIZATION,
+                "Bearer old-credential-token-with-32-bytes",
+            )
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            rotated_app.oneshot(revoked).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
     }
 
     #[tokio::test]
@@ -1276,8 +1418,105 @@ mod tests {
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
             traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
             failure: None,
         }
+    }
+
+    #[tokio::test]
+    async fn shared_database_connection_serves_authenticated_receipt_and_metrics_reads() {
+        let directory = std::env::temp_dir().join(format!(
+            "resilient-delivery-shared-read-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = directory.join("collector.duckdb");
+        let connection = Arc::new(Mutex::new(open_store(&database).unwrap()));
+        {
+            let mut writer = connection.lock().unwrap();
+            append_operation_receipt(
+                &mut writer,
+                "tenant-a",
+                &sample_operation_receipt("tenant-a", "op-shared-read"),
+            )
+            .unwrap();
+        }
+
+        let token = "tenant-a-secret-token-for-shared-read-tests";
+        let credentials = vec![TenantCredential {
+            tenant_id: "tenant-a".to_owned(),
+            token: token.to_owned(),
+        }];
+        let (app, _rx) = router_with_tenant_credentials_and_limits_and_connection(
+            &credentials,
+            4,
+            RATE_CAPACITY,
+            RATE_PER_SECOND,
+            Some(connection.clone()),
+        );
+
+        let receipt = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/v1/operations/op-shared-read")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(receipt.status(), StatusCode::OK);
+        let receipt: OperationReceipt = serde_json::from_slice(
+            &axum::body::to_bytes(receipt.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(receipt.operation_id, "op-shared-read");
+        assert_eq!(receipt.tenant_id, "tenant-a");
+
+        // A newly committed receipt must be visible to the very next durable
+        // metrics read. Repeat reads to catch connection-clone/catalog races.
+        {
+            let mut writer = connection.lock().unwrap();
+            append_operation_receipt(
+                &mut writer,
+                "tenant-a",
+                &sample_operation_receipt("tenant-a", "op-after-read"),
+            )
+            .unwrap();
+        }
+
+        for _ in 0..5 {
+            let metrics = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/metrics")
+                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(metrics.status(), StatusCode::OK);
+            let metrics: serde_json::Value = serde_json::from_slice(
+                &axum::body::to_bytes(metrics.into_body(), usize::MAX)
+                    .await
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(metrics["operations_total"], 2);
+            assert_eq!(metrics["operations_queued"], 2);
+        }
+
+        drop(connection);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
@@ -1354,6 +1593,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tenant_a.tenant_id, "tenant-a");
+        assert_eq!(
+            tenant_a.tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
 
         let tenant_b = app
             .clone()
@@ -1368,6 +1611,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(tenant_b.tenant_id, "tenant-b");
+        assert_eq!(
+            tenant_b.tracestate.as_deref(),
+            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+        );
 
         let cross_tenant = app
             .clone()

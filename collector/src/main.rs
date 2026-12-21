@@ -1,12 +1,14 @@
 use resilient_delivery_collector::{
     export_parquet_for_tenant, open_store, persist_batch_idempotent_for_tenant,
-    prune_retention_for_tenant, router_with_tenant_credentials_and_limits_and_store, CommitError,
-    IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
+    prune_retention_for_tenant, router_with_tenant_credentials_and_limits_and_connection,
+    CommitError, IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
+    collections::HashSet,
     env,
     net::SocketAddr,
     path::PathBuf,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tokio::{net::TcpListener, signal, task};
@@ -68,9 +70,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     // Shared-storage mode remains fail-closed until all tenant-scoped queue,
     // administrative, recovery, and adversarial isolation gates are complete.
-    if credentials.len() != 1 {
+    // Multiple credentials for the same stable tenant are allowed only to
+    // support an explicit old/new token overlap during credential rotation.
+    let configured_tenants = credentials
+        .iter()
+        .map(|credential| credential.tenant_id.as_str())
+        .collect::<HashSet<_>>();
+    if configured_tenants.len() != 1 {
         return Err(
-            "Shared-storage multi-tenant mode is disabled: configure one stable tenant credential per collector and storage volume"
+            "Shared-storage multi-tenant mode is disabled: configure credentials for exactly one stable tenant per collector and storage volume"
                 .into(),
         );
     }
@@ -99,6 +107,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if retention_days > 0 {
         prune_retention_for_tenant(&mut connection, tenant_id.as_str(), retention_days)?;
     }
+    let connection = Arc::new(Mutex::new(connection));
     let rate_capacity: f64 = env::var("COLLECTOR_RATE_CAPACITY")
         .unwrap_or_else(|_| "30".into())
         .parse()
@@ -114,18 +123,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     {
         return Err("Collector rate limits are outside their supported range".into());
     }
-    let (app, mut queue) = router_with_tenant_credentials_and_limits_and_store(
+    let (app, mut queue) = router_with_tenant_credentials_and_limits_and_connection(
         &credentials,
         DEFAULT_QUEUE_CAPACITY,
         rate_capacity,
         rate_per_second,
-        Some(database_path.clone()),
+        Some(Arc::clone(&connection)),
     );
+    let storage_connection = Arc::clone(&connection);
     let consumer = task::spawn_blocking(move || {
-        let mut connection = connection;
         let mut last_retention = Instant::now();
         while let Some(queued) = queue.blocking_recv() {
             if retention_days > 0 && last_retention.elapsed() >= Duration::from_secs(3600) {
+                let mut connection = storage_connection
+                    .lock()
+                    .expect("collector storage connection lock poisoned");
                 if prune_retention_for_tenant(&mut connection, tenant_id.as_str(), retention_days)
                     .is_err()
                 {
@@ -137,12 +149,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .idempotency
                 .as_ref()
                 .map(|(key, digest)| (key.as_str(), digest.as_str()));
-            let result = persist_batch_idempotent_for_tenant(
-                &mut connection,
-                &queued.tenant_id,
-                &queued.batch,
-                idempotency,
-            );
+            let result = {
+                let mut connection = storage_connection
+                    .lock()
+                    .expect("collector storage connection lock poisoned");
+                persist_batch_idempotent_for_tenant(
+                    &mut connection,
+                    &queued.tenant_id,
+                    &queued.batch,
+                    idempotency,
+                )
+            };
             let acknowledgement = match result {
                 Ok(outcome) => Ok(outcome),
                 Err(error) if error.downcast_ref::<IdempotencyConflict>().is_some() => {
@@ -156,8 +173,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let _ = queued.acknowledgement.send(acknowledgement);
         }
         if retention_days > 0 {
+            let mut connection = storage_connection
+                .lock()
+                .expect("collector storage connection lock poisoned");
             prune_retention_for_tenant(&mut connection, tenant_id.as_str(), retention_days)?;
         }
+        let connection = storage_connection
+            .lock()
+            .expect("collector storage connection lock poisoned");
         export_parquet_for_tenant(&connection, tenant_id.as_str(), &parquet_path)?;
         Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
     });
