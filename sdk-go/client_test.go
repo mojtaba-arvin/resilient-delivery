@@ -302,6 +302,7 @@ type transportConformanceSuite struct {
 			Traceparent string `json:"traceparent"`
 			Tracestate  string `json:"tracestate"`
 		} `json:"traceContext"`
+		CorrelationID string `json:"correlationId"`
 	} `json:"transport"`
 }
 
@@ -494,6 +495,7 @@ func TestW3CTraceContextHeadersSurviveRetryV12(t *testing.T) {
 	}
 	req.Header.Set("traceparent", suite.Transport.TraceContext.Traceparent)
 	req.Header.Set("tracestate", suite.Transport.TraceContext.Tracestate)
+	req.Header.Set("x-correlation-id", suite.Transport.CorrelationID)
 	response, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -511,6 +513,9 @@ func TestW3CTraceContextHeadersSurviveRetryV12(t *testing.T) {
 		}
 		if headers.Get("tracestate") != suite.Transport.TraceContext.Tracestate {
 			t.Fatalf("attempt %d lost tracestate", index+1)
+		}
+		if headers.Get("x-correlation-id") != suite.Transport.CorrelationID {
+			t.Fatalf("attempt %d lost correlation ID", index+1)
 		}
 	}
 }
