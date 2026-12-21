@@ -211,12 +211,17 @@ class ClientTests(unittest.TestCase):
             headers={
                 "traceparent": trace["traceparent"],
                 "tracestate": trace["tracestate"],
+                "x-correlation-id": TRANSPORT_SUITE["transport"]["correlationId"],
             },
         )
         self.assertEqual(len(opener.requests), 2)
         for request, _ in opener.requests:
             self.assertEqual(request.get_header("Traceparent"), trace["traceparent"])
             self.assertEqual(request.get_header("Tracestate"), trace["tracestate"])
+            self.assertEqual(
+                request.get_header("X-correlation-id"),
+                TRANSPORT_SUITE["transport"]["correlationId"],
+            )
 
 
 if __name__ == "__main__":
