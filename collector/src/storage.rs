@@ -576,7 +576,13 @@ pub fn get_operation_receipts_by_correlation_id(
          LIMIT ?",
     )?;
     let rows = statement.query_map(
-        params![tenant_id, correlation_id, tenant_id, correlation_id, limit as i64],
+        params![
+            tenant_id,
+            correlation_id,
+            tenant_id,
+            correlation_id,
+            limit as i64
+        ],
         |row| row.get::<_, String>(0),
     )?;
     let mut receipts = Vec::new();
@@ -1859,8 +1865,7 @@ mod tests {
         let mut connection = open_store(&database).unwrap();
         let batch = sample_batch();
         let original_context = TraceContext {
-            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-                .to_owned(),
+            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
             tracestate: Some("congo=t61rcWkgMzE".to_owned()),
         };
         let replay_context = TraceContext {
@@ -1916,8 +1921,7 @@ mod tests {
         let database = directory.join("telemetry-trace.duckdb");
         let mut connection = open_store(&database).unwrap();
         let trace_context = TraceContext {
-            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-                .to_owned(),
+            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
             tracestate: Some("congo=t61rcWkgMzE,vendor=level-two-key".to_owned()),
         };
 
@@ -2046,7 +2050,9 @@ mod tests {
         assert_eq!(receipts[0].operation_id, "corr-first");
         assert_eq!(receipts[0].status, ReceiptStatus::Attempted);
         assert_eq!(receipts[1].operation_id, "corr-second");
-        assert!(receipts.iter().all(|receipt| receipt.tenant_id == "tenant-a"));
+        assert!(receipts
+            .iter()
+            .all(|receipt| receipt.tenant_id == "tenant-a"));
 
         let limited = get_operation_receipts_by_correlation_id(
             &connection,
@@ -2158,9 +2164,30 @@ mod tests {
         assert_eq!(history.bucket, "hour");
         assert_eq!(history.stuck_after_seconds, 300);
         assert_eq!(history.series.len(), 3);
-        assert_eq!(history.series.iter().map(|bucket| bucket.operations_created).sum::<u64>(), 3);
-        assert_eq!(history.series.iter().map(|bucket| bucket.attempts).sum::<u64>(), 3);
-        assert_eq!(history.series.iter().map(|bucket| bucket.operations_delivered).sum::<u64>(), 1);
+        assert_eq!(
+            history
+                .series
+                .iter()
+                .map(|bucket| bucket.operations_created)
+                .sum::<u64>(),
+            3
+        );
+        assert_eq!(
+            history
+                .series
+                .iter()
+                .map(|bucket| bucket.attempts)
+                .sum::<u64>(),
+            3
+        );
+        assert_eq!(
+            history
+                .series
+                .iter()
+                .map(|bucket| bucket.operations_delivered)
+                .sum::<u64>(),
+            1
+        );
         assert_eq!(history.series.iter().map(|bucket| bucket.operations_failed).sum::<u64>(), 1);
         assert_eq!(history.series.iter().map(|bucket| bucket.retries_total).sum::<u64>(), 1);
         assert!(history.series.iter().any(|bucket| {
