@@ -1808,6 +1808,57 @@ mod tests {
     }
 
     #[test]
+    fn telemetry_trace_context_is_persisted_and_exported_without_changing_batch_payloads() {
+        let directory = test_dir();
+        let database = directory.join("telemetry-trace.duckdb");
+        let mut connection = open_store(&database).unwrap();
+        let trace_context = TraceContext {
+            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+                .to_owned(),
+            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
+        };
+
+        let outcome = persist_batch_idempotent_with_trace_context_for_tenant(
+            &mut connection,
+            "tenant-a",
+            &sample_batch(),
+            None,
+            Some(&trace_context),
+        )
+        .unwrap();
+        assert_eq!(outcome, PersistOutcome::Inserted);
+
+        let stored: (Option<String>, Option<String>) = connection
+            .query_row(
+                "SELECT traceparent, tracestate FROM observations WHERE tenant_id = ? LIMIT 1",
+                params!["tenant-a"],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            stored,
+            (
+                Some(trace_context.traceparent.clone()),
+                trace_context.tracestate.clone()
+            )
+        );
+
+        let parquet = directory.join("trace-context.parquet");
+        export_parquet_for_tenant(&connection, "tenant-a", &parquet).unwrap();
+        let escaped = parquet.to_string_lossy().replace('\'', "''");
+        let sql = format!(
+            "SELECT traceparent, tracestate FROM read_parquet('{escaped}') LIMIT 1"
+        );
+        let exported: (Option<String>, Option<String>) = connection
+            .query_row(&sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap();
+        assert_eq!(exported, stored);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn receipt_history_survives_restart_and_tracks_retention_pruning() {
         let directory = test_dir();
         let database = directory.join("receipt-history-retention.duckdb");
