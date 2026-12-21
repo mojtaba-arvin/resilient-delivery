@@ -36,7 +36,7 @@ The token is never logged or stored in plaintext in application state; only its 
 COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)" cargo run --manifest-path collector/Cargo.toml
 ```
 
-Liveness: `GET /healthz` (204). Readiness: `GET /readyz` (204). Authenticated process/durable metrics: `GET /metrics`. Retained tenant-scoped trends: `GET /metrics/history?window=24h&bucket=hour&stuck_after_seconds=300`. Correlation drill-down: `GET /v1/operations?correlation_id=<id>&limit=20` (bounded to 50). Ingestion: `POST /v1/telemetry/batches`.
+Liveness: `GET /healthz` (204). Readiness: `GET /readyz` (204). Authenticated process/durable metrics: `GET /metrics`. Retained tenant-scoped trends: `GET /metrics/history?window=24h&bucket=hour&stuck_after_seconds=300`. Correlation drill-down: `GET /v1/operations?correlation_id=<id>&limit=20` (bounded to 50). Ingestion clients may send W3C `traceparent` and `tracestate` headers; valid context is carried through the queue and stored with observations/Parquet exports. Ingestion: `POST /v1/telemetry/batches`.
 
 ## Current boundaries
 
