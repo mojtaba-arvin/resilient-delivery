@@ -1,6 +1,6 @@
 use axum::body::Bytes;
 use axum::{
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
@@ -31,7 +31,9 @@ pub use storage::{
     get_operation_receipt, open_store, operation_receipt_metrics_from_path, persist_batch,
     persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
     prune_retention, prune_retention_for_tenant, read_operation_receipt_from_path,
-    IdempotencyConflict, PersistOutcome, RetentionSummary,
+    IdempotencyConflict, OperationFailureDistribution, OperationReceiptHistory,
+    OperationReceiptHistoryBucket, PersistOutcome, RetentionSummary,
+    DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -167,6 +169,9 @@ pub struct MetricsSnapshot {
     pub operations_expired: u64,
     pub operation_retries_total: u64,
     pub oldest_active_operation_age_seconds: u64,
+    pub oldest_queued_age_seconds: u64,
+    pub worker_lag_seconds: u64,
+    pub stuck_operations_total: u64,
 }
 
 #[derive(Clone)]
@@ -229,6 +234,9 @@ impl AppState {
             operations_expired: 0,
             operation_retries_total: 0,
             oldest_active_operation_age_seconds: 0,
+            oldest_queued_age_seconds: 0,
+            worker_lag_seconds: 0,
+            stuck_operations_total: 0,
         }
     }
 
@@ -477,6 +485,7 @@ fn router_with_tenant_credentials_and_limits_and_database(
         .route("/healthz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/readyz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/metrics", get(metrics))
+        .route("/metrics/history", get(metrics_history))
         .route("/v1/operations/:operation_id", get(operation_receipt))
         .route("/v1/telemetry/batches", post(ingest))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -695,8 +704,88 @@ async fn metrics(
         snapshot.operations_expired = durable.operations_expired;
         snapshot.operation_retries_total = durable.operation_retries_total;
         snapshot.oldest_active_operation_age_seconds = durable.oldest_active_operation_age_seconds;
+        snapshot.oldest_queued_age_seconds = durable.oldest_queued_age_seconds;
+        snapshot.worker_lag_seconds = durable.worker_lag_seconds;
+        snapshot.stuck_operations_total = durable.stuck_operations_total;
     }
     Ok(Json(snapshot))
+}
+
+#[derive(Debug, Deserialize)]
+struct MetricsHistoryQuery {
+    window: Option<String>,
+    bucket: Option<String>,
+    stuck_after_seconds: Option<u64>,
+}
+
+async fn metrics_history(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<MetricsHistoryQuery>,
+) -> Result<Json<OperationReceiptHistory>, (StatusCode, &'static str)> {
+    let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
+    let window = query.window.as_deref().unwrap_or("24h");
+    let bucket = query.bucket.as_deref().unwrap_or("hour");
+    let stuck_after_seconds = query
+        .stuck_after_seconds
+        .unwrap_or(DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS);
+    if !matches!(window, "24h" | "7d" | "30d")
+        || !matches!(bucket, "hour" | "day")
+        || !(30..=86_400).contains(&stuck_after_seconds)
+    {
+        return Err(ApiError::BadRequest.response());
+    }
+
+    let history = if let Some(database_connection) = state.database_connection.clone() {
+        let tenant_for_query = tenant_id.clone();
+        tokio::task::spawn_blocking(move || {
+            let connection = database_connection.lock().map_err(|_| {
+                std::io::Error::other("collector storage connection lock poisoned")
+            })?;
+            storage::operation_receipt_history(
+                &connection,
+                &tenant_for_query,
+                window,
+                bucket,
+                stuck_after_seconds,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector durable metrics history task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector durable metrics history query failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else if let Some(database_path) = state.database_path.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let window = window.to_owned();
+        let bucket = bucket.to_owned();
+        tokio::task::spawn_blocking(move || {
+            storage::operation_receipt_history_from_path(
+                database_path.as_ref(),
+                &tenant_for_query,
+                &window,
+                &bucket,
+                stuck_after_seconds,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector durable metrics history task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector durable metrics history query failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else {
+        return Err(ApiError::Unavailable.response());
+    };
+
+    Ok(Json(history))
 }
 
 fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
