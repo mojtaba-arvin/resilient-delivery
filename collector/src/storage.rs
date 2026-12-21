@@ -853,7 +853,10 @@ fn temporary_path(destination: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Observation, OperationReceipt, Outcome, ReceiptStatus, ReceiptUpdateOutcome};
+    use crate::{
+        FailureCategory, Observation, OperationReceipt, Outcome, ReceiptFailure, ReceiptStatus,
+        ReceiptUpdateOutcome,
+    };
     use std::{
         env,
         process::Command,
@@ -1682,9 +1685,114 @@ mod tests {
         assert_eq!(metrics.operations_delivered, 1);
         assert_eq!(metrics.operation_retries_total, 1);
         assert!(metrics.oldest_active_operation_age_seconds > 0);
+        assert!(metrics.oldest_queued_age_seconds > 0);
+        assert!(metrics.worker_lag_seconds > 0);
+        assert_eq!(metrics.stuck_operations_total, 3);
         let other_tenant = operation_receipt_metrics(&connection, "tenant-b").unwrap();
         assert_eq!(other_tenant.operations_total, 0);
         assert_eq!(other_tenant.operation_retries_total, 0);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn durable_receipt_history_is_bucketed_tenant_scoped_and_privacy_minimized() {
+        let directory = test_dir();
+        let database = directory.join("receipt-history.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        let mut delivered = sample_operation_receipt("tenant-a", "history-delivered");
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 2;
+        delivered.status = ReceiptStatus::Attempted;
+        delivered.attempt_count = 1;
+        delivered.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 3;
+        delivered.status = ReceiptStatus::Attempted;
+        delivered.attempt_count = 2;
+        delivered.retry_count = 1;
+        delivered.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 4;
+        delivered.status = ReceiptStatus::Delivered;
+        delivered.updated_at = "2026-12-17T00:00:03Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        connection
+            .execute(
+                "UPDATE operation_receipt_revisions
+                 SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '3 hours'
+                 WHERE tenant_id = ? AND operation_id = ?",
+                params!["tenant-a", "history-delivered"],
+            )
+            .unwrap();
+
+        let mut failed = sample_operation_receipt("tenant-a", "history-failed");
+        append_operation_receipt(&mut connection, "tenant-a", &failed).unwrap();
+        failed.revision = 2;
+        failed.status = ReceiptStatus::Attempted;
+        failed.attempt_count = 1;
+        failed.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &failed).unwrap();
+        failed.revision = 3;
+        failed.status = ReceiptStatus::Failed;
+        failed.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        failed.failure = Some(ReceiptFailure {
+            category: FailureCategory::Consumer,
+            code: "DESTINATION_REJECTED".to_owned(),
+        });
+        append_operation_receipt(&mut connection, "tenant-a", &failed).unwrap();
+        connection
+            .execute(
+                "UPDATE operation_receipt_revisions
+                 SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '1 hour'
+                 WHERE tenant_id = ? AND operation_id = ?",
+                params!["tenant-a", "history-failed"],
+            )
+            .unwrap();
+
+        let queued = sample_operation_receipt("tenant-a", "history-queued");
+        append_operation_receipt(&mut connection, "tenant-a", &queued).unwrap();
+
+        let history =
+            operation_receipt_history(&connection, "tenant-a", "24h", "hour", 300).unwrap();
+        assert_eq!(history.window, "24h");
+        assert_eq!(history.bucket, "hour");
+        assert_eq!(history.stuck_after_seconds, 300);
+        assert_eq!(history.series.len(), 3);
+        assert_eq!(history.series.iter().map(|bucket| bucket.operations_created).sum::<u64>(), 3);
+        assert_eq!(history.series.iter().map(|bucket| bucket.attempts).sum::<u64>(), 3);
+        assert_eq!(history.series.iter().map(|bucket| bucket.operations_delivered).sum::<u64>(), 1);
+        assert_eq!(history.series.iter().map(|bucket| bucket.operations_failed).sum::<u64>(), 1);
+        assert_eq!(history.series.iter().map(|bucket| bucket.retries_total).sum::<u64>(), 1);
+        assert!(history.series.iter().any(|bucket| {
+            bucket.average_delivery_latency_seconds.is_some_and(|seconds| seconds >= 3.0)
+        }));
+        assert_eq!(
+            history.failure_distribution,
+            vec![OperationFailureDistribution {
+                category: "consumer".to_owned(),
+                total: 1,
+            }]
+        );
+        assert!(history.oldest_queued_age_seconds > 0);
+        assert_eq!(history.stuck_operations_total, 1);
+        assert_eq!(history.worker_lag_seconds, 0);
+
+        let other_tenant =
+            operation_receipt_history(&connection, "tenant-b", "24h", "hour", 300).unwrap();
+        assert!(other_tenant.series.is_empty());
+        assert!(other_tenant.failure_distribution.is_empty());
+        assert_eq!(other_tenant.stuck_operations_total, 0);
+        assert!(operation_receipt_history(&connection, "tenant-a", "90d", "hour", 300).is_err());
+        assert!(operation_receipt_history(&connection, "tenant-a", "24h", "minute", 300).is_err());
+        assert!(operation_receipt_history(&connection, "tenant-a", "24h", "hour", 1).is_err());
+
+        let serialized = serde_json::to_string(&history).unwrap();
+        assert!(!serialized.contains("operation_id"));
+        assert!(!serialized.contains("payload"));
+        assert!(!serialized.contains("destination_ref"));
 
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
