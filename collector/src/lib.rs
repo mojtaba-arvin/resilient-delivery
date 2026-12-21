@@ -534,18 +534,36 @@ async fn ingest(
     }
     let event_count = batch.events.len() as u64;
 
-    let traceparent = headers
+    let traceparent = match headers
         .get("traceparent")
         .map(|value| value.to_str().map(str::to_owned))
         .transpose()
-        .map_err(|_| ApiError::BadRequest.response())?;
-    let tracestate = headers
+    {
+        Ok(value) => value,
+        Err(_) => {
+            metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::BadRequest.response());
+        }
+    };
+    let tracestate = match headers
         .get("tracestate")
         .map(|value| value.to_str().map(str::to_owned))
         .transpose()
-        .map_err(|_| ApiError::BadRequest.response())?;
-    let trace_context = parse_trace_context(traceparent.as_deref(), tracestate.as_deref())
-        .map_err(|_| ApiError::BadRequest.response())?;
+    {
+        Ok(value) => value,
+        Err(_) => {
+            metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::BadRequest.response());
+        }
+    };
+    let trace_context =
+        match parse_trace_context(traceparent.as_deref(), tracestate.as_deref()) {
+            Ok(context) => context,
+            Err(_) => {
+                metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+                return Err(ApiError::BadRequest.response());
+            }
+        };
 
     let idempotency = match headers.get("idempotency-key") {
         None => None,
