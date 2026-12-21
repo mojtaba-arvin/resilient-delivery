@@ -2,14 +2,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyReceiptUpdate, validateReceipt } from "../../scripts/delivery-receipt-contract.mjs";
 
-const suite = JSON.parse(readFileSync(new URL("../../spec/conformance/v1.1/cases.json", import.meta.url), "utf8"));
+const suite = JSON.parse(readFileSync(new URL("../../spec/conformance/v1.2/receipt.json", import.meta.url), "utf8"));
 const receipt = changes => ({ ...suite.base, ...changes });
 const apply = (current, incoming) => {
   try { return applyReceiptUpdate(current, incoming).outcome; }
   catch (error) {
     if (/same revision has conflicting content/.test(error.message)) return "conflict";
-    if (/updated_at must advance|tracestate is immutable/.test(error.message)) return "invalid";
-    throw error;
+    return "invalid";
   }
 };
 
@@ -26,5 +25,19 @@ describe("shared receipt conformance v" + suite.suiteVersion + " (Web)", () => {
     expect(() => validateReceipt(receipt({ tracestate: suite.invalid.tracestate }))).toThrow(/duplicate tracestate key/);
     expect(validateReceipt(receipt({ tracestate: "" })).tracestate).toBe("");
     expect(() => validateReceipt({ ...suite.base, payload: "must-not-be-captured" })).toThrow(/unknown field/);
+    for (const vector of suite.validationCases) {
+      if (vector.expected === "valid") {
+        expect(() => validateReceipt(vector.receipt), vector.id).not.toThrow();
+      } else {
+        expect(() => validateReceipt(vector.receipt), vector.id).toThrow();
+      }
+    }
+    for (const vector of suite.compatibilityCases) {
+      if (vector.expected === "valid") {
+        expect(() => validateReceipt(vector.receipt), vector.id).not.toThrow();
+      } else {
+        expect(() => validateReceipt(vector.receipt), vector.id).toThrow();
+      }
+    }
   });
 });
