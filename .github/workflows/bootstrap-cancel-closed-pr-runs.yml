@@ -6,6 +6,7 @@ on:
 
 permissions:
   actions: write
+  contents: read
   pull-requests: read
 
 jobs:
@@ -14,32 +15,112 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Check out trusted base-branch cancellation policy
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
       - name: Cancel queued and running workflows for this closed PR
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
         with:
           script: |
+            const { selectObsoleteRuns } = require(`${process.env.GITHUB_WORKSPACE}/scripts/cancel-closed-pr-runs.cjs`);
             const pullNumber = context.issue.number;
-            const active = new Set(["queued", "in_progress", "waiting", "pending"]);
+            const headRef = context.payload.pull_request.head.ref;
+            const headSha = context.payload.pull_request.head.sha;
+            if (!headRef || !headSha) {
+              core.notice(`Skipping cancellation for PR #${pullNumber}: close event has no exact head ref/SHA.`);
+              return;
+            }
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            async function getLivePullState() {
+              const current = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              });
+              const openPulls = await github.paginate(
+                github.rest.pulls.list,
+                {
+                  owner,
+                  repo,
+                  state: "open",
+                  head: `${owner}:${headRef}`,
+                  per_page: 100,
+                },
+              );
+              return { currentPullRequest: current.data, openPullRequests: openPulls };
+            }
+
+            const initialState = await getLivePullState();
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRunsForRepo,
               {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
+                owner,
+                repo,
                 event: "pull_request",
+                branch: headRef,
                 per_page: 100,
               },
             );
-            const obsolete = runs.filter((run) =>
-              run.id !== context.runId &&
-              active.has(run.status) &&
-              (run.pull_requests || []).some((pull) => pull.number === pullNumber)
-            );
-            for (const run of obsolete) {
-              await github.rest.actions.cancelWorkflowRun({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                run_id: run.id,
-              });
-              core.info(`Cancelled run ${run.id} (${run.name}) for closed PR #${pullNumber}`);
+
+            const selection = selectObsoleteRuns({
+              ...initialState,
+              runs,
+              headRef,
+              headSha,
+              currentRunId: context.runId,
+            });
+            if (selection.runs.length === 0) {
+              core.notice(selection.reason);
+              return;
             }
-            core.notice(`Cancelled ${obsolete.length} active validation run(s) for closed PR #${pullNumber}`);
+
+            let cancelled = 0;
+            for (const candidate of selection.runs) {
+              // Re-check the PR and the run immediately before cancellation. A
+              // delayed close event must never cancel validation after reopen
+              // or after the branch has advanced to a different commit.
+              const liveState = await getLivePullState();
+              const liveSelection = selectObsoleteRuns({
+                ...liveState,
+                runs: [candidate],
+                headRef,
+                headSha,
+                currentRunId: context.runId,
+              });
+              if (liveSelection.runs.length === 0) {
+                core.info(`Skipped run ${candidate.id}: ${liveSelection.reason}`);
+                continue;
+              }
+
+              const liveRun = await github.rest.actions.getWorkflowRun({
+                owner,
+                repo,
+                run_id: candidate.id,
+              });
+              const runSelection = selectObsoleteRuns({
+                ...liveState,
+                runs: [liveRun.data],
+                headRef,
+                headSha,
+                currentRunId: context.runId,
+              });
+              if (runSelection.runs.length === 0) {
+                core.info(`Skipped run ${candidate.id}: run is no longer active on the exact closed head.`);
+                continue;
+              }
+
+              await github.rest.actions.cancelWorkflowRun({
+                owner,
+                repo,
+                run_id: candidate.id,
+              });
+              cancelled += 1;
+              core.info(`Cancelled run ${candidate.id} (${candidate.name}) for closed PR #${pullNumber} at ${headSha}`);
+            }
+
+            core.notice(`Cancelled ${cancelled} active validation run(s) for closed PR #${pullNumber} at exact head ${headSha}`);
