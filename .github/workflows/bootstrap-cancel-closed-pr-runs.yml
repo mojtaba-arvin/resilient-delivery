@@ -25,10 +25,14 @@ jobs:
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
         with:
           script: |
-            const { selectObsoleteRuns } = require("./scripts/cancel-closed-pr-runs.cjs");
+            const { selectObsoleteRuns } = require(`${process.env.GITHUB_WORKSPACE}/scripts/cancel-closed-pr-runs.cjs`);
             const pullNumber = context.issue.number;
             const headRef = context.payload.pull_request.head.ref;
             const headSha = context.payload.pull_request.head.sha;
+            if (!headRef || !headSha) {
+              core.notice(`Skipping cancellation for PR #${pullNumber}: close event has no exact head ref/SHA.`);
+              return;
+            }
             const owner = context.repo.owner;
             const repo = context.repo.repo;
 
