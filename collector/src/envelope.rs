@@ -104,6 +104,10 @@ impl StaticKeyring {
     pub fn len(&self) -> usize {
         self.keys.len()
     }
+
+    pub fn has_active_key(&self) -> bool {
+        self.keys.values().any(|key| !key.revoked)
+    }
 }
 
 impl VerificationKeyProvider for StaticKeyring {
