@@ -409,7 +409,12 @@ impl OperationReceipt {
 
         let created_at = parse_timestamp(&self.created_at, "created_at")?;
         let updated_at = parse_timestamp(&self.updated_at, "updated_at")?;
-        parse_timestamp(&self.expires_at, "expires_at")?;
+        let expires_at = parse_timestamp(&self.expires_at, "expires_at")?;
+        if expires_at <= created_at {
+            return Err(ReceiptError::Invalid(
+                "expires_at must follow created_at".to_owned(),
+            ));
+        }
         if updated_at < created_at {
             return Err(ReceiptError::Invalid(
                 "updated_at precedes created_at".to_owned(),
@@ -769,6 +774,34 @@ mod tests {
             "2026-12-17T00:00:03Z",
         );
         assert_eq!(delivered.apply_update(&later), Err(ReceiptError::Conflict));
+    }
+
+    #[test]
+    fn expiry_must_follow_operation_creation() {
+        let mut receipt = queued();
+        receipt.expires_at = "2026-12-16T23:59:59Z".to_owned();
+        assert!(matches!(
+            receipt.validate(),
+            Err(ReceiptError::Invalid(message)) if message == "expires_at must follow created_at"
+        ));
+    }
+
+    #[test]
+    fn collector_matches_shared_v12_receipt_validation_and_compatibility_vectors() {
+        let suite: serde_json::Value =
+            serde_json::from_str(include_str!("../../spec/conformance/v1.2/receipt.json"))
+                .unwrap();
+        for group in ["validationCases", "compatibilityCases"] {
+            for vector in suite[group].as_array().unwrap() {
+                let id = vector["id"].as_str().unwrap();
+                let expected_valid = vector["expected"] == "valid";
+                let parsed = serde_json::from_value::<OperationReceipt>(vector["receipt"].clone());
+                let actual_valid = parsed
+                    .map(|receipt| receipt.validate().is_ok())
+                    .unwrap_or(false);
+                assert_eq!(actual_valid, expected_valid, "{group}: {id}");
+            }
+        }
     }
 
     #[test]
