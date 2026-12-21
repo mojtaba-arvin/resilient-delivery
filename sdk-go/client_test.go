@@ -293,11 +293,11 @@ func TestRejectsRequestOriginEscape(t *testing.T) {
 type transportConformanceSuite struct {
 	SuiteVersion string `json:"suiteVersion"`
 	Transport struct {
-		Attempts int `json:"attempts"`
-		SuccessStatus int `json:"successStatus"`
-		IdempotencyKey string `json:"idempotencyKey"`
-		RetryableHTTPStatuses []int `json:"retryableHttpStatuses"`
-		TerminalHTTPStatuses []int `json:"terminalHttpStatuses"`
+		Attempts              int    `json:"attempts"`
+		SuccessStatus         int    `json:"successStatus"`
+		IdempotencyKey        string `json:"idempotencyKey"`
+		RetryableHTTPStatuses []int  `json:"retryableHttpStatuses"`
+		TerminalHTTPStatuses  []int  `json:"terminalHttpStatuses"`
 	} `json:"transport"`
 }
 
@@ -335,12 +335,12 @@ func TestSharedTransportRetryStatusMatrixV12(t *testing.T) {
 			defer fallback.Close()
 
 			client, err := NewClient(ClientOptions{
-				PrimaryOrigin: primary.URL,
+				PrimaryOrigin:   primary.URL,
 				FallbackOrigins: []string{fallback.URL},
-				MaxAttempts: suite.Transport.Attempts,
-				RetryDelay: time.Nanosecond,
-				MaxRetryDelay: time.Nanosecond,
-				Sleep: noSleep,
+				MaxAttempts:     suite.Transport.Attempts,
+				RetryDelay:      time.Nanosecond,
+				MaxRetryDelay:   time.Nanosecond,
+				Sleep:           noSleep,
 			})
 			if err != nil {
 				t.Fatal(err)
