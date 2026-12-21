@@ -1,7 +1,7 @@
 :8080 {
   encode zstd gzip
 
-  handle /metrics {
+  handle /metrics* {
     reverse_proxy collector:8080
   }
 
