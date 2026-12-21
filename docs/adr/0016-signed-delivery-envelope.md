@@ -1,6 +1,6 @@
 # ADR 0016: Signed delivery envelope verification
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-21
 - Issue: #246
 
