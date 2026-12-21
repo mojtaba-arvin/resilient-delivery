@@ -62,6 +62,6 @@ The compatibility report records the candidate PR head, checkout commit, source 
 
 - Additive suite: `spec/conformance/v1.2/receipt.json`; it extends v1.1.0 without changing the receipt schema version.
 - The shared suite adds transition, validation, and compatibility vectors for terminal states, normalized failure reasons, retry/attempt monotonicity, immutable identity and trace context, timestamp/expiry ordering, duplicate/stale/conflicting acknowledgements, and legacy/current schema-v1 receipts.
-- Web and Node consume the shared validation/compatibility vectors through the canonical contract validator. Python and Go now validate the same field, timestamp, failure, trace-context, and transition rules in their adapters.
+- Web and Node consume the shared validation/compatibility vectors through the canonical contract validator. Python and Go now validate the same field, timestamp, failure, trace-context, and transition rules in their adapters. The Rust collector also consumes the shared validation/compatibility vectors and enforces the same expiry ordering.
 - The exact-source compatibility report now binds the v1.2 receipt suite and all four adapter blobs. CI evidence is pending for branch `work/issue-243-execution`; do not mark v1.2.0 verified until the generated report and all runtime jobs pass.
 - This suite is contract compatibility evidence, not proof of durable collector receipt persistence or restart recovery. Those gates remain tracked separately under #247.
