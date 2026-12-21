@@ -230,6 +230,9 @@ pub fn persist_batch_for_tenant_with_context(
     if let Some(correlation_id) = correlation_id {
         validate_correlation_id(correlation_id)?;
     }
+    if let Some(trace_context) = trace_context {
+        trace_context.validate()?;
+    }
     let transaction = connection.transaction()?;
     for event in &batch.events {
         let outcome = match event.outcome {
