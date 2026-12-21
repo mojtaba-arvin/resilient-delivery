@@ -111,3 +111,11 @@ This roadmap distinguishes implemented code, conformance evidence, and publicati
 - DuckDB schema v4 adds a nullable `tracestate` column with an additive v3-to-v4 migration. Legacy receipt JSON without the field remains readable; new receipts persist tracestate in both the JSON record and dedicated column.
 - Collector tests cover valid/invalid tracestate boundaries, old JSON compatibility, v3 migration, tenant-scoped API readback, receipt persistence after database reopen, and atomic recovery at before/after-commit process-crash boundaries.
 - **Issue #247 remains open.** PR [#310](https://github.com/mojtaba-arvin/resilient-delivery/pull/310) adds a candidate v1.2.0 transport retry matrix consumed by Web, Node.js, Python, and Go; exact-head CI is pending. This does not claim production SDK receipt APIs or full lifecycle conformance. Remaining gates include queue/worker restart recovery, deterministic network/storage fault injection, timeout and queue-saturation/storage-failure coverage, real-collector receipt persistence and idempotent replay after restart, previous/current schema compatibility, and production trace-context propagation through every transport/worker boundary.
+
+
+## Receipt compatibility checkpoint — 2026-12-21
+
+- Issue #243 is being advanced on branch `work/issue-243-execution`, based on the active #247 transport-conformance branch. The additive v1.2.0 receipt suite is `spec/conformance/v1.2/receipt.json`; it extends v1.1.0 and leaves receipt schema version 1 unchanged.
+- All four adapters now consume shared transition, validation, and compatibility vectors. The suite explicitly covers legacy schema-v1 receipts without trace context, current receipts with traceparent/tracestate, normalized permanent failures, expiry ordering, terminal-state behavior, retries, immutable identity/context, duplicate/stale/conflicting acknowledgements, and unknown-field/privacy rejection.
+- The cross-SDK report binds the exact v1.2 receipt suite blob and adapter source blobs. CI has not yet verified this branch; keep #243 open until Web/Node/Python/Go jobs and the exact-source report pass.
+- After #243 passes, continue #244 observability/correlation acceptance; do not conflate contract vectors with production receipt persistence or #247 crash/restart evidence.
