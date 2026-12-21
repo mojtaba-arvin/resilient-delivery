@@ -556,7 +556,7 @@ async fn ingest(
             return Err(ApiError::BadRequest.response());
         }
     };
-    let payload_digest: [u8; 32] = Sha256::digest(&body).into();
+    let payload_digest = format!("{:x}", Sha256::digest(&body));
     enqueue_batch(state, tenant_id, headers, batch, payload_digest, metrics).await
 }
 
@@ -599,7 +599,7 @@ async fn ingest_signed(
             return Err(ApiError::InvalidSignature.response());
         }
     };
-    let payload_digest: [u8; 32] = Sha256::digest(&verified.canonical_bytes).into();
+    let payload_digest = format!("{:x}", Sha256::digest(&verified.canonical_bytes));
     enqueue_batch(
         state,
         tenant_id,
@@ -616,7 +616,7 @@ async fn enqueue_batch(
     tenant_id: String,
     headers: HeaderMap,
     batch: TelemetryBatch,
-    payload_digest: [u8; 32],
+    payload_digest: String,
     metrics: Arc<CollectorMetrics>,
 ) -> Result<StatusCode, (StatusCode, &'static str)> {
     if batch.validate().is_err() {
@@ -637,7 +637,7 @@ async fn enqueue_batch(
             {
                 return Err(ApiError::BadRequest.response());
             }
-            let digest = format!("{payload_digest:x}");
+            let digest = payload_digest.clone();
             // Scope receipt keys to the authenticated tenant so two tenants
             // can safely choose the same client-generated idempotency key.
             let scoped_key = format!("{tenant_id}:{key}");
