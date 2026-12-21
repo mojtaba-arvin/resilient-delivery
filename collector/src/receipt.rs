@@ -163,6 +163,16 @@ fn valid_identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(byte))
 }
 
+pub fn validate_correlation_id(value: &str) -> Result<(), ReceiptError> {
+    if valid_identifier(value) {
+        Ok(())
+    } else {
+        Err(ReceiptError::Invalid(
+            "correlation_id is invalid".to_owned(),
+        ))
+    }
+}
+
 fn valid_tenant_id(value: &str) -> bool {
     let bytes = value.as_bytes();
     !bytes.is_empty()
