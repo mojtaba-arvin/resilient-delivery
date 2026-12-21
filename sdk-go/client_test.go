@@ -295,6 +295,7 @@ type transportConformanceSuite struct {
 	Transport struct {
 		Attempts int `json:"attempts"`
 		SuccessStatus int `json:"successStatus"`
+		IdempotencyKey string `json:"idempotencyKey"`
 		RetryableHTTPStatuses []int `json:"retryableHttpStatuses"`
 		TerminalHTTPStatuses []int `json:"terminalHttpStatuses"`
 	} `json:"transport"`
@@ -409,3 +410,50 @@ func TestSharedTransportTerminalStatusesDoNotFailOverV12(t *testing.T) {
 	}
 }
 
+
+func TestSharedIdempotentPostRetryStatusMatrixV12(t *testing.T) {
+	suite := loadTransportConformanceSuite(t)
+	for _, status := range suite.Transport.RetryableHTTPStatuses {
+		t.Run("post_retryable_"+strconv.Itoa(status), func(t *testing.T) {
+			var primaryCalls, fallbackCalls atomic.Int32
+			primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				primaryCalls.Add(1)
+				w.WriteHeader(status)
+			}))
+			defer primary.Close()
+			fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fallbackCalls.Add(1)
+				w.WriteHeader(suite.Transport.SuccessStatus)
+			}))
+			defer fallback.Close()
+
+			client, err := NewClient(ClientOptions{
+				PrimaryOrigin: primary.URL,
+				FallbackOrigins: []string{fallback.URL},
+				MaxAttempts: suite.Transport.Attempts,
+				RetryDelay: time.Nanosecond,
+				MaxRetryDelay: time.Nanosecond,
+				Sleep: noSleep,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req, err := http.NewRequest(http.MethodPost, "/v1/conformance", strings.NewReader("{}"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Idempotency-Key", suite.Transport.IdempotencyKey)
+			response, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != suite.Transport.SuccessStatus {
+				t.Fatalf("POST HTTP %d: got status %d, want %d", status, response.StatusCode, suite.Transport.SuccessStatus)
+			}
+			if primaryCalls.Load() != 1 || fallbackCalls.Load() != 1 {
+				t.Fatalf("POST HTTP %d: primary=%d fallback=%d, want 1/1", status, primaryCalls.Load(), fallbackCalls.Load())
+			}
+		})
+	}
+}
