@@ -6,7 +6,7 @@ const root = process.cwd();
 const specPath = "spec/conformance/v1/cases.json";
 const spec = JSON.parse(readFileSync(resolve(root, specPath), "utf8"));
 const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-const receiptSpecPath = "spec/conformance/v1.1/cases.json";
+const receiptSpecPath = "spec/conformance/v1.2/receipt.json";
 const receiptSpec = JSON.parse(readFileSync(resolve(root, receiptSpecPath), "utf8"));
 const receiptAdapterPaths = {
   web: "sdk-web/test/receipt-conformance.test.ts",
@@ -33,7 +33,7 @@ const receiptSuite = {
   ])),
   selectedCases: Object.fromEntries(Object.keys(receiptAdapterPaths).map(runtime => [
     runtime,
-    receiptSpec.cases.map(testCase => testCase.id),
+    [...receiptSpec.cases, ...receiptSpec.validationCases, ...receiptSpec.compatibilityCases].map(testCase => testCase.id),
   ])),
 };
 const sourcePaths = {

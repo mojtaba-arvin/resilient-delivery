@@ -1,0 +1,1219 @@
+{
+  "schemaVersion": 1,
+  "suiteVersion": "1.2.0",
+  "contract": "delivery-operation-receipt-v1",
+  "extends": "../v1.1/cases.json",
+  "base": {
+    "schema_version": 1,
+    "revision": 1,
+    "operation_id": "op-conformance-01",
+    "tenant_id": "tenant-a",
+    "producer_id": "checkout",
+    "consumer_id": "orders",
+    "destination_ref": "orders-primary",
+    "status": "queued",
+    "created_at": "2026-12-17T00:00:00Z",
+    "updated_at": "2026-12-17T00:00:00Z",
+    "expires_at": "2026-12-18T00:00:00Z",
+    "attempt_count": 0,
+    "retry_count": 0,
+    "correlation_id": "checkout-req-01",
+    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+  },
+  "cases": [
+    {
+      "id": "receipt.first_attempt",
+      "current": {
+        "status": "queued",
+        "revision": 1,
+        "attempt_count": 0,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:00Z"
+      },
+      "incoming": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "expected": "applied"
+    },
+    {
+      "id": "receipt.retry",
+      "current": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "incoming": {
+        "status": "attempted",
+        "revision": 3,
+        "attempt_count": 2,
+        "retry_count": 1,
+        "updated_at": "2026-12-17T00:00:02Z"
+      },
+      "expected": "applied"
+    },
+    {
+      "id": "receipt.accepted_to_delivered",
+      "current": {
+        "status": "accepted",
+        "revision": 3,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:02Z"
+      },
+      "incoming": {
+        "status": "delivered",
+        "revision": 4,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:03Z"
+      },
+      "expected": "applied"
+    },
+    {
+      "id": "receipt.expiry",
+      "current": {
+        "status": "queued",
+        "revision": 1,
+        "attempt_count": 0,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:00Z"
+      },
+      "incoming": {
+        "status": "expired",
+        "revision": 2,
+        "attempt_count": 0,
+        "retry_count": 0,
+        "updated_at": "2026-12-18T00:00:01Z"
+      },
+      "expected": "applied"
+    },
+    {
+      "id": "receipt.duplicate",
+      "current": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "incoming": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "expected": "duplicate"
+    },
+    {
+      "id": "receipt.stale",
+      "current": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "incoming": {
+        "status": "queued",
+        "revision": 1,
+        "attempt_count": 0,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:00Z"
+      },
+      "expected": "stale"
+    },
+    {
+      "id": "receipt.conflict",
+      "current": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "incoming": {
+        "status": "accepted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "expected": "conflict"
+    },
+    {
+      "id": "receipt.non_monotonic_time",
+      "current": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "incoming": {
+        "status": "accepted",
+        "revision": 3,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.tracestate_immutable",
+      "current": {
+        "status": "attempted",
+        "revision": 2,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:01Z"
+      },
+      "incoming": {
+        "status": "accepted",
+        "revision": 3,
+        "attempt_count": 1,
+        "retry_count": 0,
+        "updated_at": "2026-12-17T00:00:02Z",
+        "tracestate": "rojo=changed"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.terminal.delivered",
+      "current": {
+        "schema_version": 1,
+        "revision": 4,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "delivered",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:03Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 5,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "failed",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:04Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "failure": {
+          "category": "consumer",
+          "code": "DESTINATION_REJECTED"
+        }
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.terminal.failed",
+      "current": {
+        "schema_version": 1,
+        "revision": 3,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "failed",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:02Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "failure": {
+          "category": "consumer",
+          "code": "DESTINATION_REJECTED"
+        }
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 4,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "attempted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:03Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 2,
+        "retry_count": 1,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "failure": {
+          "category": "consumer",
+          "code": "DESTINATION_REJECTED"
+        }
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.terminal.expired",
+      "current": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "expired",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-18T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 3,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "delivered",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-18T00:00:02Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.transition.queued-to-accepted",
+      "current": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "accepted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.transition.accepted-to-attempted",
+      "current": {
+        "schema_version": 1,
+        "revision": 3,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "accepted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:02Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 4,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "attempted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:03Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 2,
+        "retry_count": 1,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.retry.retry-count-not-advanced",
+      "current": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "attempted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 3,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "attempted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:02Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 2,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.revision.gap",
+      "current": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "attempted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 4,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "accepted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:03Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.identity.operation-id-immutable",
+      "current": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-other",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "attempted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.identity.traceparent-immutable",
+      "current": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "attempted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-11111111111111111111111111111111-2222222222222222-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.timestamp.updated-at-must-advance",
+      "current": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "attempted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "incoming": {
+        "schema_version": 1,
+        "revision": 3,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "accepted",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    }
+  ],
+  "validationCases": [
+    {
+      "id": "receipt.valid.legacy-v1-no-trace-context",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01"
+      },
+      "expected": "valid"
+    },
+    {
+      "id": "receipt.valid.current-v1-with-trace-context",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "valid"
+    },
+    {
+      "id": "receipt.valid.failed-normalized-reason",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "failed",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "failure": {
+          "category": "consumer",
+          "code": "DESTINATION_REJECTED"
+        }
+      },
+      "expected": "valid"
+    },
+    {
+      "id": "receipt.valid.expired-without-attempt",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "expired",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-18T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "valid"
+    },
+    {
+      "id": "receipt.valid.trace-flags-ff",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-ff",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "valid"
+    },
+    {
+      "id": "receipt.invalid.schema-version",
+      "receipt": {
+        "schema_version": 2,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.missing-operation-id",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.unknown-status",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "processed",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.malformed-updated-at",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "not-a-date",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.updated-before-created",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-16T23:59:59Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.expiry-before-created",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-16T23:59:59Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.queued-with-attempts",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.retry-count-exceeds-attempts",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 1,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.failed-missing-reason",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "failed",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.failed-category",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "failed",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "failure": {
+          "category": "misc",
+          "code": "DESTINATION_REJECTED"
+        }
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.failed-code",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "failed",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "failure": {
+          "category": "consumer",
+          "code": "bad-code"
+        }
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.failed-extra-field",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 2,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "failed",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:01Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 1,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "failure": {
+          "category": "consumer",
+          "code": "DESTINATION_REJECTED",
+          "message": "raw exception"
+        }
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.nonfailed-has-failure",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "failure": {
+          "category": "consumer",
+          "code": "DESTINATION_REJECTED"
+        }
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.correlation-id",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "not a valid id",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.traceparent",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-00000000000000000000000000000000-0000000000000000-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.tracestate-without-traceparent",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.duplicate-tracestate-key",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "vendor=one,vendor=two"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "receipt.invalid.unknown-field",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key",
+        "payload": "must-not-be-captured"
+      },
+      "expected": "invalid"
+    }
+  ],
+  "compatibilityCases": [
+    {
+      "id": "compat.v1.legacy-without-trace-context",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01"
+      },
+      "expected": "valid"
+    },
+    {
+      "id": "compat.v1.current-with-trace-context",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "valid"
+    },
+    {
+      "id": "compat.v1.empty-tracestate",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": ""
+      },
+      "expected": "valid"
+    },
+    {
+      "id": "compat.v1.tracestate-requires-traceparent",
+      "receipt": {
+        "schema_version": 1,
+        "revision": 1,
+        "operation_id": "op-conformance-01",
+        "tenant_id": "tenant-a",
+        "producer_id": "checkout",
+        "consumer_id": "orders",
+        "destination_ref": "orders-primary",
+        "status": "queued",
+        "created_at": "2026-12-17T00:00:00Z",
+        "updated_at": "2026-12-17T00:00:00Z",
+        "expires_at": "2026-12-18T00:00:00Z",
+        "attempt_count": 0,
+        "retry_count": 0,
+        "correlation_id": "checkout-req-01",
+        "tracestate": "congo=t61rcWkgMzE,rojo=00f067aa0ba902b7,tenant@system=opaque-value,2vendor=level-two-key"
+      },
+      "expected": "invalid"
+    }
+  ],
+  "invalid": {
+    "traceparent": "00-00000000000000000000000000000000-0000000000000000-01",
+    "unknownField": "payload",
+    "tracestate": "vendor=one,vendor=two"
+  }
+}

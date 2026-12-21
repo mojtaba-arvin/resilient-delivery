@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "suiteVersion": "1.2.0",
+  "extends": "../v1.1/cases.json",
+  "transport": {
+    "attempts": 2,
+    "successStatus": 200,
+    "idempotencyKey": "conformance-replay-1",
+    "retryableHttpStatuses": [408, 425, 429, 500, 502, 503, 504],
+    "terminalHttpStatuses": [400, 401, 403, 404, 409]
+  }
+}

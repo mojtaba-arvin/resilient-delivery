@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createResilientClient } from "./index.mjs";
+
+const transportSuite = JSON.parse(readFileSync(new URL("../spec/conformance/v1.2/transport.json", import.meta.url), "utf8"));
 
 test("fails over across only explicitly configured origins", async () => {
   const seen = [];
@@ -103,4 +106,69 @@ test("rejects empty idempotency keys before unsafe retry", async () => {
     body: "{}",
   }), /Idempotency-Key/);
   assert.equal(calls, 0);
+});
+
+test("uses the shared v1.2 retryable HTTP status matrix", async () => {
+  for (const status of transportSuite.transport.retryableHttpStatuses) {
+    const seen = [];
+    const client = createResilientClient({
+      primaryOrigin: "https://primary.example.test",
+      fallbackOrigins: ["https://backup.example.test"],
+      maxAttempts: transportSuite.transport.attempts,
+      fetch: async url => {
+        seen.push(new URL(url).origin);
+        return new Response(null, {
+          status: seen.length === 1 ? status : transportSuite.transport.successStatus,
+        });
+      },
+      timeoutMs: 500,
+    });
+    const response = await client("/v1/conformance");
+    assert.equal(response.status, transportSuite.transport.successStatus, `HTTP ${status}`);
+    assert.deepEqual(seen, ["https://primary.example.test", "https://backup.example.test"], `HTTP ${status} failover`);
+  }
+});
+
+test("does not fail over for shared v1.2 terminal HTTP statuses", async () => {
+  for (const status of transportSuite.transport.terminalHttpStatuses) {
+    const seen = [];
+    const client = createResilientClient({
+      primaryOrigin: "https://primary.example.test",
+      fallbackOrigins: ["https://backup.example.test"],
+      maxAttempts: transportSuite.transport.attempts,
+      fetch: async url => {
+        seen.push(new URL(url).origin);
+        return new Response(null, { status });
+      },
+      timeoutMs: 500,
+    });
+    const response = await client("/v1/conformance");
+    assert.equal(response.status, status, `HTTP ${status}`);
+    assert.deepEqual(seen, ["https://primary.example.test"], `HTTP ${status} terminal`);
+  }
+});
+
+test("replays idempotent POST requests for every shared v1.2 retryable status", async () => {
+  for (const status of transportSuite.transport.retryableHttpStatuses) {
+    const seen = [];
+    const client = createResilientClient({
+      primaryOrigin: "https://primary.example.test",
+      fallbackOrigins: ["https://backup.example.test"],
+      maxAttempts: transportSuite.transport.attempts,
+      fetch: async url => {
+        seen.push(new URL(url).origin);
+        return new Response(null, {
+          status: seen.length === 1 ? status : transportSuite.transport.successStatus,
+        });
+      },
+      timeoutMs: 500,
+    });
+    const response = await client("/v1/conformance", {
+      method: "POST",
+      headers: { "Idempotency-Key": transportSuite.transport.idempotencyKey },
+      body: "{}",
+    });
+    assert.equal(response.status, transportSuite.transport.successStatus, `POST HTTP ${status}`);
+    assert.deepEqual(seen, ["https://primary.example.test", "https://backup.example.test"], `POST HTTP ${status} replay`);
+  }
 });
