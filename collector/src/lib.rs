@@ -675,12 +675,7 @@ struct OperationReceiptLookupResponse {
 }
 
 fn valid_lookup_identifier(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value.as_bytes()[0].is_ascii_alphanumeric()
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
+    validate_correlation_id(value).is_ok()
 }
 
 async fn operation_receipts_by_correlation_id(
