@@ -274,6 +274,12 @@ pub struct TraceContext {
     pub tracestate: Option<String>,
 }
 
+impl TraceContext {
+    pub fn validate(&self) -> Result<(), ReceiptError> {
+        parse_trace_context(Some(&self.traceparent), self.tracestate.as_deref()).map(|_| ())
+    }
+}
+
 pub fn parse_trace_context(
     traceparent: Option<&str>,
     tracestate: Option<&str>,
