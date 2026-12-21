@@ -119,3 +119,9 @@ This roadmap distinguishes implemented code, conformance evidence, and publicati
 - All four SDK adapters now consume shared transition, validation, and compatibility vectors; the Rust collector validates the same v1.2 validation/compatibility vectors. The suite explicitly covers legacy schema-v1 receipts without trace context, current receipts with traceparent/tracestate, normalized permanent failures, expiry ordering, terminal-state behavior, retries, immutable identity/context, duplicate/stale/conflicting acknowledgements, and unknown-field/privacy rejection.
 - The cross-SDK report binds the exact v1.2 receipt suite blob and adapter source blobs. CI has not yet verified this branch; keep #243 open until Web/Node/Python/Go jobs and the exact-source report pass.
 - After #243 passes, continue #244 observability/correlation acceptance; do not conflate contract vectors with production receipt persistence or #247 crash/restart evidence.
+
+## Signed delivery envelope and credential overlap — Issue #246
+
+- The signed-delivery security slice verifies tenant-bound Ed25519 envelopes before queue admission, uses a replaceable verification-key-provider interface, and covers key overlap, rotation, revocation, and failure-closed behavior. Signed ingress can reject unsigned telemetry when enabled.
+- The canonical v1 binary signing frame is specified in `spec/delivery-envelope-v1.md`; the static keyring is not a KMS/HSM integration.
+- Remaining #246 scope includes producer-side SDK signing callbacks, at-rest encryption and backup-key custody, a durable append-only audit trail, replay windows beyond existing idempotency/retention, and consumer/destination authorization.

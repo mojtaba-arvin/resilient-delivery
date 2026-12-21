@@ -9,32 +9,41 @@ Trust boundaries:
 2. Browser SDK to the telemetry collector.
 3. OTLP gateway to the JSON adapter and collector.
 4. Collector process to local DuckDB and Parquet storage.
-5. Operator to deployment secrets, backups, and policy-signing keys.
+5. Operator to deployment secrets, backups, policy-signing keys, and producer delivery-signing keys.
 
 ## Threats and controls
 
 | Threat | Existing control | Remaining validation |
 |---|---|---|
 | Credential disclosure | Bearer values are hashed before collector storage; adapter does not log payloads | Secret scanning and deployment secret rotation |
-| Replay / duplicate batches | Transactional receipts scoped by token digest and idempotency key | Live-process concurrent replay and SIGKILL/restart recovery are covered by integration tests; continue exercising storage-failure paths |
+| Replay / duplicate batches | Tenant-scoped transactional idempotency; signed envelope canonical digest is stable across key rotation | General bounded replay windows and expiry beyond the existing idempotency/retention contract remain open |
 | Payload abuse | 64 KiB body limit, 100-event limit, strict schema | Sustained load and queue saturation tests |
 | Queue exhaustion | Bounded Tokio queue and 503 backpressure | Fault-lab recovery test |
-| Policy tampering | Ed25519 verification and monotonic version store | Key compromise and rotation drill |
+| Policy tampering | Ed25519 verification and monotonic version store | Key compromise and policy-signing rotation drill |
+| Delivery-message forgery | Ed25519 signed telemetry envelope v1 is verified before rate-limit/queue admission; key IDs are tenant-bound and revoked/unknown keys fail closed | Producer-side SDK signing callbacks, external key custody/KMS, and broader consumer/destination authorization remain open |
 | Container compromise | Non-root, read-only filesystem, dropped capabilities, no-new-privileges | Runtime image scan and host hardening |
-| Network interception | Loopback-only Compose exposure; TLS expected at trusted ingress | Deploy and verify an actual TLS ingress |
+| Network interception | SDKs reject plaintext remote origins (loopback is the explicit development exception); public Caddy TLS ingress rejects the unsigned telemetry route | Deploy and verify an actual TLS ingress and operator-provided signing keyring |
 | Cross-tenant data exposure | Distinct token digests and per-token quotas; idempotency namespace scoped per token | **Shared-storage multi-tenant mode disabled**: production startup rejects more than one distinct tenant ID; multiple credentials for the same stable tenant are permitted only for an operator-managed rotation overlap; use one collector/storage volume per tenant |
 
 ## Tenant-isolation boundary
 
 The production binary fails closed unless credentials resolve to exactly one distinct tenant ID. Multiple bearer tokens may map to that same tenant only to support a planned rotation overlap; credentials for different tenant IDs remain rejected. The library router can be instantiated with multiple tenant identities for isolated tests, but the deployable service does not support shared-storage multi-tenancy. For untrusted tenants, deploy one collector process and storage volume per tenant. Tenant-scoped storage, authorization, and metrics remain future work before shared-storage multi-tenancy can be enabled.
 
+## Signed delivery envelope v1
+
+The collector accepts a versioned Ed25519 envelope at `POST /v1/telemetry/signed-batches`. The bearer token authenticates the tenant; the envelope signature binds the canonical telemetry payload to both that tenant and a configured key ID. Verification occurs before queue admission. Unknown keys, revoked keys, cross-tenant use, invalid signatures, and tampered payloads are rejected without enqueueing.
+
+The canonical bytes are a domain-separated binary frame defined in `spec/delivery-envelope-v1.md`; they do not depend on raw JSON whitespace or property ordering. `COLLECTOR_SIGNING_KEYS` contains public keys only. Multiple key IDs per tenant support overlap, and revocation is enforced by the static keyring at startup. `COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true` disables the unsigned route for direct deployments. The public Caddy TLS profile also denies unsigned telemetry. The loopback-bound host port and internal Compose network retain the unsigned route as an explicit local/trusted-network exception.
+
+The current implementation is a static environment-backed verification provider, not a KMS/HSM integration. The SDKs do not yet expose producer signing callbacks. Producers using public ingress must implement the v1 canonicalization/signing contract. This slice does not complete Issue #246.
+
 ## Operational requirements
 
 - Supply secrets through the deployment secret manager; never commit `.env` files.
-- Terminate TLS at a trusted ingress and restrict ingress to authenticated clients.
+- Terminate TLS at a trusted ingress and restrict ingress to authenticated clients. The public Caddy profile denies unsigned `/v1/telemetry/batches`; remote producers use `/v1/telemetry/signed-batches`.
 - Restrict DuckDB and Parquet volume permissions; encrypt backups at rest.
 - Test restore into a clean environment and compare row counts and checksums.
-- Rotate bearer tokens using the same-tenant overlap procedure below; rotate policy signing keys separately with their own verification and rollback controls.
+- Rotate bearer tokens using the same-tenant overlap procedure below; rotate delivery signing keys with `docs/security/delivery-signing-key-rotation.md`; rotate policy signing keys separately with their own verification and rollback controls.
 - Pin production container images by digest and review dependency advisories before release.
 
 ## Release-blocking findings
@@ -57,4 +66,4 @@ The collector permits old and new bearer tokens to map to one stable tenant ID d
 4. Remove the old token from configuration and roll/restart again. Verify the old token receives HTTP 401 and the new token remains valid.
 5. Record completion and revocation in the deployment secret manager/audit system.
 
-This is a manual, bounded overlap: the collector does not hot-reload credentials or enforce an automatic overlap deadline. On migration failure, temporarily restore both same-tenant credentials. Never restore a known-compromised token. This implementation does not supply an immutable in-product audit trail, KMS integration, at-rest encryption, or signing-key rotation.
+This is a manual, bounded overlap: the collector does not hot-reload credentials or enforce an automatic overlap deadline. On migration failure, temporarily restore both same-tenant credentials. Never restore a known-compromised token. This implementation does not supply an immutable in-product audit trail, KMS integration, or at-rest encryption. Delivery signing-key overlap and revocation are now supported by the static keyring and the separate rotation runbook; no dynamic KMS integration is claimed.

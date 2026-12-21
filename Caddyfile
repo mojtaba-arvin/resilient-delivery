@@ -1,4 +1,10 @@
 {$COLLECTOR_DOMAIN} {
   encode zstd gzip
+
+  # Public TLS ingress accepts only signed telemetry envelopes. The unsigned
+  # batch route remains available on the loopback-bound local development port.
+  @unsignedTelemetry path /v1/telemetry/batches
+  respond @unsignedTelemetry "signed_envelope_required" 403
+
   reverse_proxy collector:8080
 }

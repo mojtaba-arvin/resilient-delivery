@@ -1,7 +1,9 @@
 use resilient_delivery_collector::{
     export_parquet_for_tenant, open_store, persist_batch_idempotent_for_tenant,
-    prune_retention_for_tenant, router_with_tenant_credentials_and_limits_and_connection,
-    CommitError, IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
+    prune_retention_for_tenant,
+    router_with_tenant_credentials_and_limits_and_connection_and_signing, CommitError,
+    IdempotencyConflict, SigningKeyConfig, StaticKeyring, TenantCredential,
+    VerificationKeyProvider, DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
     collections::HashSet,
@@ -87,6 +89,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let address: SocketAddr = env::var("COLLECTOR_BIND")
         .unwrap_or_else(|_| "127.0.0.1:8080".to_owned())
         .parse()?;
+
+    let signing_keys_json = env::var("COLLECTOR_SIGNING_KEYS").unwrap_or_else(|_| "[]".to_owned());
+    let signing_key_configs: Vec<SigningKeyConfig> =
+        serde_json::from_str(&signing_keys_json).map_err(|_| {
+            "COLLECTOR_SIGNING_KEYS must be a JSON array of {keyId, tenantId, algorithm, publicKey, revoked?} objects"
+        })?;
+    let signing_keyring = StaticKeyring::from_configs(signing_key_configs)?;
+    let require_signed_envelopes = match env::var("COLLECTOR_REQUIRE_SIGNED_ENVELOPES") {
+        Ok(value) => match value.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" => true,
+            "false" | "0" | "no" => false,
+            _ => return Err("COLLECTOR_REQUIRE_SIGNED_ENVELOPES must be true or false".into()),
+        },
+        Err(_) => false,
+    };
+    if require_signed_envelopes {
+        let configured_tenant = &credentials[0].tenant_id;
+        if !signing_keyring.has_active_key_for_tenant(configured_tenant) {
+            return Err(
+                "COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true requires an active signing public key for the configured tenant"
+                    .into(),
+            );
+        }
+    }
+    let signing_key_provider: Option<Arc<dyn VerificationKeyProvider>> =
+        if signing_keyring.is_empty() {
+            None
+        } else {
+            Some(Arc::new(signing_keyring))
+        };
+
     let database_path = PathBuf::from(
         env::var("COLLECTOR_DATABASE_PATH").unwrap_or_else(|_| "data/collector.duckdb".to_owned()),
     );
@@ -123,12 +156,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     {
         return Err("Collector rate limits are outside their supported range".into());
     }
-    let (app, mut queue) = router_with_tenant_credentials_and_limits_and_connection(
+    let (app, mut queue) = router_with_tenant_credentials_and_limits_and_connection_and_signing(
         &credentials,
         DEFAULT_QUEUE_CAPACITY,
         rate_capacity,
         rate_per_second,
         Some(Arc::clone(&connection)),
+        signing_key_provider,
+        require_signed_envelopes,
     );
     let storage_connection = Arc::clone(&connection);
     let consumer = task::spawn_blocking(move || {
