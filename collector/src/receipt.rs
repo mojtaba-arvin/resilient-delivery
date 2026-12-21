@@ -794,7 +794,7 @@ mod tests {
         for group in ["validationCases", "compatibilityCases"] {
             for vector in suite[group].as_array().unwrap() {
                 let id = vector["id"].as_str().unwrap();
-                let expected_valid = vector["expected"] == "valid";
+                let expected_valid = vector["expected"].as_str() == Some("valid");
                 let parsed = serde_json::from_value::<OperationReceipt>(vector["receipt"].clone());
                 let actual_valid = parsed
                     .map(|receipt| receipt.validate().is_ok())
