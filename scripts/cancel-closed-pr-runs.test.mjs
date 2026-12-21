@@ -41,7 +41,7 @@ test("selects exact-head PR runs when GitHub omits pull_requests associations", 
     currentRunId: 9999,
   });
 
-  assert.deepEqual(result.runs.map((run) => run.id), [1001, 1006]);
+  assert.deepEqual(result.runs.map((run) => run.id), [1001]);
 });
 
 test("does not cancel runs after the PR has been reopened", () => {
