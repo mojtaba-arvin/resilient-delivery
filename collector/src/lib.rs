@@ -20,8 +20,13 @@ use std::{
 use subtle::ConstantTimeEq;
 use tokio::sync::{mpsc, oneshot};
 
+pub mod envelope;
 pub mod receipt;
 pub mod storage;
+pub use envelope::{
+    canonical_signing_bytes, EnvelopeError, KeyringError, SignatureAlgorithm, SignedEnvelope,
+    SigningKeyConfig, StaticKeyring, VerificationKey, VerificationKeyProvider, VerifiedEnvelope,
+};
 pub use receipt::{
     FailureCategory, OperationReceipt, ReceiptError, ReceiptFailure, ReceiptStatus,
     ReceiptUpdateOutcome,
@@ -68,7 +73,7 @@ pub struct TelemetryBatch {
 }
 
 impl TelemetryBatch {
-    fn validate(&self) -> Result<(), ApiError> {
+    pub(crate) fn validate(&self) -> Result<(), ApiError> {
         if self.schema_version != 1
             || self.events.is_empty()
             || self.events.len() > MAX_BATCH_EVENTS
@@ -101,6 +106,9 @@ pub struct TenantCredential {
 pub enum CommitError {
     Storage,
     IdempotencyConflict,
+    SignatureRequired,
+    SigningUnavailable,
+    InvalidSignature,
 }
 
 pub struct QueuedBatch {
@@ -182,6 +190,8 @@ struct AppState {
     rate_per_second: f64,
     database_path: Option<Arc<PathBuf>>,
     database_connection: Option<Arc<Mutex<Connection>>>,
+    signing_key_provider: Option<Arc<dyn VerificationKeyProvider>>,
+    require_signed_envelopes: bool,
 }
 
 impl AppState {
@@ -284,6 +294,9 @@ enum ApiError {
     Unavailable,
     BadRequest,
     IdempotencyConflict,
+    SignatureRequired,
+    SigningUnavailable,
+    InvalidSignature,
 }
 
 impl ApiError {
@@ -294,6 +307,9 @@ impl ApiError {
             Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "storage_unavailable"),
             Self::BadRequest => (StatusCode::BAD_REQUEST, "invalid_batch"),
             Self::IdempotencyConflict => (StatusCode::CONFLICT, "idempotency_conflict"),
+            Self::SignatureRequired => (StatusCode::FORBIDDEN, "signed_envelope_required"),
+            Self::SigningUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "signing_unavailable"),
+            Self::InvalidSignature => (StatusCode::UNAUTHORIZED, "invalid_signature"),
         }
     }
 }
@@ -378,6 +394,8 @@ pub fn router_with_tenant_credentials_and_limits_and_store(
         rate_per_second,
         database_path,
         None,
+        None,
+        false,
     )
 }
 
@@ -395,6 +413,29 @@ pub fn router_with_tenant_credentials_and_limits_and_connection(
         rate_per_second,
         None,
         database_connection,
+        None,
+        false,
+    )
+}
+
+pub fn router_with_tenant_credentials_and_limits_and_connection_and_signing(
+    credentials: &[TenantCredential],
+    queue_capacity: usize,
+    rate_capacity: f64,
+    rate_per_second: f64,
+    database_connection: Option<Arc<Mutex<Connection>>>,
+    signing_key_provider: Option<Arc<dyn VerificationKeyProvider>>,
+    require_signed_envelopes: bool,
+) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    router_with_tenant_credentials_and_limits_and_database(
+        credentials,
+        queue_capacity,
+        rate_capacity,
+        rate_per_second,
+        None,
+        database_connection,
+        signing_key_provider,
+        require_signed_envelopes,
     )
 }
 
@@ -405,6 +446,8 @@ fn router_with_tenant_credentials_and_limits_and_database(
     rate_per_second: f64,
     database_path: Option<PathBuf>,
     database_connection: Option<Arc<Mutex<Connection>>>,
+    signing_key_provider: Option<Arc<dyn VerificationKeyProvider>>,
+    require_signed_envelopes: bool,
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
     assert!(rate_capacity.is_finite() && (1.0..=1_000_000.0).contains(&rate_capacity));
     assert!(rate_per_second.is_finite() && (0.01..=1_000_000.0).contains(&rate_per_second));
@@ -457,6 +500,8 @@ fn router_with_tenant_credentials_and_limits_and_database(
         sender,
         database_path: database_path.map(Arc::new),
         database_connection,
+        signing_key_provider,
+        require_signed_envelopes,
         limiter: Arc::new(Mutex::new(HashMap::new())),
         metrics: Arc::new(CollectorMetrics::default()),
         tenant_metrics: Arc::new(Mutex::new(HashMap::new())),
@@ -479,6 +524,7 @@ fn router_with_tenant_credentials_and_limits_and_database(
         .route("/metrics", get(metrics))
         .route("/v1/operations/:operation_id", get(operation_receipt))
         .route("/v1/telemetry/batches", post(ingest))
+        .route("/v1/telemetry/signed-batches", post(ingest_signed))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state);
     (app, receiver)
@@ -501,6 +547,9 @@ async fn ingest(
     };
     let metrics = state.metrics_for(&tenant_id);
     metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    if state.require_signed_envelopes {
+        return Err(ApiError::SignatureRequired.response());
+    }
     let batch: TelemetryBatch = match serde_json::from_slice(&body) {
         Ok(batch) => batch,
         Err(_) => {
@@ -510,6 +559,69 @@ async fn ingest(
             return Err(ApiError::BadRequest.response());
         }
     };
+    let payload_digest = format!("{:x}", Sha256::digest(&body));
+    enqueue_batch(state, tenant_id, headers, batch, payload_digest, metrics).await
+}
+
+async fn ingest_signed(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<StatusCode, (StatusCode, &'static str)> {
+    let tenant_id = match authenticate(&state, &headers) {
+        Ok(identity) => identity,
+        Err(error) => {
+            state
+                .metrics
+                .auth_failures_total
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(error.response());
+        }
+    };
+    let metrics = state.metrics_for(&tenant_id);
+    metrics.requests_total.fetch_add(1, Ordering::Relaxed);
+    let Some(key_provider) = state.signing_key_provider.as_ref() else {
+        return Err(ApiError::SigningUnavailable.response());
+    };
+    let envelope: SignedEnvelope = match serde_json::from_slice(&body) {
+        Ok(envelope) => envelope,
+        Err(_) => {
+            metrics
+                .invalid_batches_total
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::BadRequest.response());
+        }
+    };
+    let verified = match envelope.verify(&tenant_id, key_provider.as_ref()) {
+        Ok(verified) => verified,
+        Err(_) => {
+            state
+                .metrics
+                .auth_failures_total
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::InvalidSignature.response());
+        }
+    };
+    let payload_digest = format!("{:x}", Sha256::digest(&verified.canonical_bytes));
+    enqueue_batch(
+        state,
+        tenant_id,
+        headers,
+        verified.payload,
+        payload_digest,
+        metrics,
+    )
+    .await
+}
+
+async fn enqueue_batch(
+    state: AppState,
+    tenant_id: String,
+    headers: HeaderMap,
+    batch: TelemetryBatch,
+    payload_digest: String,
+    metrics: Arc<CollectorMetrics>,
+) -> Result<StatusCode, (StatusCode, &'static str)> {
     if batch.validate().is_err() {
         metrics
             .invalid_batches_total
@@ -528,7 +640,7 @@ async fn ingest(
             {
                 return Err(ApiError::BadRequest.response());
             }
-            let digest = format!("{:x}", Sha256::digest(&body));
+            let digest = payload_digest.clone();
             // Scope receipt keys to the authenticated tenant so two tenants
             // can safely choose the same client-generated idempotency key.
             let scoped_key = format!("{tenant_id}:{key}");
@@ -592,6 +704,18 @@ async fn ingest(
                 .idempotency_conflicts_total
                 .fetch_add(1, Ordering::Relaxed);
             Err(ApiError::IdempotencyConflict.response())
+        }
+        Ok(Err(CommitError::SignatureRequired)) => {
+            metrics.auth_failures_total.fetch_add(1, Ordering::Relaxed);
+            Err(ApiError::SignatureRequired.response())
+        }
+        Ok(Err(CommitError::SigningUnavailable)) => {
+            metrics.storage_errors_total.fetch_add(1, Ordering::Relaxed);
+            Err(ApiError::SigningUnavailable.response())
+        }
+        Ok(Err(CommitError::InvalidSignature)) => {
+            metrics.auth_failures_total.fetch_add(1, Ordering::Relaxed);
+            Err(ApiError::InvalidSignature.response())
         }
         Ok(Err(CommitError::Storage)) | Err(_) => {
             metrics.storage_errors_total.fetch_add(1, Ordering::Relaxed);
