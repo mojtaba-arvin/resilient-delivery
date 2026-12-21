@@ -362,6 +362,8 @@ mod tests {
         .unwrap();
         let envelope = signed_envelope("tenant-a", "producer-2026-a", &key_pair, payload());
 
+        assert!(keyring.has_active_key_for_tenant("tenant-a"));
+        assert!(!keyring.has_active_key_for_tenant("tenant-b"));
         let verified = envelope.verify("tenant-a", &keyring).unwrap();
         assert_eq!(verified.payload, envelope.payload);
         assert!(!verified.canonical_bytes.is_empty());
