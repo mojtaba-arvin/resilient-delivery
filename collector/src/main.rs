@@ -1,5 +1,5 @@
 use resilient_delivery_collector::{
-    export_parquet_for_tenant, open_store, persist_batch_idempotent_for_tenant,
+    export_parquet_for_tenant, open_store, persist_batch_idempotent_with_trace_context_for_tenant,
     prune_retention_for_tenant, router_with_tenant_credentials_and_limits_and_connection,
     CommitError, IdempotencyConflict, TenantCredential, DEFAULT_QUEUE_CAPACITY,
 };
@@ -153,11 +153,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 let mut connection = storage_connection
                     .lock()
                     .expect("collector storage connection lock poisoned");
-                persist_batch_idempotent_for_tenant(
+                persist_batch_idempotent_with_trace_context_for_tenant(
                     &mut connection,
                     &queued.tenant_id,
                     &queued.batch,
                     idempotency,
+                    queued.trace_context.as_ref(),
                 )
             };
             let acknowledgement = match result {
