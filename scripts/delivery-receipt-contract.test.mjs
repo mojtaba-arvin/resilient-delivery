@@ -55,6 +55,11 @@ test("supports expiry as a terminal outcome", () => {
 test("treats identical acknowledgements as duplicates and ignores stale revisions", () => {
   const attempted = update(base, { revision: 2, status: "attempted", attempt_count: 1, updated_at: "2026-12-17T00:00:01Z" });
   assert.equal(applyReceiptUpdate(attempted, attempted).outcome, "duplicate");
+  const reorderedAttempted = Object.fromEntries(Object.entries(attempted).reverse());
+  assert.equal(applyReceiptUpdate(attempted, reorderedAttempted).outcome, "duplicate");
+  const failed = update(attempted, { revision: 3, status: "failed", updated_at: "2026-12-17T00:00:02Z", failure: { category: "consumer", code: "DESTINATION_REJECTED" } });
+  const reorderedFailure = { ...failed, failure: { code: failed.failure.code, category: failed.failure.category } };
+  assert.equal(applyReceiptUpdate(failed, reorderedFailure).outcome, "duplicate");
   assert.equal(applyReceiptUpdate(attempted, base).outcome, "stale");
   assert.throws(() => applyReceiptUpdate(attempted, update(attempted, { status: "accepted" })), /same revision has conflicting content/);
 });
