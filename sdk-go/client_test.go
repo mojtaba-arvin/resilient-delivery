@@ -297,6 +297,11 @@ type transportConformanceSuite struct {
 		IdempotencyKey        string `json:"idempotencyKey"`
 		RetryableHTTPStatuses []int  `json:"retryableHttpStatuses"`
 		TerminalHTTPStatuses  []int  `json:"terminalHttpStatuses"`
+		TraceContext          struct {
+			Traceparent string `json:"traceparent"`
+			Tracestate  string `json:"tracestate"`
+		} `json:"traceContext"`
+		CorrelationID         string `json:"correlationId"`
 	} `json:"transport"`
 }
 
@@ -453,5 +458,61 @@ func TestSharedIdempotentPostRetryStatusMatrixV12(t *testing.T) {
 				t.Fatalf("POST HTTP %d: primary=%d fallback=%d, want 1/1", status, primaryCalls.Load(), fallbackCalls.Load())
 			}
 		})
+	}
+}
+
+func TestW3CTraceContextHeadersSurviveRetryV12(t *testing.T) {
+	suite := loadTransportConformanceSuite(t)
+	var seen []http.Header
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Clone())
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer primary.Close()
+	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Header.Clone())
+		w.WriteHeader(suite.Transport.SuccessStatus)
+	}))
+	defer fallback.Close()
+
+	client, err := NewClient(ClientOptions{
+		PrimaryOrigin:   primary.URL,
+		FallbackOrigins: []string{fallback.URL},
+		MaxAttempts:     suite.Transport.Attempts,
+		RetryDelay:      time.Nanosecond,
+		MaxRetryDelay:   time.Nanosecond,
+		Sleep:           noSleep,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodGet, "/v1/conformance", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("traceparent", suite.Transport.TraceContext.Traceparent)
+	req.Header.Set("tracestate", suite.Transport.TraceContext.Tracestate)
+	req.Header.Set("x-correlation-id", suite.Transport.CorrelationID)
+	response, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != suite.Transport.SuccessStatus {
+		t.Fatalf("got status %d, want %d", response.StatusCode, suite.Transport.SuccessStatus)
+	}
+	if len(seen) != 2 {
+		t.Fatalf("got %d attempts, want 2", len(seen))
+	}
+	for index, headers := range seen {
+		if headers.Get("traceparent") != suite.Transport.TraceContext.Traceparent {
+			t.Fatalf("attempt %d lost traceparent", index+1)
+		}
+		if headers.Get("tracestate") != suite.Transport.TraceContext.Tracestate {
+			t.Fatalf("attempt %d lost tracestate", index+1)
+		}
+		if headers.Get("x-correlation-id") != suite.Transport.CorrelationID {
+			t.Fatalf("attempt %d lost correlation ID", index+1)
+		}
 	}
 }
