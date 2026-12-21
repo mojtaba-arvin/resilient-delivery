@@ -28,7 +28,8 @@ pub use receipt::{
 };
 pub use storage::{
     append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant,
-    get_operation_receipt, open_store, operation_receipt_metrics_from_path, persist_batch,
+    get_operation_receipt, open_store, operation_receipt_history,
+    operation_receipt_history_from_path, operation_receipt_metrics_from_path, persist_batch,
     persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
     prune_retention, prune_retention_for_tenant, read_operation_receipt_from_path,
     IdempotencyConflict, OperationFailureDistribution, OperationReceiptHistory,
