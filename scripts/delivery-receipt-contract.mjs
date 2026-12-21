@@ -48,6 +48,7 @@ export function validateReceipt(receipt) {
   assert(STATES.has(receipt.status), "invalid status");
   for (const key of ["created_at", "updated_at", "expires_at"]) assert(validTimestamp(receipt[key]), `invalid ${key}`);
   assert(Date.parse(receipt.updated_at) >= Date.parse(receipt.created_at), "updated_at precedes created_at");
+  assert(Date.parse(receipt.expires_at) > Date.parse(receipt.created_at), "expires_at must follow created_at");
   assert(Number.isSafeInteger(receipt.attempt_count) && receipt.attempt_count >= 0, "invalid attempt_count");
   assert(Number.isSafeInteger(receipt.retry_count) && receipt.retry_count >= 0 && receipt.retry_count <= receipt.attempt_count, "invalid retry_count");
   if (receipt.status === "queued") assert(receipt.attempt_count === 0 && receipt.retry_count === 0, "queued receipt cannot have attempts");
