@@ -6,7 +6,25 @@
     "attempts": 2,
     "successStatus": 200,
     "idempotencyKey": "conformance-replay-1",
-    "retryableHttpStatuses": [408, 425, 429, 500, 502, 503, 504],
-    "terminalHttpStatuses": [400, 401, 403, 404, 409]
+    "retryableHttpStatuses": [
+      408,
+      425,
+      429,
+      500,
+      502,
+      503,
+      504
+    ],
+    "terminalHttpStatuses": [
+      400,
+      401,
+      403,
+      404,
+      409
+    ],
+    "traceContext": {
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "tracestate": "congo=t61rcWkgMzE,2vendor=level-two-key"
+    }
   }
 }
