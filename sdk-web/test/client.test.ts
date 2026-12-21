@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import {describe,expect,it,vi} from "vitest";
+
+const transportSuite = JSON.parse(readFileSync(new URL("../../spec/conformance/v1.2/transport.json", import.meta.url), "utf8"));
 import {ResilientClient} from "../src/client.js";
 
 describe("ResilientClient",()=>{
@@ -127,4 +130,67 @@ it("does not retry POST when the idempotency key is empty or whitespace", async 
 it("allows loopback IPv6 HTTP and rejects non-HTTP schemes even on localhost", () => {
   expect(() => new ResilientClient({ primaryOrigin: "http://[::1]:8080" })).not.toThrow();
   expect(() => new ResilientClient({ primaryOrigin: "ftp://localhost" })).toThrow(/HTTP or HTTPS/);
+});
+
+it("uses the shared v1.2 retryable HTTP status matrix", async () => {
+  for (const status of transportSuite.transport.retryableHttpStatuses) {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response("retry", { status }))
+      .mockResolvedValueOnce(new Response("ok", { status: transportSuite.transport.successStatus }));
+    const client = new ResilientClient({
+      primaryOrigin: "https://api.test",
+      fallbackOrigins: ["https://backup.test"],
+      maxAttempts: transportSuite.transport.attempts,
+      fetch,
+      random: () => 0,
+      retryBaseDelayMs: 1,
+      retryMaxDelayMs: 1,
+      sleep: async () => {},
+    });
+    const response = await client.fetch("/v1/conformance");
+    expect(response.status, `HTTP ${status}`).toBe(transportSuite.transport.successStatus);
+    expect(fetch, `HTTP ${status} attempts`).toHaveBeenCalledTimes(2);
+  }
+});
+
+it("does not fail over for shared v1.2 terminal HTTP statuses", async () => {
+  for (const status of transportSuite.transport.terminalHttpStatuses) {
+    const fetch = vi.fn().mockResolvedValue(new Response("terminal", { status }));
+    const client = new ResilientClient({
+      primaryOrigin: "https://api.test",
+      fallbackOrigins: ["https://backup.test"],
+      maxAttempts: transportSuite.transport.attempts,
+      fetch,
+      random: () => 0,
+      sleep: async () => {},
+    });
+    const response = await client.fetch("/v1/conformance");
+    expect(response.status, `HTTP ${status}`).toBe(status);
+    expect(fetch, `HTTP ${status} attempts`).toHaveBeenCalledTimes(1);
+  }
+});
+
+it("replays idempotent POST requests for every shared v1.2 retryable status", async () => {
+  for (const status of transportSuite.transport.retryableHttpStatuses) {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response("retry", { status }))
+      .mockResolvedValueOnce(new Response("ok", { status: transportSuite.transport.successStatus }));
+    const client = new ResilientClient({
+      primaryOrigin: "https://api.test",
+      fallbackOrigins: ["https://backup.test"],
+      maxAttempts: transportSuite.transport.attempts,
+      fetch,
+      random: () => 0,
+      retryBaseDelayMs: 1,
+      retryMaxDelayMs: 1,
+      sleep: async () => {},
+    });
+    const response = await client.fetch("/v1/conformance", {
+      method: "POST",
+      headers: { "Idempotency-Key": transportSuite.transport.idempotencyKey },
+      body: "{}",
+    });
+    expect(response.status, `POST HTTP ${status}`).toBe(transportSuite.transport.successStatus);
+    expect(fetch, `POST HTTP ${status} attempts`).toHaveBeenCalledTimes(2);
+  }
 });
