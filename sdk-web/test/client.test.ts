@@ -194,3 +194,38 @@ it("replays idempotent POST requests for every shared v1.2 retryable status", as
     expect(fetch, `POST HTTP ${status} attempts`).toHaveBeenCalledTimes(2);
   }
 });
+
+
+it("preserves W3C trace context across retry attempts", async () => {
+  const trace = transportSuite.transport.traceContext;
+  const seen: Headers[] = [];
+  let attempt = 0;
+  const fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push(new Headers(init?.headers));
+    attempt += 1;
+    return new Response("result", {
+      status: attempt === 1 ? 503 : transportSuite.transport.successStatus,
+    });
+  });
+  const client = new ResilientClient({
+    primaryOrigin: "https://api.test",
+    fallbackOrigins: ["https://backup.test"],
+    maxAttempts: transportSuite.transport.attempts,
+    fetch,
+    random: () => 0,
+    retryBaseDelayMs: 1,
+    retryMaxDelayMs: 1,
+    sleep: async () => {},
+  });
+  await client.fetch("/v1/conformance", {
+    headers: {
+      traceparent: trace.traceparent,
+      tracestate: trace.tracestate,
+    },
+  });
+  expect(seen).toHaveLength(2);
+  for (const headers of seen) {
+    expect(headers.get("traceparent")).toBe(trace.traceparent);
+    expect(headers.get("tracestate")).toBe(trace.tracestate);
+  }
+});
