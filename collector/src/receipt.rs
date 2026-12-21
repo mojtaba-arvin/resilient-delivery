@@ -163,6 +163,16 @@ fn valid_identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(byte))
 }
 
+pub fn validate_correlation_id(value: &str) -> Result<(), ReceiptError> {
+    if valid_identifier(value) {
+        Ok(())
+    } else {
+        Err(ReceiptError::Invalid(
+            "correlation_id is invalid".to_owned(),
+        ))
+    }
+}
+
 fn valid_tenant_id(value: &str) -> bool {
     let bytes = value.as_bytes();
     !bytes.is_empty()
@@ -257,6 +267,43 @@ fn valid_tracestate(value: &str) -> bool {
     }
     true
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TraceContext {
+    pub traceparent: String,
+    pub tracestate: Option<String>,
+}
+
+impl TraceContext {
+    pub fn validate(&self) -> Result<(), ReceiptError> {
+        parse_trace_context(Some(&self.traceparent), self.tracestate.as_deref()).map(|_| ())
+    }
+}
+
+pub fn parse_trace_context(
+    traceparent: Option<&str>,
+    tracestate: Option<&str>,
+) -> Result<Option<TraceContext>, ReceiptError> {
+    match (traceparent, tracestate) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err(ReceiptError::Invalid(
+            "tracestate requires traceparent".to_owned(),
+        )),
+        (Some(parent), state) => {
+            if !valid_traceparent(parent) {
+                return Err(ReceiptError::Invalid("traceparent is invalid".to_owned()));
+            }
+            if state.is_some_and(|value| !valid_tracestate(value)) {
+                return Err(ReceiptError::Invalid("tracestate is invalid".to_owned()));
+            }
+            Ok(Some(TraceContext {
+                traceparent: parent.to_owned(),
+                tracestate: state.map(str::to_owned),
+            }))
+        }
+    }
+}
+
 
 fn parse_decimal(bytes: &[u8]) -> Option<u32> {
     bytes.iter().try_fold(0_u32, |value, byte| {
@@ -476,25 +523,7 @@ impl OperationReceipt {
                 "correlation_id is invalid".to_owned(),
             ));
         }
-        if self
-            .traceparent
-            .as_deref()
-            .is_some_and(|value| !valid_traceparent(value))
-        {
-            return Err(ReceiptError::Invalid("traceparent is invalid".to_owned()));
-        }
-        if self.tracestate.is_some() && self.traceparent.is_none() {
-            return Err(ReceiptError::Invalid(
-                "tracestate requires traceparent".to_owned(),
-            ));
-        }
-        if self
-            .tracestate
-            .as_deref()
-            .is_some_and(|value| !valid_tracestate(value))
-        {
-            return Err(ReceiptError::Invalid("tracestate is invalid".to_owned()));
-        }
+        parse_trace_context(self.traceparent.as_deref(), self.tracestate.as_deref())?;
         Ok(())
     }
 
