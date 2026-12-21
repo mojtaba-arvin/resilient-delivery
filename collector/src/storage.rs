@@ -1853,6 +1853,64 @@ mod tests {
     }
 
     #[test]
+    fn idempotent_replay_does_not_replace_original_correlation_or_trace_context() {
+        let directory = test_dir();
+        let database = directory.join("idempotent-trace-context.duckdb");
+        let mut connection = open_store(&database).unwrap();
+        let batch = sample_batch();
+        let original_context = TraceContext {
+            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+                .to_owned(),
+            tracestate: Some("congo=t61rcWkgMzE".to_owned()),
+        };
+        let replay_context = TraceContext {
+            traceparent: "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01".to_owned(),
+            tracestate: Some("vendor=replay".to_owned()),
+        };
+
+        let inserted = persist_batch_idempotent_with_context_for_tenant(
+            &mut connection,
+            "tenant-a",
+            &batch,
+            Some(("stable-key", "stable-payload-digest")),
+            Some("checkout-request-01"),
+            Some(&original_context),
+        )
+        .unwrap();
+        assert_eq!(inserted, PersistOutcome::Inserted);
+
+        let replay = persist_batch_idempotent_with_context_for_tenant(
+            &mut connection,
+            "tenant-a",
+            &batch,
+            Some(("stable-key", "stable-payload-digest")),
+            Some("different-replay-id"),
+            Some(&replay_context),
+        )
+        .unwrap();
+        assert_eq!(replay, PersistOutcome::Duplicate);
+
+        let (count, correlation_id, traceparent): (i64, Option<String>, Option<String>) =
+            connection
+                .query_row(
+                    "SELECT COUNT(*), MIN(correlation_id), MIN(traceparent)
+                     FROM observations WHERE tenant_id = ?",
+                    params!["tenant-a"],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .unwrap();
+        assert_eq!(count as usize, batch.events.len());
+        assert_eq!(correlation_id.as_deref(), Some("checkout-request-01"));
+        assert_eq!(
+            traceparent.as_deref(),
+            Some(original_context.traceparent.as_str())
+        );
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn telemetry_trace_context_is_persisted_and_exported_without_changing_batch_payloads() {
         let directory = test_dir();
         let database = directory.join("telemetry-trace.duckdb");
