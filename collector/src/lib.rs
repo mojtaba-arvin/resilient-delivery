@@ -31,6 +31,8 @@ pub use storage::{
     get_operation_receipt, get_operation_receipts_by_correlation_id, open_store,
     operation_receipt_history, operation_receipt_history_from_path,
     operation_receipt_metrics_from_path, persist_batch,
+    persist_batch_for_tenant_with_trace_context,
+    persist_batch_idempotent_with_trace_context_for_tenant,
     read_operation_receipts_by_correlation_id_from_path,
     persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
     prune_retention, prune_retention_for_tenant, read_operation_receipt_from_path,
@@ -112,6 +114,7 @@ pub struct QueuedBatch {
     pub tenant_id: String,
     pub batch: TelemetryBatch,
     pub idempotency: Option<(String, String)>,
+    pub trace_context: Option<TraceContext>,
     pub acknowledgement: oneshot::Sender<Result<PersistOutcome, CommitError>>,
     _pending_permit: PendingPermit,
 }
@@ -531,6 +534,19 @@ async fn ingest(
     }
     let event_count = batch.events.len() as u64;
 
+    let traceparent = headers
+        .get("traceparent")
+        .map(|value| value.to_str().map(str::to_owned))
+        .transpose()
+        .map_err(|_| ApiError::BadRequest.response())?;
+    let tracestate = headers
+        .get("tracestate")
+        .map(|value| value.to_str().map(str::to_owned))
+        .transpose()
+        .map_err(|_| ApiError::BadRequest.response())?;
+    let trace_context = parse_trace_context(traceparent.as_deref(), tracestate.as_deref())
+        .map_err(|_| ApiError::BadRequest.response())?;
+
     let idempotency = match headers.get("idempotency-key") {
         None => None,
         Some(value) => {
@@ -575,6 +591,7 @@ async fn ingest(
             tenant_id,
             batch,
             idempotency,
+            trace_context,
             acknowledgement,
             _pending_permit: pending_permit,
         })
