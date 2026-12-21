@@ -107,9 +107,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         },
         Err(_) => false,
     };
-    if require_signed_envelopes && signing_keyring.is_empty() {
+    if require_signed_envelopes && !signing_keyring.has_active_key() {
         return Err(
-            "COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true requires at least one signing public key"
+            "COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true requires at least one active signing public key"
                 .into(),
         );
     }
