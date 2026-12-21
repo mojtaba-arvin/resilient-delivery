@@ -289,20 +289,19 @@ func TestRejectsRequestOriginEscape(t *testing.T) {
 	}
 }
 
-
 type transportConformanceSuite struct {
 	SuiteVersion string `json:"suiteVersion"`
-	Transport struct {
+	Transport    struct {
 		Attempts              int    `json:"attempts"`
 		SuccessStatus         int    `json:"successStatus"`
 		IdempotencyKey        string `json:"idempotencyKey"`
 		RetryableHTTPStatuses []int  `json:"retryableHttpStatuses"`
 		TerminalHTTPStatuses  []int  `json:"terminalHttpStatuses"`
-		TraceContext struct {
+		TraceContext          struct {
 			Traceparent string `json:"traceparent"`
 			Tracestate  string `json:"tracestate"`
 		} `json:"traceContext"`
-		CorrelationID string `json:"correlationId"`
+		CorrelationID         string `json:"correlationId"`
 	} `json:"transport"`
 }
 
@@ -414,7 +413,6 @@ func TestSharedTransportTerminalStatusesDoNotFailOverV12(t *testing.T) {
 		})
 	}
 }
-
 
 func TestSharedIdempotentPostRetryStatusMatrixV12(t *testing.T) {
 	suite := loadTransportConformanceSuite(t)
