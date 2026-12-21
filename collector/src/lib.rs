@@ -28,8 +28,10 @@ pub use receipt::{
 };
 pub use storage::{
     append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant,
-    get_operation_receipt, open_store, operation_receipt_history,
-    operation_receipt_history_from_path, operation_receipt_metrics_from_path, persist_batch,
+    get_operation_receipt, get_operation_receipts_by_correlation_id, open_store,
+    operation_receipt_history, operation_receipt_history_from_path,
+    operation_receipt_metrics_from_path, persist_batch,
+    read_operation_receipts_by_correlation_id_from_path,
     persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
     prune_retention, prune_retention_for_tenant, read_operation_receipt_from_path,
     IdempotencyConflict, OperationFailureDistribution, OperationReceiptHistory,
@@ -487,6 +489,7 @@ fn router_with_tenant_credentials_and_limits_and_database(
         .route("/readyz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/metrics", get(metrics))
         .route("/metrics/history", get(metrics_history))
+        .route("/v1/operations", get(operation_receipts_by_correlation_id))
         .route("/v1/operations/:operation_id", get(operation_receipt))
         .route("/v1/telemetry/batches", post(ingest))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -608,6 +611,87 @@ async fn ingest(
             Err(ApiError::Unavailable.response())
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct OperationReceiptLookupQuery {
+    correlation_id: String,
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct OperationReceiptLookupResponse {
+    receipts: Vec<OperationReceipt>,
+}
+
+fn valid_lookup_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value.as_bytes()[0].is_ascii_alphanumeric()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
+}
+
+async fn operation_receipts_by_correlation_id(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<OperationReceiptLookupQuery>,
+) -> Result<Json<OperationReceiptLookupResponse>, (StatusCode, &'static str)> {
+    let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
+    let limit = query.limit.unwrap_or(20);
+    if !valid_lookup_identifier(&query.correlation_id) || !(1..=50).contains(&limit) {
+        return Err(ApiError::BadRequest.response());
+    }
+
+    let receipts = if let Some(database_connection) = state.database_connection.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let correlation_id = query.correlation_id.clone();
+        tokio::task::spawn_blocking(move || {
+            let connection = database_connection.lock().map_err(|_| {
+                std::io::Error::other("collector storage connection lock poisoned")
+            })?;
+            storage::get_operation_receipts_by_correlation_id(
+                &connection,
+                &tenant_for_query,
+                &correlation_id,
+                limit,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector correlation receipt lookup task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector correlation receipt lookup failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else if let Some(database_path) = state.database_path.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let correlation_id = query.correlation_id.clone();
+        tokio::task::spawn_blocking(move || {
+            storage::read_operation_receipts_by_correlation_id_from_path(
+                database_path.as_ref(),
+                &tenant_for_query,
+                &correlation_id,
+                limit,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector correlation receipt lookup task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector correlation receipt lookup failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else {
+        return Err(ApiError::Unavailable.response());
+    };
+
+    Ok(Json(OperationReceiptLookupResponse { receipts }))
 }
 
 async fn operation_receipt(
