@@ -104,7 +104,8 @@ test("receipt compatibility report binds the additive v1.2 suite and all four ad
     node: /suite\.validationCases[\s\S]*suite\.compatibilityCases/,
     python: /SUITE\["validationCases"\][\s\S]*SUITE\["compatibilityCases"\]/,
     go: /suite\.ValidationCases[\s\S]*suite\.CompatibilityCases/,
-  }; for (const runtime of runtimes) {
+  };
+  for (const runtime of runtimes) {
     const adapter = report.receiptSuite.adapters[runtime];
     assert.ok(adapter.path);
     assert.match(adapter.gitBlobSha, /^[0-9a-f]{40}$/);
