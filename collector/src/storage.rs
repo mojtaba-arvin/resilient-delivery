@@ -1,4 +1,5 @@
 use duckdb::{params, Connection};
+use serde::Serialize;
 use std::{
     fs::{self, File},
     path::{Path, PathBuf},
@@ -452,6 +453,9 @@ pub fn read_operation_receipt_from_path(
 /// Durable, tenant-scoped summary of the latest operation receipt state.
 /// Historical revisions are reduced to one row per operation before aggregation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub const DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS: u64 = 300;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OperationReceiptMetrics {
     pub operations_total: u64,
     pub operations_queued: u64,
@@ -462,16 +466,63 @@ pub struct OperationReceiptMetrics {
     pub operations_expired: u64,
     pub operation_retries_total: u64,
     pub oldest_active_operation_age_seconds: u64,
+    pub oldest_queued_age_seconds: u64,
+    pub worker_lag_seconds: u64,
+    pub stuck_operations_total: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct OperationReceiptHistoryBucket {
+    pub bucket_start: String,
+    pub operations_created: u64,
+    pub attempts: u64,
+    pub operations_accepted: u64,
+    pub operations_delivered: u64,
+    pub operations_failed: u64,
+    pub operations_expired: u64,
+    pub retries_total: u64,
+    pub average_queue_wait_seconds: Option<f64>,
+    pub average_delivery_latency_seconds: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct OperationFailureDistribution {
+    pub category: String,
+    pub total: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct OperationReceiptHistory {
+    pub window: String,
+    pub bucket: String,
+    pub stuck_after_seconds: u64,
+    pub series: Vec<OperationReceiptHistoryBucket>,
+    pub failure_distribution: Vec<OperationFailureDistribution>,
+    pub oldest_queued_age_seconds: u64,
+    pub worker_lag_seconds: u64,
+    pub stuck_operations_total: u64,
 }
 
 pub fn operation_receipt_metrics(
     connection: &Connection,
     tenant_id: &str,
 ) -> Result<OperationReceiptMetrics, Box<dyn std::error::Error + Send + Sync>> {
+    operation_receipt_metrics_with_threshold(
+        connection,
+        tenant_id,
+        DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS,
+    )
+}
+
+fn operation_receipt_metrics_with_threshold(
+    connection: &Connection,
+    tenant_id: &str,
+    stuck_after_seconds: u64,
+) -> Result<OperationReceiptMetrics, Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
     let row = connection.query_row(
         "WITH latest AS (
-            SELECT operation_id, status, retry_count, updated_at,
+            SELECT operation_id, status, retry_count, created_at, updated_at,
                    ROW_NUMBER() OVER (PARTITION BY operation_id ORDER BY revision DESC) AS position
             FROM operation_receipt_revisions
             WHERE tenant_id = ?
@@ -487,9 +538,19 @@ pub fn operation_receipt_metrics(
             COALESCE(SUM(retry_count), 0),
             COALESCE(MAX(CASE WHEN status IN ('queued', 'attempted', 'accepted')
                 THEN GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
-                ELSE NULL END), 0)
+                ELSE NULL END), 0),
+            COALESCE(MAX(CASE WHEN status = 'queued'
+                THEN GREATEST(date_diff('second', TRY_CAST(created_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
+                ELSE NULL END), 0),
+            COALESCE(MAX(CASE WHEN status IN ('attempted', 'accepted')
+                THEN GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
+                ELSE NULL END), 0),
+            COUNT(*) FILTER (
+                WHERE status IN ('queued', 'attempted', 'accepted')
+                  AND GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0) >= ?
+            )
          FROM latest WHERE position = 1",
-        params![tenant_id],
+        params![tenant_id, stuck_after_seconds as i64],
         |row| Ok(OperationReceiptMetrics {
             operations_total: row.get::<_, i64>(0)? as u64,
             operations_queued: row.get::<_, i64>(1)? as u64,
@@ -500,9 +561,132 @@ pub fn operation_receipt_metrics(
             operations_expired: row.get::<_, i64>(6)? as u64,
             operation_retries_total: row.get::<_, i64>(7)? as u64,
             oldest_active_operation_age_seconds: row.get::<_, i64>(8)? as u64,
+            oldest_queued_age_seconds: row.get::<_, i64>(9)? as u64,
+            worker_lag_seconds: row.get::<_, i64>(10)? as u64,
+            stuck_operations_total: row.get::<_, i64>(11)? as u64,
         }),
     )?;
     Ok(row)
+}
+
+pub fn operation_receipt_history(
+    connection: &Connection,
+    tenant_id: &str,
+    window: &str,
+    bucket: &str,
+    stuck_after_seconds: u64,
+) -> Result<OperationReceiptHistory, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
+    let window_interval = match window {
+        "24h" => "24 hours",
+        "7d" => "7 days",
+        "30d" => "30 days",
+        _ => return Err("window must be 24h, 7d, or 30d".into()),
+    };
+    let bucket_unit = match bucket {
+        "hour" => "hour",
+        "day" => "day",
+        _ => return Err("bucket must be hour or day".into()),
+    };
+    if !(30..=86_400).contains(&stuck_after_seconds) {
+        return Err("stuck_after_seconds must be between 30 and 86400".into());
+    }
+
+    let sql = format!(
+        "WITH revisions AS (
+            SELECT operation_id, revision, status, created_at, updated_at,
+                   attempt_count, retry_count, recorded_at,
+                   LAG(retry_count, 1, 0) OVER (PARTITION BY operation_id ORDER BY revision) AS previous_retry_count
+            FROM operation_receipt_revisions
+            WHERE tenant_id = ?
+         ),
+         windowed AS (
+            SELECT * FROM revisions
+            WHERE recorded_at >= CURRENT_TIMESTAMP - INTERVAL '{window_interval}'
+         )
+         SELECT
+            CAST(DATE_TRUNC('{bucket_unit}', recorded_at) AS VARCHAR),
+            COUNT(*) FILTER (WHERE revision = 1),
+            COUNT(*) FILTER (WHERE status = 'attempted'),
+            COUNT(*) FILTER (WHERE status = 'accepted'),
+            COUNT(*) FILTER (WHERE status = 'delivered'),
+            COUNT(*) FILTER (WHERE status = 'failed'),
+            COUNT(*) FILTER (WHERE status = 'expired'),
+            COALESCE(SUM(CASE WHEN retry_count > previous_retry_count
+                THEN retry_count - previous_retry_count ELSE 0 END), 0),
+            AVG(CASE WHEN status = 'attempted' AND attempt_count = 1
+                THEN GREATEST(date_diff('millisecond', TRY_CAST(created_at AS TIMESTAMP),
+                    TRY_CAST(updated_at AS TIMESTAMP)), 0) / 1000.0 ELSE NULL END),
+            AVG(CASE WHEN status = 'delivered'
+                THEN GREATEST(date_diff('millisecond', TRY_CAST(created_at AS TIMESTAMP),
+                    TRY_CAST(updated_at AS TIMESTAMP)), 0) / 1000.0 ELSE NULL END)
+         FROM windowed
+         GROUP BY 1
+         ORDER BY 1"
+    );
+    let mut statement = connection.prepare(&sql)?;
+    let rows = statement.query_map(params![tenant_id], |row| {
+        Ok(OperationReceiptHistoryBucket {
+            bucket_start: row.get(0)?,
+            operations_created: row.get::<_, i64>(1)? as u64,
+            attempts: row.get::<_, i64>(2)? as u64,
+            operations_accepted: row.get::<_, i64>(3)? as u64,
+            operations_delivered: row.get::<_, i64>(4)? as u64,
+            operations_failed: row.get::<_, i64>(5)? as u64,
+            operations_expired: row.get::<_, i64>(6)? as u64,
+            retries_total: row.get::<_, i64>(7)? as u64,
+            average_queue_wait_seconds: row.get(8)?,
+            average_delivery_latency_seconds: row.get(9)?,
+        })
+    })?;
+    let mut series = Vec::new();
+    for row in rows {
+        series.push(row?);
+    }
+
+    let failure_sql = format!(
+        "SELECT failure_category, COUNT(*)
+         FROM operation_receipt_revisions
+         WHERE tenant_id = ? AND status = 'failed'
+           AND recorded_at >= CURRENT_TIMESTAMP - INTERVAL '{window_interval}'
+         GROUP BY failure_category
+         ORDER BY COUNT(*) DESC, failure_category ASC"
+    );
+    let mut failure_statement = connection.prepare(&failure_sql)?;
+    let failure_rows = failure_statement.query_map(params![tenant_id], |row| {
+        Ok(OperationFailureDistribution {
+            category: row.get(0)?,
+            total: row.get::<_, i64>(1)? as u64,
+        })
+    })?;
+    let mut failure_distribution = Vec::new();
+    for row in failure_rows {
+        failure_distribution.push(row?);
+    }
+
+    let metrics =
+        operation_receipt_metrics_with_threshold(connection, tenant_id, stuck_after_seconds)?;
+    Ok(OperationReceiptHistory {
+        window: window.to_owned(),
+        bucket: bucket.to_owned(),
+        stuck_after_seconds,
+        series,
+        failure_distribution,
+        oldest_queued_age_seconds: metrics.oldest_queued_age_seconds,
+        worker_lag_seconds: metrics.worker_lag_seconds,
+        stuck_operations_total: metrics.stuck_operations_total,
+    })
+}
+
+pub fn operation_receipt_history_from_path(
+    path: impl AsRef<Path>,
+    tenant_id: &str,
+    window: &str,
+    bucket: &str,
+    stuck_after_seconds: u64,
+) -> Result<OperationReceiptHistory, Box<dyn std::error::Error + Send + Sync>> {
+    let connection = open_store(path)?;
+    operation_receipt_history(&connection, tenant_id, window, bucket, stuck_after_seconds)
 }
 
 pub fn operation_receipt_metrics_from_path(
