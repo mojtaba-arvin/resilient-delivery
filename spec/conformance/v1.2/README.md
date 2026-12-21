@@ -8,6 +8,7 @@ This additive suite extends the independently reproducible receipt vectors in `.
 - Canonical vectors: `transport.json`.
 - All four adapters (Web, Node.js, Python, and Go) consume the same retryable and terminal HTTP status lists.
 - Each retryable status must fail over exactly once to the configured second origin and return the shared success status.
+- The shared vector includes `X-Correlation-ID` and W3C `traceparent`/`tracestate` values; all four SDKs must preserve them unchanged across retries and failover.
 - Each terminal status must be returned without failover.
 - The configured attempt count is bounded and deterministic; tests inject zero-delay sleepers where the SDK exposes that seam.
 - The existing idempotency-key safety tests remain required for replaying non-idempotent requests.
