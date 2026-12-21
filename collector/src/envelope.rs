@@ -202,7 +202,7 @@ impl SignedEnvelope {
             &self.payload,
         )
         .map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
-        UnparsedPublicKey::new(&ED25519, key.public_key)
+        UnparsedPublicKey::new(&ED25519, &key.public_key)
             .verify(&canonical_bytes, &signature)
             .map_err(|_| EnvelopeError::InvalidSignature)?;
 
@@ -462,16 +462,16 @@ mod tests {
     fn rejects_duplicate_key_ids_and_unknown_algorithms() {
         let key_pair = Ed25519KeyPair::from_seed_unchecked(&[12u8; 32]).unwrap();
         let config = key_config("duplicate", "tenant-a", &key_pair, false);
-        assert_eq!(
+        assert!(matches!(
             StaticKeyring::from_configs(vec![config.clone(), config]),
             Err(KeyringError::DuplicateKeyId)
-        );
+        ));
 
         let mut unsupported = key_config("other", "tenant-a", &key_pair, false);
         unsupported.algorithm = "future-algorithm".to_owned();
-        assert_eq!(
+        assert!(matches!(
             StaticKeyring::from_configs(vec![unsupported]),
             Err(KeyringError::UnsupportedAlgorithm)
-        );
+        ));
     }
 }
