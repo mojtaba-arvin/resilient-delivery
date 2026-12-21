@@ -7,15 +7,33 @@
 :root{color-scheme:dark;font:15px/1.5 ui-sans-serif,system-ui,sans-serif;background:#10151d;color:#e8edf5}
 body{margin:0;padding:2rem;max-width:1100px;margin-inline:auto}
 header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
-h1{font-size:1.35rem;margin:0}small,.muted{color:#9aa8bb}
+h1{font-size:1.35rem;margin:0}h2{font-size:1.05rem;margin:.1rem 0 .8rem}
+small,.muted{color:#9aa8bb}
 .controls{display:flex;gap:.5rem;flex-wrap:wrap;margin:1.5rem 0}
-input,button{border:1px solid #344256;background:#182230;color:inherit;border-radius:8px;padding:.65rem .8rem}
+input,button,select{border:1px solid #344256;background:#182230;color:inherit;border-radius:8px;padding:.65rem .8rem}
 input{min-width:260px;flex:1}button{cursor:pointer}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 .card{background:#182230;border:1px solid #29384b;border-radius:12px;padding:1rem}
 .card span{display:block;color:#9aa8bb;font-size:.8rem}.card strong{font-size:1.7rem;font-variant-numeric:tabular-nums}
 .status{margin:1rem 0;color:#9aa8bb}.status.error{color:#ff9b9b}
+.trend-card{margin-top:1.2rem}.trend-controls{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.6rem 0 1rem}
+.trend-controls label{display:flex;gap:.4rem;align-items:center;color:#9aa8bb;font-size:.85rem}
+#trendChart{width:100%;height:auto;min-height:180px;background:#121b27;border-radius:8px}
+.gridline{stroke:#344256;stroke-width:1;stroke-dasharray:3 5}
+.series{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.delivered{stroke:#5ed6a2}.failed{stroke:#ff8b8b}.expired{stroke:#f6c96b}
+.axis-label{fill:#9aa8bb;font-size:11px}
+.legend{display:flex;gap:1rem;flex-wrap:wrap;margin:.7rem 0;color:#b9c5d5;font-size:.85rem}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:.35rem}
+.legend .delivered-dot{background:#5ed6a2}.legend .failed-dot{background:#ff8b8b}.legend .expired-dot{background:#f6c96b}
+.failure-list{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.7rem}
+.failure-list span{background:#202d3d;border:1px solid #344256;border-radius:7px;padding:.3rem .55rem;font-size:.8rem}
+.lookup-controls{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0 1rem}
+.lookup-controls input{min-width:220px}
+.lookup-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:.8rem}
+.lookup-item p{margin:.25rem 0;color:#b9c5d5;font-size:.85rem;overflow-wrap:anywhere}
 footer{margin-top:1.5rem;color:#9aa8bb;font-size:.85rem}
+@media(max-width:600px){body{padding:1rem}.card strong{font-size:1.4rem}}
 </style>
 </head>
 <body>
@@ -27,7 +45,33 @@ footer{margin-top:1.5rem;color:#9aa8bb;font-size:.85rem}
 </div>
 <p id="status" class="status">Metrics are fetched directly from your collector. The token is held in memory only.</p>
 <section id="metrics" class="grid" aria-live="polite"></section>
-<footer>Metrics endpoint is bearer-authenticated. Admission capacity is process-local; operation lifecycle counts and retry totals are read from durable tenant-scoped receipts. This page does not persist credentials or send telemetry.</footer>
+<section class="card trend-card">
+  <header><h2>Delivery trends</h2><small id="trendMeta">No history loaded</small></header>
+  <div class="trend-controls">
+    <label>Window <select id="historyWindow"><option value="24h">24 hours</option><option value="7d">7 days</option><option value="30d">30 days</option></select></label>
+    <label>Bucket <select id="historyBucket"><option value="hour">Hourly</option><option value="day">Daily</option></select></label>
+    <button id="refreshHistory" type="button">Refresh trends</button>
+  </div>
+  <p id="trendStatus" class="status">Historical metrics are derived from retained receipt revisions.</p>
+  <svg id="trendChart" viewBox="0 0 800 260" role="img" aria-label="Delivered, failed, and expired operation counts over time"></svg>
+  <div class="legend">
+    <span><i class="delivered-dot"></i>Delivered</span>
+    <span><i class="failed-dot"></i>Failed</span>
+    <span><i class="expired-dot"></i>Expired</span>
+  </div>
+  <div id="failureDistribution" class="failure-list" aria-live="polite"></div>
+</section>
+<section class="card trend-card">
+  <h2>Operation / correlation lookup</h2>
+  <div class="lookup-controls">
+    <input id="lookupKey" placeholder="Operation ID or correlation ID" aria-label="Operation or correlation ID">
+    <select id="lookupType" aria-label="Lookup type"><option value="operation">Operation ID</option><option value="correlation">Correlation ID</option></select>
+    <button id="lookupButton" type="button">Lookup</button>
+  </div>
+  <p id="lookupStatus" class="status">Search is authenticated and scoped to the tenant represented by the bearer token. Correlation lookups return at most 20 receipts by default.</p>
+  <div id="lookupResults" class="lookup-results" aria-live="polite"></div>
+</section>
+<footer>Metrics endpoint is bearer-authenticated. Admission capacity is process-local; operation lifecycle counts, backlog signals, and trends are read from durable tenant-scoped receipts. Historical aggregates contain no operation IDs or payloads. This page does not persist credentials or send telemetry.</footer>
 <script>
 const fields=[
 ["requests_total","Ingestion requests"],["batches_committed_total","Committed batches"],
@@ -40,13 +84,49 @@ const fields=[
 ["operations_attempted","Attempting operations"],["operations_accepted","Transport accepted"],
 ["operations_delivered","Delivered operations"],["operations_failed","Failed operations"],
 ["operations_expired","Expired operations"],["operation_retries_total","Delivery retries"],
-["oldest_active_operation_age_seconds","Oldest active operation age (s)"]
+["oldest_active_operation_age_seconds","Oldest active age (s)"],
+["oldest_queued_age_seconds","Oldest queued age (s)"],["worker_lag_seconds","Worker lag (s)"],
+["stuck_operations_total","Stuck operations"]
 ];
 const root=document.querySelector("#metrics"),status=document.querySelector("#status"),updated=document.querySelector("#updated");
+const trendStatus=document.querySelector("#trendStatus"),trendChart=document.querySelector("#trendChart");
 root.innerHTML=fields.map(([key,label])=>'<article class="card"><span>'+label+'</span><strong id="'+key+'">—</strong></article>').join("");
-let timer;
-async function poll(){
- const endpoint=document.querySelector("#endpoint").value.trim(),token=document.querySelector("#token").value;
+let timer,lastHistoryFetch=0;
+function renderHistory(history){
+ const series=history.series||[];
+ document.querySelector("#trendMeta").textContent=history.window+" · "+history.bucket+" buckets · stuck after "+history.stuck_after_seconds+"s";
+ const failureRoot=document.querySelector("#failureDistribution");
+ failureRoot.innerHTML=(history.failure_distribution||[]).map(item=>'<span>'+String(item.category)+': '+Number(item.total).toLocaleString()+'</span>').join("");
+ if(!series.length){
+  trendChart.innerHTML='<text class="axis-label" x="400" y="130" text-anchor="middle">No retained data in the selected window</text>';
+  trendStatus.className="status";trendStatus.textContent="No receipt revisions in this window.";
+  return;
+ }
+ const keys=["operations_delivered","operations_failed","operations_expired"];
+ const max=Math.max(1,...series.flatMap(item=>keys.map(key=>Number(item[key]||0))));
+ const left=38,right=780,top=22,bottom=220;
+ const x=index=>series.length===1?(left+right)/2:left+(right-left)*index/(series.length-1);
+ const y=value=>bottom-(Number(value)/max)*(bottom-top);
+ const lines=keys.map(key=>{
+  const points=series.map((item,index)=>x(index).toFixed(1)+","+y(item[key]||0).toFixed(1)).join(" ");
+  return '<polyline class="series '+key.replace("operations_","")+'" points="'+points+'"></polyline>';
+ }).join("");
+ const grid=[0,.5,1].map(r=>{
+  const yy=bottom-(bottom-top)*r;
+  return '<line class="gridline" x1="'+left+'" y1="'+yy+'" x2="'+right+'" y2="'+yy+'"></line><text class="axis-label" x="28" y="'+(yy+4)+'" text-anchor="end">'+Math.round(max*r)+'</text>';
+ }).join("");
+ const first=String(series[0].bucket_start||"").replace("T"," ").slice(0,16);
+ const last=String(series[series.length-1].bucket_start||"").replace("T"," ").slice(0,16);
+ const labels='<text class="axis-label" x="'+left+'" y="246">'+first+'</text><text class="axis-label" x="'+right+'" y="246" text-anchor="end">'+last+'</text>';
+ trendChart.innerHTML=grid+lines+labels;
+ const queueWait=series.map(item=>item.average_queue_wait_seconds).filter(value=>value!==null&&value!==undefined&&Number.isFinite(Number(value)));
+ const deliveryLatency=series.map(item=>item.average_delivery_latency_seconds).filter(value=>Number.isFinite(Number(value)));
+ const average=values=>values.length?(values.reduce((sum,value)=>sum+Number(value),0)/values.length).toFixed(1)+"s":"—";
+ trendStatus.className="status";
+ trendStatus.textContent="Oldest queued: "+Number(history.oldest_queued_age_seconds||0).toLocaleString()+"s · worker lag: "+Number(history.worker_lag_seconds||0).toLocaleString()+"s · stuck: "+Number(history.stuck_operations_total||0).toLocaleString()+" · avg first queue wait: "+average(queueWait)+" · avg delivery latency: "+average(deliveryLatency);
+}
+async function poll(forceHistory=false){
+ const endpoint=document.querySelector("#endpoint").value.trim().replace(/\/+$/,""),token=document.querySelector("#token").value;
  try{
   const response=await fetch(endpoint,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   if(!response.ok)throw new Error("Collector returned HTTP "+response.status);
@@ -54,9 +134,76 @@ async function poll(){
   for(const [key] of fields)document.getElementById(key).textContent=Number(data[key]??0).toLocaleString();
   status.className="status";status.textContent="Connected · refreshing every 5 seconds";
   updated.textContent="Updated "+new Date().toLocaleTimeString();
- }catch(error){status.className="status error";status.textContent=error.message;}
+ }catch(error){status.className="status error";status.textContent=error.message;return;}
+ if(forceHistory||Date.now()-lastHistoryFetch>30000){
+  try{
+   const windowValue=document.querySelector("#historyWindow").value;
+   const bucketValue=document.querySelector("#historyBucket").value;
+   const query=new URLSearchParams({window:windowValue,bucket:bucketValue,stuck_after_seconds:"300"});
+   const historyResponse=await fetch(endpoint+"/history?"+query.toString(),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   if(!historyResponse.ok)throw new Error("History endpoint returned HTTP "+historyResponse.status);
+   renderHistory(await historyResponse.json());lastHistoryFetch=Date.now();
+  }catch(error){trendStatus.className="status error";trendStatus.textContent=error.message;}
+ }
 }
-document.querySelector("#connect").addEventListener("click",()=>{clearInterval(timer);void poll();timer=setInterval(poll,5000);});
+document.querySelector("#connect").addEventListener("click",()=>{clearInterval(timer);lastHistoryFetch=0;void poll(true);timer=setInterval(()=>void poll(),5000);});
+document.querySelector("#refreshHistory").addEventListener("click",()=>{lastHistoryFetch=0;void poll(true);});
+document.querySelector("#historyWindow").addEventListener("change",()=>{lastHistoryFetch=0;void poll(true);});
+document.querySelector("#historyBucket").addEventListener("change",()=>{lastHistoryFetch=0;void poll(true);});
+function renderReceipts(receipts){
+ const root=document.querySelector("#lookupResults");root.replaceChildren();
+ const lookupStatus=document.querySelector("#lookupStatus");
+ if(!receipts.length){lookupStatus.className="status";lookupStatus.textContent="No matching receipts for this tenant.";return;}
+ lookupStatus.className="status";lookupStatus.textContent=receipts.length+" receipt(s) found; results are tenant-scoped.";
+ for(const receipt of receipts){
+  const card=document.createElement("article");card.className="card lookup-item";
+  const heading=document.createElement("strong");
+  heading.textContent=String(receipt.operation_id||"unknown")+" · "+String(receipt.status||"unknown")+" · revision "+String(receipt.revision??"—");
+  card.append(heading);
+  const values=[
+   ["Tenant",receipt.tenant_id],["Correlation ID",receipt.correlation_id],
+   ["Destination reference",receipt.destination_ref],["Updated",receipt.updated_at],
+   ["Attempts",receipt.attempt_count],["Retries",receipt.retry_count],
+   ["Traceparent",receipt.traceparent],["Tracestate",receipt.tracestate]
+  ];
+  for(const [label,value] of values){
+   if(value===null||value===undefined||value==="")continue;
+   const line=document.createElement("p");line.textContent=label+": "+String(value);card.append(line);
+  }
+  if(receipt.failure){
+   const failure=document.createElement("p");
+   failure.textContent="Failure: "+String(receipt.failure.category||"unknown")+" / "+String(receipt.failure.code||"unknown");
+   card.append(failure);
+  }
+  root.append(card);
+ }
+}
+async function lookupReceipts(){
+ const key=document.querySelector("#lookupKey").value.trim();
+ const token=document.querySelector("#token").value;
+ const endpoint=document.querySelector("#endpoint").value.trim();
+ const lookupStatus=document.querySelector("#lookupStatus");
+ if(!key){lookupStatus.className="status error";lookupStatus.textContent="Enter an operation ID or correlation ID.";return;}
+ if(!token){lookupStatus.className="status error";lookupStatus.textContent="Enter the collector bearer token first.";return;}
+ try{
+  const metricsUrl=new URL(endpoint,window.location.href);
+  const apiUrl=new URL("/v1/operations",metricsUrl.origin);
+  let response;
+  if(document.querySelector("#lookupType").value==="operation"){
+   response=await fetch(apiUrl.toString()+"/"+encodeURIComponent(key),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   if(!response.ok)throw new Error(response.status===404?"Operation not found for this tenant.":"Lookup returned HTTP "+response.status);
+   renderReceipts([await response.json()]);
+  }else{
+   apiUrl.searchParams.set("correlation_id",key);
+   apiUrl.searchParams.set("limit","20");
+   response=await fetch(apiUrl.toString(),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   if(!response.ok)throw new Error("Lookup returned HTTP "+response.status);
+   const payload=await response.json();renderReceipts(payload.receipts||[]);
+  }
+ }catch(error){lookupStatus.className="status error";lookupStatus.textContent=error.message;}
+}
+document.querySelector("#lookupButton").addEventListener("click",()=>void lookupReceipts());
+document.querySelector("#lookupKey").addEventListener("keydown",event=>{if(event.key==="Enter")void lookupReceipts();});
 </script>
 </body>
 </html>
