@@ -63,7 +63,8 @@
     },
     "expires_at": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "description": "Must be later than created_at; semantic validation enforces this cross-field constraint."
     },
     "attempt_count": {
       "type": "integer",
