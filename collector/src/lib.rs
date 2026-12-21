@@ -1112,6 +1112,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ingestion_worker_persists_correlation_and_trace_context_end_to_end() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("trace-worker.duckdb");
+        let connection = Arc::new(Mutex::new(storage::open_store(&database).unwrap()));
+        let credentials = [TenantCredential {
+            tenant_id: "tenant-trace".to_owned(),
+            token: "tenant-trace-secret-token".to_owned(),
+        }];
+        let (app, mut queue) = router_with_tenant_credentials_and_limits_and_connection(
+            &credentials,
+            4,
+            10.0,
+            10.0,
+            Some(connection.clone()),
+        );
+        let traceparent =
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        let tracestate = "congo=t61rcWkgMzE,2vendor=level-two-key";
+        let request_task = tokio::spawn(async move {
+            app.oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry/batches")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer tenant-trace-secret-token")
+                    .header("x-correlation-id", "checkout-request-01")
+                    .header("traceparent", traceparent)
+                    .header("tracestate", tracestate)
+                    .body(Body::from(batch()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+        });
+
+        let queued = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+            .await
+            .expect("collector did not enqueue the traced batch")
+            .unwrap();
+        let outcome = {
+            let mut connection = connection.lock().unwrap();
+            storage::persist_batch_idempotent_with_context_for_tenant(
+                &mut connection,
+                &queued.tenant_id,
+                &queued.batch,
+                None,
+                queued.correlation_id.as_deref(),
+                queued.trace_context.as_ref(),
+            )
+            .unwrap()
+        };
+        queued.acknowledgement.send(Ok(outcome)).unwrap();
+        assert_eq!(request_task.await.unwrap(), StatusCode::ACCEPTED);
+
+        let stored: (Option<String>, Option<String>, Option<String>) = connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT correlation_id, traceparent, tracestate
+                 FROM observations WHERE tenant_id = ? LIMIT 1",
+                params!["tenant-trace"],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            stored,
+            (
+                Some("checkout-request-01".to_owned()),
+                Some(traceparent.to_owned()),
+                Some(tracestate.to_owned())
+            )
+        );
+    }
+
+    #[tokio::test]
     async fn metrics_endpoint_requires_bearer_authentication() {
         let (app, _rx) = router("test-secret", 4);
         let unauthorized = Request::builder()
