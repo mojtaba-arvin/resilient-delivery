@@ -1,7 +1,11 @@
+import json
 import urllib.error
 import unittest
+from pathlib import Path
 
 from resilient_delivery import HttpResponse, ResilientClient
+
+TRANSPORT_SUITE = json.loads((Path(__file__).resolve().parents[2] / "spec" / "conformance" / "v1.2" / "transport.json").read_text(encoding="utf-8"))
 
 
 class FakeResponse:
@@ -127,6 +131,41 @@ class ClientTests(unittest.TestCase):
             opener=opener, retry_delay=0, sleep=lambda _: None,
         )
         self.assertEqual(client.get("/x").status, 200)
+
+
+    def test_shared_v12_retryable_http_status_matrix(self):
+        for status in TRANSPORT_SUITE["transport"]["retryableHttpStatuses"]:
+            with self.subTest(status=status):
+                opener = FakeOpener([
+                    FakeResponse(status),
+                    FakeResponse(TRANSPORT_SUITE["transport"]["successStatus"]),
+                ])
+                client = ResilientClient(
+                    "https://primary.example",
+                    ["https://backup.example"],
+                    max_attempts=TRANSPORT_SUITE["transport"]["attempts"],
+                    opener=opener,
+                    retry_delay=0,
+                    sleep=lambda _: None,
+                )
+                response = client.get("/v1/conformance")
+                self.assertEqual(response.status, TRANSPORT_SUITE["transport"]["successStatus"])
+                self.assertEqual(len(opener.requests), 2)
+
+    def test_shared_v12_terminal_http_statuses_do_not_fail_over(self):
+        for status in TRANSPORT_SUITE["transport"]["terminalHttpStatuses"]:
+            with self.subTest(status=status):
+                opener = FakeOpener([FakeResponse(status)])
+                client = ResilientClient(
+                    "https://primary.example",
+                    ["https://backup.example"],
+                    max_attempts=TRANSPORT_SUITE["transport"]["attempts"],
+                    opener=opener,
+                    retry_delay=0,
+                    sleep=lambda _: None,
+                )
+                self.assertEqual(client.get("/v1/conformance").status, status)
+                self.assertEqual(len(opener.requests), 1)
 
 
 if __name__ == "__main__":
