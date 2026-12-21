@@ -1,6 +1,6 @@
 use axum::body::Bytes;
 use axum::{
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
@@ -23,15 +23,24 @@ use tokio::sync::{mpsc, oneshot};
 pub mod receipt;
 pub mod storage;
 pub use receipt::{
-    FailureCategory, OperationReceipt, ReceiptError, ReceiptFailure, ReceiptStatus,
-    ReceiptUpdateOutcome,
+    parse_trace_context, validate_correlation_id, FailureCategory, OperationReceipt,
+    ReceiptError, ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome, TraceContext,
 };
 pub use storage::{
     append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant,
-    get_operation_receipt, open_store, operation_receipt_metrics_from_path, persist_batch,
+    get_operation_receipt, get_operation_receipts_by_correlation_id, open_store,
+    operation_receipt_history, operation_receipt_history_from_path,
+    operation_receipt_metrics_from_path, persist_batch,
+    persist_batch_for_tenant_with_context,
+    persist_batch_for_tenant_with_trace_context,
+    persist_batch_idempotent_with_context_for_tenant,
+    persist_batch_idempotent_with_trace_context_for_tenant,
+    read_operation_receipts_by_correlation_id_from_path,
     persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
     prune_retention, prune_retention_for_tenant, read_operation_receipt_from_path,
-    IdempotencyConflict, PersistOutcome, RetentionSummary,
+    IdempotencyConflict, OperationFailureDistribution, OperationReceiptHistory,
+    OperationReceiptHistoryBucket, PersistOutcome, RetentionSummary,
+    DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -107,6 +116,8 @@ pub struct QueuedBatch {
     pub tenant_id: String,
     pub batch: TelemetryBatch,
     pub idempotency: Option<(String, String)>,
+    pub correlation_id: Option<String>,
+    pub trace_context: Option<TraceContext>,
     pub acknowledgement: oneshot::Sender<Result<PersistOutcome, CommitError>>,
     _pending_permit: PendingPermit,
 }
@@ -167,6 +178,9 @@ pub struct MetricsSnapshot {
     pub operations_expired: u64,
     pub operation_retries_total: u64,
     pub oldest_active_operation_age_seconds: u64,
+    pub oldest_queued_age_seconds: u64,
+    pub worker_lag_seconds: u64,
+    pub stuck_operations_total: u64,
 }
 
 #[derive(Clone)]
@@ -229,6 +243,9 @@ impl AppState {
             operations_expired: 0,
             operation_retries_total: 0,
             oldest_active_operation_age_seconds: 0,
+            oldest_queued_age_seconds: 0,
+            worker_lag_seconds: 0,
+            stuck_operations_total: 0,
         }
     }
 
@@ -477,6 +494,8 @@ fn router_with_tenant_credentials_and_limits_and_database(
         .route("/healthz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/readyz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/metrics", get(metrics))
+        .route("/metrics/history", get(metrics_history))
+        .route("/v1/operations", get(operation_receipts_by_correlation_id))
         .route("/v1/operations/:operation_id", get(operation_receipt))
         .route("/v1/telemetry/batches", post(ingest))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -517,6 +536,48 @@ async fn ingest(
         return Err(ApiError::BadRequest.response());
     }
     let event_count = batch.events.len() as u64;
+
+    let correlation_id = match headers.get("x-correlation-id") {
+        None => None,
+        Some(value) => match value.to_str() {
+            Ok(value) if validate_correlation_id(value).is_ok() => Some(value.to_owned()),
+            _ => {
+                metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+                return Err(ApiError::BadRequest.response());
+            }
+        },
+    };
+
+    let traceparent = match headers
+        .get("traceparent")
+        .map(|value| value.to_str().map(str::to_owned))
+        .transpose()
+    {
+        Ok(value) => value,
+        Err(_) => {
+            metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::BadRequest.response());
+        }
+    };
+    let tracestate = match headers
+        .get("tracestate")
+        .map(|value| value.to_str().map(str::to_owned))
+        .transpose()
+    {
+        Ok(value) => value,
+        Err(_) => {
+            metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::BadRequest.response());
+        }
+    };
+    let trace_context =
+        match parse_trace_context(traceparent.as_deref(), tracestate.as_deref()) {
+            Ok(context) => context,
+            Err(_) => {
+                metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+                return Err(ApiError::BadRequest.response());
+            }
+        };
 
     let idempotency = match headers.get("idempotency-key") {
         None => None,
@@ -562,6 +623,8 @@ async fn ingest(
             tenant_id,
             batch,
             idempotency,
+            correlation_id,
+            trace_context,
             acknowledgement,
             _pending_permit: pending_permit,
         })
@@ -598,6 +661,82 @@ async fn ingest(
             Err(ApiError::Unavailable.response())
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct OperationReceiptLookupQuery {
+    correlation_id: String,
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+struct OperationReceiptLookupResponse {
+    receipts: Vec<OperationReceipt>,
+}
+
+fn valid_lookup_identifier(value: &str) -> bool {
+    validate_correlation_id(value).is_ok()
+}
+
+async fn operation_receipts_by_correlation_id(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<OperationReceiptLookupQuery>,
+) -> Result<Json<OperationReceiptLookupResponse>, (StatusCode, &'static str)> {
+    let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
+    let limit = query.limit.unwrap_or(20);
+    if !valid_lookup_identifier(&query.correlation_id) || !(1..=50).contains(&limit) {
+        return Err(ApiError::BadRequest.response());
+    }
+
+    let receipts = if let Some(database_connection) = state.database_connection.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let correlation_id = query.correlation_id.clone();
+        tokio::task::spawn_blocking(move || {
+            let connection = database_connection.lock().map_err(|_| {
+                std::io::Error::other("collector storage connection lock poisoned")
+            })?;
+            storage::get_operation_receipts_by_correlation_id(
+                &connection,
+                &tenant_for_query,
+                &correlation_id,
+                limit,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector correlation receipt lookup task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector correlation receipt lookup failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else if let Some(database_path) = state.database_path.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let correlation_id = query.correlation_id.clone();
+        tokio::task::spawn_blocking(move || {
+            storage::read_operation_receipts_by_correlation_id_from_path(
+                database_path.as_ref(),
+                &tenant_for_query,
+                &correlation_id,
+                limit,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector correlation receipt lookup task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector correlation receipt lookup failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else {
+        return Err(ApiError::Unavailable.response());
+    };
+
+    Ok(Json(OperationReceiptLookupResponse { receipts }))
 }
 
 async fn operation_receipt(
@@ -695,8 +834,90 @@ async fn metrics(
         snapshot.operations_expired = durable.operations_expired;
         snapshot.operation_retries_total = durable.operation_retries_total;
         snapshot.oldest_active_operation_age_seconds = durable.oldest_active_operation_age_seconds;
+        snapshot.oldest_queued_age_seconds = durable.oldest_queued_age_seconds;
+        snapshot.worker_lag_seconds = durable.worker_lag_seconds;
+        snapshot.stuck_operations_total = durable.stuck_operations_total;
     }
     Ok(Json(snapshot))
+}
+
+#[derive(Debug, Deserialize)]
+struct MetricsHistoryQuery {
+    window: Option<String>,
+    bucket: Option<String>,
+    stuck_after_seconds: Option<u64>,
+}
+
+async fn metrics_history(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<MetricsHistoryQuery>,
+) -> Result<Json<OperationReceiptHistory>, (StatusCode, &'static str)> {
+    let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
+    let window = query.window.unwrap_or_else(|| "24h".to_owned());
+    let bucket = query.bucket.unwrap_or_else(|| "hour".to_owned());
+    let stuck_after_seconds = query
+        .stuck_after_seconds
+        .unwrap_or(DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS);
+    if !matches!(window.as_str(), "24h" | "7d" | "30d")
+        || !matches!(bucket.as_str(), "hour" | "day")
+        || !(30..=86_400).contains(&stuck_after_seconds)
+    {
+        return Err(ApiError::BadRequest.response());
+    }
+
+    let history = if let Some(database_connection) = state.database_connection.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let window_for_query = window.clone();
+        let bucket_for_query = bucket.clone();
+        tokio::task::spawn_blocking(move || {
+            let connection = database_connection.lock().map_err(|_| {
+                std::io::Error::other("collector storage connection lock poisoned")
+            })?;
+            storage::operation_receipt_history(
+                &connection,
+                &tenant_for_query,
+                &window_for_query,
+                &bucket_for_query,
+                stuck_after_seconds,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector durable metrics history task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector durable metrics history query failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else if let Some(database_path) = state.database_path.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let window = window.clone();
+        let bucket = bucket.clone();
+        tokio::task::spawn_blocking(move || {
+            storage::operation_receipt_history_from_path(
+                database_path.as_ref(),
+                &tenant_for_query,
+                &window,
+                &bucket,
+                stuck_after_seconds,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector durable metrics history task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector durable metrics history query failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else {
+        return Err(ApiError::Unavailable.response());
+    };
+
+    Ok(Json(history))
 }
 
 fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
@@ -799,6 +1020,174 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ingest_preserves_valid_w3c_trace_context_and_rejects_invalid_headers() {
+        let (app, mut queue) = router("test-secret", 4);
+        let traceparent =
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        let tracestate = "congo=t61rcWkgMzE,vendor=level-two-key";
+        let request_task = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/v1/telemetry/batches")
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .header(header::AUTHORIZATION, "Bearer test-secret")
+                        .header("x-correlation-id", "checkout-request-01")
+                        .header("traceparent", traceparent)
+                        .header("tracestate", tracestate)
+                        .body(Body::from(batch()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
+        });
+        let queued = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+            .await
+            .expect("traced batch was not queued")
+            .unwrap();
+        assert_eq!(
+            queued.correlation_id.as_deref(),
+            Some("checkout-request-01")
+        );
+        assert_eq!(
+            queued.trace_context,
+            Some(TraceContext {
+                traceparent: traceparent.to_owned(),
+                tracestate: Some(tracestate.to_owned()),
+            })
+        );
+        queued
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
+        assert_eq!(request_task.await.unwrap(), StatusCode::ACCEPTED);
+
+        let tracestate_without_parent = Request::builder()
+            .method("POST")
+            .uri("/v1/telemetry/batches")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .header("tracestate", "congo=t61rcWkgMzE")
+            .body(Body::from(batch()))
+            .unwrap();
+        assert_eq!(
+            app.clone()
+                .oneshot(tracestate_without_parent)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let invalid_parent = Request::builder()
+            .method("POST")
+            .uri("/v1/telemetry/batches")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .header("traceparent", "00-invalid")
+            .body(Body::from(batch()))
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(invalid_parent).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let invalid_correlation_id = Request::builder()
+            .method("POST")
+            .uri("/v1/telemetry/batches")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .header("x-correlation-id", "invalid correlation id")
+            .body(Body::from(batch()))
+            .unwrap();
+        assert_eq!(
+            app.oneshot(invalid_correlation_id).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+        assert!(queue.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn ingestion_worker_persists_correlation_and_trace_context_end_to_end() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("trace-worker.duckdb");
+        let connection = Arc::new(Mutex::new(storage::open_store(&database).unwrap()));
+        let credentials = [TenantCredential {
+            tenant_id: "tenant-trace".to_owned(),
+            token: "tenant-trace-secret-token".to_owned(),
+        }];
+        let (app, mut queue) = router_with_tenant_credentials_and_limits_and_connection(
+            &credentials,
+            4,
+            10.0,
+            10.0,
+            Some(connection.clone()),
+        );
+        let traceparent =
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        let tracestate = "congo=t61rcWkgMzE,vendor=level-two-key";
+        let request_task = tokio::spawn(async move {
+            app.oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry/batches")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer tenant-trace-secret-token")
+                    .header("x-correlation-id", "checkout-request-01")
+                    .header("traceparent", traceparent)
+                    .header("tracestate", tracestate)
+                    .body(Body::from(batch()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+        });
+
+        let queued = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+            .await
+            .expect("collector did not enqueue the traced batch")
+            .unwrap();
+        let outcome = {
+            let mut connection = connection.lock().unwrap();
+            storage::persist_batch_idempotent_with_context_for_tenant(
+                &mut connection,
+                &queued.tenant_id,
+                &queued.batch,
+                None,
+                queued.correlation_id.as_deref(),
+                queued.trace_context.as_ref(),
+            )
+            .unwrap()
+        };
+        queued.acknowledgement.send(Ok(outcome)).unwrap();
+        assert_eq!(request_task.await.unwrap(), StatusCode::ACCEPTED);
+
+        let stored: (Option<String>, Option<String>, Option<String>) = connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT correlation_id, traceparent, tracestate
+                 FROM observations WHERE tenant_id = ? LIMIT 1",
+                params!["tenant-trace"],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            stored,
+            (
+                Some("checkout-request-01".to_owned()),
+                Some(traceparent.to_owned()),
+                Some(tracestate.to_owned())
+            )
+        );
+    }
+
+    #[tokio::test]
     async fn metrics_endpoint_requires_bearer_authentication() {
         let (app, _rx) = router("test-secret", 4);
         let unauthorized = Request::builder()
@@ -815,8 +1204,25 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         assert_eq!(
-            app.oneshot(authorized).await.unwrap().status(),
+            app.clone().oneshot(authorized).await.unwrap().status(),
             StatusCode::OK
+        );
+        let history_unauthorized = Request::builder()
+            .uri("/metrics/history")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(history_unauthorized).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let invalid_history_query = Request::builder()
+            .uri("/metrics/history?window=90d&bucket=hour")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.oneshot(invalid_history_query).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
         );
     }
 
@@ -1418,7 +1824,7 @@ mod tests {
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
             traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
-            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,vendor=level-two-key".to_owned()),
             failure: None,
         }
     }
@@ -1446,10 +1852,17 @@ mod tests {
         }
 
         let token = "tenant-a-secret-token-for-shared-read-tests";
-        let credentials = vec![TenantCredential {
-            tenant_id: "tenant-a".to_owned(),
-            token: token.to_owned(),
-        }];
+        let token_b = "tenant-b-secret-token-for-shared-read-tests";
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: token.to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-b".to_owned(),
+                token: token_b.to_owned(),
+            },
+        ];
         let (app, _rx) = router_with_tenant_credentials_and_limits_and_connection(
             &credentials,
             4,
@@ -1513,7 +1926,51 @@ mod tests {
             .unwrap();
             assert_eq!(metrics["operations_total"], 2);
             assert_eq!(metrics["operations_queued"], 2);
+            assert!(metrics["oldest_queued_age_seconds"].as_u64().unwrap() > 0);
+            assert_eq!(metrics["stuck_operations_total"], 2);
         }
+
+        let history = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/metrics/history?window=24h&bucket=hour&stuck_after_seconds=300")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(history.status(), StatusCode::OK);
+        let history_bytes = axum::body::to_bytes(history.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let history_json: serde_json::Value = serde_json::from_slice(&history_bytes).unwrap();
+        assert_eq!(history_json["series"][0]["operations_created"], 2);
+        assert_eq!(history_json["stuck_operations_total"], 2);
+        let history_text = String::from_utf8(history_bytes.to_vec()).unwrap();
+        assert!(!history_text.contains("operation_id"));
+        assert!(!history_text.contains("payload"));
+
+        let other_tenant_history = app
+            .oneshot(
+                Request::builder()
+                    .uri("/metrics/history?window=24h&bucket=hour")
+                    .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(other_tenant_history.status(), StatusCode::OK);
+        let other_tenant_history: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(other_tenant_history.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(other_tenant_history["series"].as_array().unwrap().len(), 0);
+        assert_eq!(other_tenant_history["stuck_operations_total"], 0);
 
         drop(connection);
         std::fs::remove_dir_all(directory).unwrap();
@@ -1595,7 +2052,7 @@ mod tests {
         assert_eq!(tenant_a.tenant_id, "tenant-a");
         assert_eq!(
             tenant_a.tracestate.as_deref(),
-            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+            Some("congo=t61rcWkgMzE,vendor=level-two-key")
         );
 
         let tenant_b = app
@@ -1613,8 +2070,82 @@ mod tests {
         assert_eq!(tenant_b.tenant_id, "tenant-b");
         assert_eq!(
             tenant_b.tracestate.as_deref(),
-            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+            Some("congo=t61rcWkgMzE,vendor=level-two-key")
         );
+
+        let correlation_lookup =
+            |token: Option<&'static str>, correlation_id: &'static str, limit: usize| {
+                let mut builder = Request::builder().method("GET").uri(format!(
+                    "/v1/operations?correlation_id={correlation_id}&limit={limit}"
+                ));
+                if let Some(token) = token {
+                    builder =
+                        builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+                }
+                builder.body(Body::empty()).unwrap()
+            };
+
+        let tenant_a_correlations = app
+            .clone()
+            .oneshot(correlation_lookup(
+                Some(tenant_a_token),
+                "checkout-request-01",
+                20,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(tenant_a_correlations.status(), StatusCode::OK);
+        let tenant_a_correlations: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_a_correlations.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let tenant_a_receipts = tenant_a_correlations["receipts"].as_array().unwrap();
+        assert_eq!(tenant_a_receipts.len(), 2);
+        assert!(tenant_a_receipts
+            .iter()
+            .all(|receipt| receipt["tenant_id"] == "tenant-a"));
+
+        let tenant_b_correlations = app
+            .clone()
+            .oneshot(correlation_lookup(
+                Some(tenant_b_token),
+                "checkout-request-01",
+                20,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(tenant_b_correlations.status(), StatusCode::OK);
+        let tenant_b_correlations: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(tenant_b_correlations.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let tenant_b_receipts = tenant_b_correlations["receipts"].as_array().unwrap();
+        assert_eq!(tenant_b_receipts.len(), 1);
+        assert_eq!(tenant_b_receipts[0]["tenant_id"], "tenant-b");
+
+        let unauthenticated_correlation = app
+            .clone()
+            .oneshot(correlation_lookup(None, "checkout-request-01", 20))
+            .await
+            .unwrap();
+        assert_eq!(
+            unauthenticated_correlation.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let excessive_limit = app
+            .clone()
+            .oneshot(correlation_lookup(
+                Some(tenant_a_token),
+                "checkout-request-01",
+                51,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(excessive_limit.status(), StatusCode::BAD_REQUEST);
 
         let cross_tenant = app
             .clone()
