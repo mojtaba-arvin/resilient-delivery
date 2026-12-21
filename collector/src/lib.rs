@@ -28,16 +28,15 @@ pub use envelope::{
     SigningKeyConfig, StaticKeyring, VerificationKey, VerificationKeyProvider, VerifiedEnvelope,
 };
 pub use receipt::{
-    parse_trace_context, validate_correlation_id, FailureCategory, OperationReceipt,
-    ReceiptError, ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome, TraceContext,
+    parse_trace_context, validate_correlation_id, FailureCategory, OperationReceipt, ReceiptError,
+    ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome, TraceContext,
 };
 pub use storage::{
     append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant,
     get_operation_receipt, get_operation_receipts_by_correlation_id, open_store,
     operation_receipt_history, operation_receipt_history_from_path,
-    operation_receipt_metrics_from_path, persist_batch,
-    persist_batch_for_tenant_with_context,
-    persist_batch_for_tenant_with_trace_context,
+    operation_receipt_metrics_from_path, persist_batch, persist_batch_for_tenant,
+    persist_batch_for_tenant_with_context, persist_batch_for_tenant_with_trace_context,
     persist_batch_idempotent_with_context_for_tenant,
     persist_batch_idempotent_with_trace_context_for_tenant,
     read_operation_receipts_by_correlation_id_from_path,
@@ -654,7 +653,9 @@ async fn enqueue_batch(
         Some(value) => match value.to_str() {
             Ok(value) if validate_correlation_id(value).is_ok() => Some(value.to_owned()),
             _ => {
-                metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+                metrics
+                    .invalid_batches_total
+                    .fetch_add(1, Ordering::Relaxed);
                 return Err(ApiError::BadRequest.response());
             }
         },
@@ -667,7 +668,9 @@ async fn enqueue_batch(
     {
         Ok(value) => value,
         Err(_) => {
-            metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+            metrics
+                .invalid_batches_total
+                .fetch_add(1, Ordering::Relaxed);
             return Err(ApiError::BadRequest.response());
         }
     };
@@ -678,18 +681,21 @@ async fn enqueue_batch(
     {
         Ok(value) => value,
         Err(_) => {
-            metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+            metrics
+                .invalid_batches_total
+                .fetch_add(1, Ordering::Relaxed);
             return Err(ApiError::BadRequest.response());
         }
     };
-    let trace_context =
-        match parse_trace_context(traceparent.as_deref(), tracestate.as_deref()) {
-            Ok(context) => context,
-            Err(_) => {
-                metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
-                return Err(ApiError::BadRequest.response());
-            }
-        };
+    let trace_context = match parse_trace_context(traceparent.as_deref(), tracestate.as_deref()) {
+        Ok(context) => context,
+        Err(_) => {
+            metrics
+                .invalid_batches_total
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::BadRequest.response());
+        }
+    };
 
     let idempotency = match headers.get("idempotency-key") {
         None => None,
@@ -817,9 +823,9 @@ async fn operation_receipts_by_correlation_id(
         let tenant_for_query = tenant_id.clone();
         let correlation_id = query.correlation_id.clone();
         tokio::task::spawn_blocking(move || {
-            let connection = database_connection.lock().map_err(|_| {
-                std::io::Error::other("collector storage connection lock poisoned")
-            })?;
+            let connection = database_connection
+                .lock()
+                .map_err(|_| std::io::Error::other("collector storage connection lock poisoned"))?;
             storage::get_operation_receipts_by_correlation_id(
                 &connection,
                 &tenant_for_query,
@@ -995,9 +1001,9 @@ async fn metrics_history(
         let window_for_query = window.clone();
         let bucket_for_query = bucket.clone();
         tokio::task::spawn_blocking(move || {
-            let connection = database_connection.lock().map_err(|_| {
-                std::io::Error::other("collector storage connection lock poisoned")
-            })?;
+            let connection = database_connection
+                .lock()
+                .map_err(|_| std::io::Error::other("collector storage connection lock poisoned"))?;
             storage::operation_receipt_history(
                 &connection,
                 &tenant_for_query,
@@ -1146,8 +1152,7 @@ mod tests {
     #[tokio::test]
     async fn ingest_preserves_valid_w3c_trace_context_and_rejects_invalid_headers() {
         let (app, mut queue) = router("test-secret", 4);
-        let traceparent =
-            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        let traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
         let tracestate = "congo=t61rcWkgMzE,vendor=level-two-key";
         let request_task = tokio::spawn({
             let app = app.clone();
@@ -1251,8 +1256,7 @@ mod tests {
             10.0,
             Some(connection.clone()),
         );
-        let traceparent =
-            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        let traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
         let tracestate = "congo=t61rcWkgMzE,vendor=level-two-key";
         let request_task = tokio::spawn(async move {
             app.oneshot(
@@ -1336,7 +1340,11 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         assert_eq!(
-            app.clone().oneshot(history_unauthorized).await.unwrap().status(),
+            app.clone()
+                .oneshot(history_unauthorized)
+                .await
+                .unwrap()
+                .status(),
             StatusCode::UNAUTHORIZED
         );
         let invalid_history_query = Request::builder()
@@ -2203,8 +2211,7 @@ mod tests {
                     "/v1/operations?correlation_id={correlation_id}&limit={limit}"
                 ));
                 if let Some(token) = token {
-                    builder =
-                        builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+                    builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
                 }
                 builder.body(Body::empty()).unwrap()
             };
