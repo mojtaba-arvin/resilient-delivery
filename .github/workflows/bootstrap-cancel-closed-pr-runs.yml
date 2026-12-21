@@ -19,25 +19,20 @@ jobs:
         with:
           script: |
             const pullNumber = context.issue.number;
-            const headRef = context.payload.pull_request.head.ref;
-            const headSha = context.payload.pull_request.head.sha;
-            if (!headRef || !headSha) {
-              throw new Error(`Closed PR #${pullNumber} is missing its exact head ref or SHA`);
-            }
             const active = new Set(["queued", "in_progress", "waiting", "pending"]);
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRunsForRepo,
               {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                branch: headRef,
+                event: "pull_request",
                 per_page: 100,
               },
             );
             const obsolete = runs.filter((run) =>
               run.id !== context.runId &&
               active.has(run.status) &&
-              run.head_branch === headRef
+              (run.pull_requests || []).some((pull) => pull.number === pullNumber)
             );
             for (const run of obsolete) {
               await github.rest.actions.cancelWorkflowRun({
@@ -45,6 +40,6 @@ jobs:
                 repo: context.repo.repo,
                 run_id: run.id,
               });
-              core.info(`Cancelled run ${run.id} (${run.name}, head ${run.head_sha}) for closed PR #${pullNumber} on ${headRef}`);
+              core.info(`Cancelled run ${run.id} (${run.name}) for closed PR #${pullNumber}`);
             }
-            core.notice(`Cancelled ${obsolete.length} active validation run(s) for closed PR #${pullNumber} on ${headRef} at ${headSha}`);
+            core.notice(`Cancelled ${obsolete.length} active validation run(s) for closed PR #${pullNumber}`);
