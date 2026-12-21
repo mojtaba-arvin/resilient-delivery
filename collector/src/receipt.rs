@@ -818,8 +818,7 @@ mod tests {
     #[test]
     fn collector_matches_shared_v12_receipt_validation_and_compatibility_vectors() {
         let suite: serde_json::Value =
-            serde_json::from_str(include_str!("../../spec/conformance/v1.2/receipt.json"))
-                .unwrap();
+            serde_json::from_str(include_str!("../../spec/conformance/v1.2/receipt.json")).unwrap();
         for group in ["validationCases", "compatibilityCases"] {
             for vector in suite[group].as_array().unwrap() {
                 let id = vector["id"].as_str().unwrap();
