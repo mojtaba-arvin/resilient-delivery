@@ -1046,7 +1046,7 @@ mod tests {
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
             traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
-            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,vendor=level-two-key".to_owned()),
             failure: None,
         }
     }
@@ -1603,7 +1603,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             stored_tracestate.as_deref(),
-            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+            Some("congo=t61rcWkgMzE,vendor=level-two-key")
         );
         assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a")
             .unwrap()
@@ -1860,7 +1860,7 @@ mod tests {
         let trace_context = TraceContext {
             traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
                 .to_owned(),
-            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,vendor=level-two-key".to_owned()),
         };
 
         let outcome = persist_batch_idempotent_with_context_for_tenant(
@@ -2264,7 +2264,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             stored.as_deref(),
-            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+            Some("congo=t61rcWkgMzE,vendor=level-two-key")
         );
         drop(migrated);
 
