@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "pnpm --filter @resilient-delivery/web build",
-    "test": "node --test scripts/workstation-baseline.test.mjs scripts/delivery-receipt-contract.test.mjs && pnpm --filter @resilient-delivery/web test && pnpm --filter resilient-delivery-node-sdk test",
+    "test": "node --test scripts/workstation-baseline.test.mjs scripts/delivery-receipt-contract.test.mjs scripts/cancel-closed-pr-runs.test.mjs && pnpm --filter @resilient-delivery/web test && pnpm --filter resilient-delivery-node-sdk test",
     "typecheck": "pnpm --filter @resilient-delivery/web typecheck && pnpm --filter resilient-delivery-node-sdk typecheck",
     "check": "pnpm typecheck && pnpm test && pnpm build"
   },
