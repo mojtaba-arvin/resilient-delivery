@@ -1,6 +1,6 @@
 use axum::body::Bytes;
 use axum::{
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
@@ -28,10 +28,13 @@ pub use receipt::{
 };
 pub use storage::{
     append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant,
-    get_operation_receipt, open_store, operation_receipt_metrics_from_path, persist_batch,
+    get_operation_receipt, open_store, operation_receipt_history,
+    operation_receipt_history_from_path, operation_receipt_metrics_from_path, persist_batch,
     persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
     prune_retention, prune_retention_for_tenant, read_operation_receipt_from_path,
-    IdempotencyConflict, PersistOutcome, RetentionSummary,
+    IdempotencyConflict, OperationFailureDistribution, OperationReceiptHistory,
+    OperationReceiptHistoryBucket, PersistOutcome, RetentionSummary,
+    DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -167,6 +170,9 @@ pub struct MetricsSnapshot {
     pub operations_expired: u64,
     pub operation_retries_total: u64,
     pub oldest_active_operation_age_seconds: u64,
+    pub oldest_queued_age_seconds: u64,
+    pub worker_lag_seconds: u64,
+    pub stuck_operations_total: u64,
 }
 
 #[derive(Clone)]
@@ -229,6 +235,9 @@ impl AppState {
             operations_expired: 0,
             operation_retries_total: 0,
             oldest_active_operation_age_seconds: 0,
+            oldest_queued_age_seconds: 0,
+            worker_lag_seconds: 0,
+            stuck_operations_total: 0,
         }
     }
 
@@ -477,6 +486,7 @@ fn router_with_tenant_credentials_and_limits_and_database(
         .route("/healthz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/readyz", get(|| async { StatusCode::NO_CONTENT }))
         .route("/metrics", get(metrics))
+        .route("/metrics/history", get(metrics_history))
         .route("/v1/operations/:operation_id", get(operation_receipt))
         .route("/v1/telemetry/batches", post(ingest))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -695,8 +705,90 @@ async fn metrics(
         snapshot.operations_expired = durable.operations_expired;
         snapshot.operation_retries_total = durable.operation_retries_total;
         snapshot.oldest_active_operation_age_seconds = durable.oldest_active_operation_age_seconds;
+        snapshot.oldest_queued_age_seconds = durable.oldest_queued_age_seconds;
+        snapshot.worker_lag_seconds = durable.worker_lag_seconds;
+        snapshot.stuck_operations_total = durable.stuck_operations_total;
     }
     Ok(Json(snapshot))
+}
+
+#[derive(Debug, Deserialize)]
+struct MetricsHistoryQuery {
+    window: Option<String>,
+    bucket: Option<String>,
+    stuck_after_seconds: Option<u64>,
+}
+
+async fn metrics_history(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<MetricsHistoryQuery>,
+) -> Result<Json<OperationReceiptHistory>, (StatusCode, &'static str)> {
+    let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
+    let window = query.window.unwrap_or_else(|| "24h".to_owned());
+    let bucket = query.bucket.unwrap_or_else(|| "hour".to_owned());
+    let stuck_after_seconds = query
+        .stuck_after_seconds
+        .unwrap_or(DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS);
+    if !matches!(window.as_str(), "24h" | "7d" | "30d")
+        || !matches!(bucket.as_str(), "hour" | "day")
+        || !(30..=86_400).contains(&stuck_after_seconds)
+    {
+        return Err(ApiError::BadRequest.response());
+    }
+
+    let history = if let Some(database_connection) = state.database_connection.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let window_for_query = window.clone();
+        let bucket_for_query = bucket.clone();
+        tokio::task::spawn_blocking(move || {
+            let connection = database_connection.lock().map_err(|_| {
+                std::io::Error::other("collector storage connection lock poisoned")
+            })?;
+            storage::operation_receipt_history(
+                &connection,
+                &tenant_for_query,
+                &window_for_query,
+                &bucket_for_query,
+                stuck_after_seconds,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector durable metrics history task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector durable metrics history query failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else if let Some(database_path) = state.database_path.clone() {
+        let tenant_for_query = tenant_id.clone();
+        let window = window.clone();
+        let bucket = bucket.clone();
+        tokio::task::spawn_blocking(move || {
+            storage::operation_receipt_history_from_path(
+                database_path.as_ref(),
+                &tenant_for_query,
+                &window,
+                &bucket,
+                stuck_after_seconds,
+            )
+        })
+        .await
+        .map_err(|error| {
+            eprintln!("collector durable metrics history task failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+        .map_err(|error| {
+            eprintln!("collector durable metrics history query failed: {error}");
+            ApiError::Unavailable.response()
+        })?
+    } else {
+        return Err(ApiError::Unavailable.response());
+    };
+
+    Ok(Json(history))
 }
 
 fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
@@ -815,8 +907,25 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         assert_eq!(
-            app.oneshot(authorized).await.unwrap().status(),
+            app.clone().oneshot(authorized).await.unwrap().status(),
             StatusCode::OK
+        );
+        let history_unauthorized = Request::builder()
+            .uri("/metrics/history")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(history_unauthorized).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let invalid_history_query = Request::builder()
+            .uri("/metrics/history?window=90d&bucket=hour")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.oneshot(invalid_history_query).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
         );
     }
 
@@ -1446,10 +1555,17 @@ mod tests {
         }
 
         let token = "tenant-a-secret-token-for-shared-read-tests";
-        let credentials = vec![TenantCredential {
-            tenant_id: "tenant-a".to_owned(),
-            token: token.to_owned(),
-        }];
+        let token_b = "tenant-b-secret-token-for-shared-read-tests";
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: token.to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-b".to_owned(),
+                token: token_b.to_owned(),
+            },
+        ];
         let (app, _rx) = router_with_tenant_credentials_and_limits_and_connection(
             &credentials,
             4,
@@ -1513,7 +1629,51 @@ mod tests {
             .unwrap();
             assert_eq!(metrics["operations_total"], 2);
             assert_eq!(metrics["operations_queued"], 2);
+            assert!(metrics["oldest_queued_age_seconds"].as_u64().unwrap() > 0);
+            assert_eq!(metrics["stuck_operations_total"], 2);
         }
+
+        let history = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/metrics/history?window=24h&bucket=hour&stuck_after_seconds=300")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(history.status(), StatusCode::OK);
+        let history_bytes = axum::body::to_bytes(history.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let history_json: serde_json::Value = serde_json::from_slice(&history_bytes).unwrap();
+        assert_eq!(history_json["series"][0]["operations_created"], 2);
+        assert_eq!(history_json["stuck_operations_total"], 2);
+        let history_text = String::from_utf8(history_bytes.to_vec()).unwrap();
+        assert!(!history_text.contains("operation_id"));
+        assert!(!history_text.contains("payload"));
+
+        let other_tenant_history = app
+            .oneshot(
+                Request::builder()
+                    .uri("/metrics/history?window=24h&bucket=hour")
+                    .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(other_tenant_history.status(), StatusCode::OK);
+        let other_tenant_history: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(other_tenant_history.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(other_tenant_history["series"].as_array().unwrap().len(), 0);
+        assert_eq!(other_tenant_history["stuck_operations_total"], 0);
 
         drop(connection);
         std::fs::remove_dir_all(directory).unwrap();
