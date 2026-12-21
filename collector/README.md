@@ -36,7 +36,7 @@ The token is never logged or stored in plaintext in application state; only its 
 COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)" cargo run --manifest-path collector/Cargo.toml
 ```
 
-Liveness: `GET /healthz` (204). Readiness: `GET /readyz` (204). Authenticated metrics: `GET /metrics`. Ingestion: `POST /v1/telemetry/batches`.
+Liveness: `GET /healthz` (204). Readiness: `GET /readyz` (204). Authenticated process/durable metrics: `GET /metrics`. Retained tenant-scoped trends: `GET /metrics/history?window=24h&bucket=hour&stuck_after_seconds=300`. Ingestion: `POST /v1/telemetry/batches`.
 
 ## Current boundaries
 
@@ -47,7 +47,7 @@ A collector process accepts exactly one stable tenant credential and one local D
 
 ## Container deployment
 
-The repository root includes a non-root multi-stage `Dockerfile` and hardened `compose.yaml`. The default Compose port is loopback-only; terminate TLS at a trusted ingress. Keep DuckDB on a supported persistent local volume and back it up. See [the backup, restore, and TLS guide](../docs/backup-restore-tls.md) for SHA-256 verification and non-root restore ownership. Configure `COLLECTOR_RETENTION_DAYS` to set the retention/deduplication window.
+The repository root includes a non-root multi-stage `Dockerfile` and hardened `compose.yaml`. The default Compose dashboard is loopback-only and proxies both `/metrics` and `/metrics/history`; terminate TLS at a trusted ingress. Keep DuckDB on a supported persistent local volume and back it up. See [the backup, restore, and TLS guide](../docs/backup-restore-tls.md) for SHA-256 verification and non-root restore ownership. Configure `COLLECTOR_RETENTION_DAYS` to set the retention/deduplication window.
 
 ## Offline physical compaction
 
