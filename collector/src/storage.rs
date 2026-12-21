@@ -2240,6 +2240,16 @@ mod tests {
             )
             .unwrap();
         assert_eq!(correlation_index_count, 1);
+        let observation_context_columns: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM information_schema.columns
+                 WHERE table_name = 'observations'
+                   AND column_name IN ('correlation_id', 'traceparent', 'tracestate')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(observation_context_columns, 3);
         let legacy = get_operation_receipt(&migrated, "tenant-a", "legacy-operation")
             .unwrap()
             .unwrap();
