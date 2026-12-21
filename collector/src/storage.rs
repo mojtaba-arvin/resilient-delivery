@@ -38,7 +38,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 6 {
+    if current_version > 7 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -161,8 +161,19 @@ pub fn open_store(
             [],
         )?;
     }
+    if current_version < 7 {
+        transaction.execute_batch(
+            "ALTER TABLE observations ADD COLUMN correlation_id VARCHAR;
+             CREATE INDEX IF NOT EXISTS observations_tenant_correlation_ingested
+             ON observations (tenant_id, correlation_id, ingested_at);",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (7)",
+            [],
+        )?;
+    }
     transaction.commit()?;
-    if current_version < 6 {
+    if current_version < 7 {
         // Persist catalog migrations before the collector begins accepting writes.
         // This keeps schema DDL out of the WAL that must be replayed after a crash.
         connection.execute_batch("CHECKPOINT;")?;
@@ -205,7 +216,20 @@ pub fn persist_batch_for_tenant_with_trace_context(
     batch: &TelemetryBatch,
     trace_context: Option<&TraceContext>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_for_tenant_with_context(connection, tenant_id, batch, None, trace_context)
+}
+
+pub fn persist_batch_for_tenant_with_context(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    correlation_id: Option<&str>,
+    trace_context: Option<&TraceContext>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
+    if let Some(correlation_id) = correlation_id {
+        validate_correlation_id(correlation_id)?;
+    }
     let transaction = connection.transaction()?;
     for event in &batch.events {
         let outcome = match event.outcome {
@@ -216,8 +240,8 @@ pub fn persist_batch_for_tenant_with_trace_context(
         transaction.execute(
             "INSERT INTO observations (
                 schema_version, route_index, outcome, duration_ms, status, tenant_id,
-                traceparent, tracestate
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                correlation_id, traceparent, tracestate
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
@@ -225,6 +249,7 @@ pub fn persist_batch_for_tenant_with_trace_context(
                 event.duration_ms,
                 event.status,
                 tenant_id,
+                correlation_id,
                 trace_context.map(|context| context.traceparent.as_str()),
                 trace_context.and_then(|context| context.tracestate.as_deref())
             ],
@@ -284,7 +309,28 @@ pub fn persist_batch_idempotent_with_trace_context_for_tenant(
     idempotency: Option<(&str, &str)>,
     trace_context: Option<&TraceContext>,
 ) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_idempotent_with_context_for_tenant(
+        connection,
+        tenant_id,
+        batch,
+        idempotency,
+        None,
+        trace_context,
+    )
+}
+
+pub fn persist_batch_idempotent_with_context_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    idempotency: Option<(&str, &str)>,
+    correlation_id: Option<&str>,
+    trace_context: Option<&TraceContext>,
+) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
+    if let Some(correlation_id) = correlation_id {
+        validate_correlation_id(correlation_id)?;
+    }
     let transaction = connection.transaction()?;
 
     if let Some((key, payload_sha256)) = idempotency {
@@ -315,8 +361,8 @@ pub fn persist_batch_idempotent_with_trace_context_for_tenant(
         transaction.execute(
             "INSERT INTO observations (
                 schema_version, route_index, outcome, duration_ms, status, tenant_id,
-                traceparent, tracestate
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                correlation_id, traceparent, tracestate
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
@@ -324,6 +370,7 @@ pub fn persist_batch_idempotent_with_trace_context_for_tenant(
                 event.duration_ms,
                 event.status,
                 tenant_id,
+                correlation_id,
                 trace_context.map(|context| context.traceparent.as_str()),
                 trace_context.and_then(|context| context.tracestate.as_deref())
             ],
@@ -941,7 +988,7 @@ pub fn export_parquet_for_tenant(
 
     let escaped = temporary.to_string_lossy().replace('\'', "''");
     let sql = format!(
-        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at, traceparent, tracestate FROM observations WHERE tenant_id = '{tenant_id}' ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at, correlation_id, traceparent, tracestate FROM observations WHERE tenant_id = '{tenant_id}' ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
     );
     connection.execute_batch(&sql)?;
     File::open(&temporary)?.sync_all()?;
@@ -1063,7 +1110,7 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, 7);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
@@ -1708,7 +1755,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, 7);
         drop(migrated);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -2090,7 +2137,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_v3_to_v6_migration_adds_trace_columns_and_correlation_index() {
+    fn schema_v3_to_v7_migration_adds_trace_and_correlation_columns() {
         let directory = test_dir();
         let database = directory.join("v3-tracestate.duckdb");
         {
@@ -2180,7 +2227,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, 7);
         let correlation_index_count: i64 = migrated
             .query_row(
                 "SELECT COUNT(*) FROM duckdb_indexes()
