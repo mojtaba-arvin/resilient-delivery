@@ -147,3 +147,28 @@ test("does not fail over for shared v1.2 terminal HTTP statuses", async () => {
     assert.deepEqual(seen, ["https://primary.example.test"], `HTTP ${status} terminal`);
   }
 });
+
+test("replays idempotent POST requests for every shared v1.2 retryable status", async () => {
+  for (const status of transportSuite.transport.retryableHttpStatuses) {
+    const seen = [];
+    const client = createResilientClient({
+      primaryOrigin: "https://primary.example.test",
+      fallbackOrigins: ["https://backup.example.test"],
+      maxAttempts: transportSuite.transport.attempts,
+      fetch: async url => {
+        seen.push(new URL(url).origin);
+        return new Response(null, {
+          status: seen.length === 1 ? status : transportSuite.transport.successStatus,
+        });
+      },
+      timeoutMs: 500,
+    });
+    const response = await client("/v1/conformance", {
+      method: "POST",
+      headers: { "Idempotency-Key": transportSuite.transport.idempotencyKey },
+      body: "{}",
+    });
+    assert.equal(response.status, transportSuite.transport.successStatus, `POST HTTP ${status}`);
+    assert.deepEqual(seen, ["https://primary.example.test", "https://backup.example.test"], `POST HTTP ${status} replay`);
+  }
+});
