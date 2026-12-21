@@ -38,7 +38,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 5 {
+    if current_version > 6 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -151,8 +151,18 @@ pub fn open_store(
             [],
         )?;
     }
+    if current_version < 6 {
+        transaction.execute_batch(
+            "ALTER TABLE observations ADD COLUMN traceparent VARCHAR;
+             ALTER TABLE observations ADD COLUMN tracestate VARCHAR;",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (6)",
+            [],
+        )?;
+    }
     transaction.commit()?;
-    if current_version < 5 {
+    if current_version < 6 {
         // Persist catalog migrations before the collector begins accepting writes.
         // This keeps schema DDL out of the WAL that must be replayed after a crash.
         connection.execute_batch("CHECKPOINT;")?;
@@ -1020,7 +1030,7 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 5);
+        assert_eq!(version, 6);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
@@ -1665,7 +1675,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 5);
+        assert_eq!(version, 6);
         drop(migrated);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -1996,7 +2006,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_v3_to_v5_migration_adds_tracestate_index_and_preserves_receipt_history() {
+    fn schema_v3_to_v6_migration_adds_trace_columns_and_correlation_index() {
         let directory = test_dir();
         let database = directory.join("v3-tracestate.duckdb");
         {
@@ -2086,7 +2096,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 5);
+        assert_eq!(version, 6);
         let correlation_index_count: i64 = migrated
             .query_row(
                 "SELECT COUNT(*) FROM duckdb_indexes()
