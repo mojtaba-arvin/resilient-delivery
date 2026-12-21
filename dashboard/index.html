@@ -28,6 +28,10 @@ input{min-width:260px;flex:1}button{cursor:pointer}
 .legend .delivered-dot{background:#5ed6a2}.legend .failed-dot{background:#ff8b8b}.legend .expired-dot{background:#f6c96b}
 .failure-list{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.7rem}
 .failure-list span{background:#202d3d;border:1px solid #344256;border-radius:7px;padding:.3rem .55rem;font-size:.8rem}
+.lookup-controls{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0 1rem}
+.lookup-controls input{min-width:220px}
+.lookup-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:.8rem}
+.lookup-item p{margin:.25rem 0;color:#b9c5d5;font-size:.85rem;overflow-wrap:anywhere}
 footer{margin-top:1.5rem;color:#9aa8bb;font-size:.85rem}
 @media(max-width:600px){body{padding:1rem}.card strong{font-size:1.4rem}}
 </style>
@@ -56,6 +60,16 @@ footer{margin-top:1.5rem;color:#9aa8bb;font-size:.85rem}
     <span><i class="expired-dot"></i>Expired</span>
   </div>
   <div id="failureDistribution" class="failure-list" aria-live="polite"></div>
+</section>
+<section class="card trend-card">
+  <h2>Operation / correlation lookup</h2>
+  <div class="lookup-controls">
+    <input id="lookupKey" placeholder="Operation ID or correlation ID" aria-label="Operation or correlation ID">
+    <select id="lookupType" aria-label="Lookup type"><option value="operation">Operation ID</option><option value="correlation">Correlation ID</option></select>
+    <button id="lookupButton" type="button">Lookup</button>
+  </div>
+  <p id="lookupStatus" class="status">Search is authenticated and scoped to the tenant represented by the bearer token. Correlation lookups return at most 20 receipts by default.</p>
+  <div id="lookupResults" class="lookup-results" aria-live="polite"></div>
 </section>
 <footer>Metrics endpoint is bearer-authenticated. Admission capacity is process-local; operation lifecycle counts, backlog signals, and trends are read from durable tenant-scoped receipts. Historical aggregates contain no operation IDs or payloads. This page does not persist credentials or send telemetry.</footer>
 <script>
@@ -136,6 +150,60 @@ document.querySelector("#connect").addEventListener("click",()=>{clearInterval(t
 document.querySelector("#refreshHistory").addEventListener("click",()=>{lastHistoryFetch=0;void poll(true);});
 document.querySelector("#historyWindow").addEventListener("change",()=>{lastHistoryFetch=0;void poll(true);});
 document.querySelector("#historyBucket").addEventListener("change",()=>{lastHistoryFetch=0;void poll(true);});
+function renderReceipts(receipts){
+ const root=document.querySelector("#lookupResults");root.replaceChildren();
+ const lookupStatus=document.querySelector("#lookupStatus");
+ if(!receipts.length){lookupStatus.className="status";lookupStatus.textContent="No matching receipts for this tenant.";return;}
+ lookupStatus.className="status";lookupStatus.textContent=receipts.length+" receipt(s) found; results are tenant-scoped.";
+ for(const receipt of receipts){
+  const card=document.createElement("article");card.className="card lookup-item";
+  const heading=document.createElement("strong");
+  heading.textContent=String(receipt.operation_id||"unknown")+" · "+String(receipt.status||"unknown")+" · revision "+String(receipt.revision??"—");
+  card.append(heading);
+  const values=[
+   ["Tenant",receipt.tenant_id],["Correlation ID",receipt.correlation_id],
+   ["Destination reference",receipt.destination_ref],["Updated",receipt.updated_at],
+   ["Attempts",receipt.attempt_count],["Retries",receipt.retry_count],
+   ["Traceparent",receipt.traceparent],["Tracestate",receipt.tracestate]
+  ];
+  for(const [label,value] of values){
+   if(value===null||value===undefined||value==="")continue;
+   const line=document.createElement("p");line.textContent=label+": "+String(value);card.append(line);
+  }
+  if(receipt.failure){
+   const failure=document.createElement("p");
+   failure.textContent="Failure: "+String(receipt.failure.category||"unknown")+" / "+String(receipt.failure.code||"unknown");
+   card.append(failure);
+  }
+  root.append(card);
+ }
+}
+async function lookupReceipts(){
+ const key=document.querySelector("#lookupKey").value.trim();
+ const token=document.querySelector("#token").value;
+ const endpoint=document.querySelector("#endpoint").value.trim();
+ const lookupStatus=document.querySelector("#lookupStatus");
+ if(!key){lookupStatus.className="status error";lookupStatus.textContent="Enter an operation ID or correlation ID.";return;}
+ if(!token){lookupStatus.className="status error";lookupStatus.textContent="Enter the collector bearer token first.";return;}
+ try{
+  const metricsUrl=new URL(endpoint,window.location.href);
+  const apiUrl=new URL("/v1/operations",metricsUrl.origin);
+  let response;
+  if(document.querySelector("#lookupType").value==="operation"){
+   response=await fetch(apiUrl.toString()+"/"+encodeURIComponent(key),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   if(!response.ok)throw new Error(response.status===404?"Operation not found for this tenant.":"Lookup returned HTTP "+response.status);
+   renderReceipts([await response.json()]);
+  }else{
+   apiUrl.searchParams.set("correlation_id",key);
+   apiUrl.searchParams.set("limit","20");
+   response=await fetch(apiUrl.toString(),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   if(!response.ok)throw new Error("Lookup returned HTTP "+response.status);
+   const payload=await response.json();renderReceipts(payload.receipts||[]);
+  }
+ }catch(error){lookupStatus.className="status error";lookupStatus.textContent=error.message;}
+}
+document.querySelector("#lookupButton").addEventListener("click",()=>void lookupReceipts());
+document.querySelector("#lookupKey").addEventListener("keydown",event=>{if(event.key==="Enter")void lookupReceipts();});
 </script>
 </body>
 </html>
