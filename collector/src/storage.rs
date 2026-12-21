@@ -1865,26 +1865,29 @@ mod tests {
             tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
         };
 
-        let outcome = persist_batch_idempotent_with_trace_context_for_tenant(
+        let outcome = persist_batch_idempotent_with_context_for_tenant(
             &mut connection,
             "tenant-a",
             &sample_batch(),
             None,
+            Some("checkout-request-01"),
             Some(&trace_context),
         )
         .unwrap();
         assert_eq!(outcome, PersistOutcome::Inserted);
 
-        let stored: (Option<String>, Option<String>) = connection
+        let stored: (Option<String>, Option<String>, Option<String>) = connection
             .query_row(
-                "SELECT traceparent, tracestate FROM observations WHERE tenant_id = ? LIMIT 1",
+                "SELECT correlation_id, traceparent, tracestate
+                 FROM observations WHERE tenant_id = ? LIMIT 1",
                 params!["tenant-a"],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .unwrap();
         assert_eq!(
             stored,
             (
+                Some("checkout-request-01".to_owned()),
                 Some(trace_context.traceparent.clone()),
                 trace_context.tracestate.clone()
             )
@@ -1894,10 +1897,10 @@ mod tests {
         export_parquet_for_tenant(&connection, "tenant-a", &parquet).unwrap();
         let escaped = parquet.to_string_lossy().replace('\'', "''");
         let sql = format!(
-            "SELECT traceparent, tracestate FROM read_parquet('{escaped}') LIMIT 1"
+            "SELECT correlation_id, traceparent, tracestate FROM read_parquet('{escaped}') LIMIT 1"
         );
-        let exported: (Option<String>, Option<String>) = connection
-            .query_row(&sql, [], |row| Ok((row.get(0)?, row.get(1)?)))
+        let exported: (Option<String>, Option<String>, Option<String>) = connection
+            .query_row(&sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
             .unwrap();
         assert_eq!(exported, stored);
 
