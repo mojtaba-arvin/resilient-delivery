@@ -119,3 +119,11 @@ This roadmap distinguishes implemented code, conformance evidence, and publicati
 - All four SDK adapters now consume shared transition, validation, and compatibility vectors; the Rust collector validates the same v1.2 validation/compatibility vectors. The suite explicitly covers legacy schema-v1 receipts without trace context, current receipts with traceparent/tracestate, normalized permanent failures, expiry ordering, terminal-state behavior, retries, immutable identity/context, duplicate/stale/conflicting acknowledgements, and unknown-field/privacy rejection.
 - The cross-SDK report binds the exact v1.2 receipt suite blob and adapter source blobs. CI has not yet verified this branch; keep #243 open until Web/Node/Python/Go jobs and the exact-source report pass.
 - After #243 passes, continue #244 observability/correlation acceptance; do not conflate contract vectors with production receipt persistence or #247 crash/restart evidence.
+
+## Observability checkpoint — 2026-12-21
+
+- Issue #244 is being advanced on branch `work/issue-244-execution`, stacked on the active receipt-compatibility branch. It adds authenticated tenant-scoped `GET /metrics/history` with 24h/7d/30d windows, hourly/daily buckets, retry deltas, first-attempt queue wait, delivery latency, normalized failure-category aggregates, and configurable stuck-operation threshold.
+- `GET /metrics` now also exposes oldest queued age, worker lag, and stuck-operation count alongside process-local admission capacity and durable receipt totals. The dashboard renders delivered/failed/expired trends and backlog signals through the same-origin Caddy proxy.
+- Storage and router tests cover bucket aggregation, retry deltas, failure distribution, threshold validation, bearer authentication, tenant isolation, and the absence of operation IDs/payloads from aggregate responses.
+- This is a partial #244 slice. Operation-level dashboard drill-down, end-to-end W3C trace propagation through worker handoffs, and a broader retention/restart/cardinality acceptance run remain open. The history API caps queries at 30 days; `COLLECTOR_RETENTION_DAYS=0` still disables pruning, so operators must configure retention to bound database growth.
+- CI and exact-head report evidence are pending; keep #244 open until the runtime checks and privacy/retention evidence pass.
