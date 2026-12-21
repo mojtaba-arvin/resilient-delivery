@@ -439,6 +439,65 @@ pub fn get_operation_receipt(
     Ok(Some(serde_json::from_str(&receipt_json)?))
 }
 
+/// Returns the latest receipts for a tenant-scoped correlation ID.
+/// The result is deliberately bounded to avoid turning correlation lookup into enumeration.
+pub fn get_operation_receipts_by_correlation_id(
+    connection: &Connection,
+    tenant_id: &str,
+    correlation_id: &str,
+    limit: usize,
+) -> Result<Vec<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
+    let valid_identifier = !correlation_id.is_empty()
+        && correlation_id.len() <= 128
+        && correlation_id.as_bytes()[0].is_ascii_alphanumeric()
+        && correlation_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte));
+    if !valid_identifier {
+        return Err("invalid correlation_id".into());
+    }
+    if !(1..=50).contains(&limit) {
+        return Err("limit must be between 1 and 50".into());
+    }
+
+    let mut statement = connection.prepare(
+        "WITH latest AS (
+            SELECT operation_id, MAX(revision) AS revision
+            FROM operation_receipt_revisions
+            WHERE tenant_id = ? AND correlation_id = ?
+            GROUP BY operation_id
+         )
+         SELECT receipt.receipt_json
+         FROM operation_receipt_revisions AS receipt
+         JOIN latest
+           ON latest.operation_id = receipt.operation_id
+          AND latest.revision = receipt.revision
+         WHERE receipt.tenant_id = ? AND receipt.correlation_id = ?
+         ORDER BY TRY_CAST(receipt.updated_at AS TIMESTAMP) DESC, receipt.operation_id ASC
+         LIMIT ?",
+    )?;
+    let rows = statement.query_map(
+        params![tenant_id, correlation_id, tenant_id, correlation_id, limit as i64],
+        |row| row.get::<_, String>(0),
+    )?;
+    let mut receipts = Vec::new();
+    for row in rows {
+        receipts.push(serde_json::from_str(&row?)?);
+    }
+    Ok(receipts)
+}
+
+pub fn read_operation_receipts_by_correlation_id_from_path(
+    path: impl AsRef<Path>,
+    tenant_id: &str,
+    correlation_id: &str,
+    limit: usize,
+) -> Result<Vec<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
+    let connection = Connection::open(path)?;
+    get_operation_receipts_by_correlation_id(&connection, tenant_id, correlation_id, limit)
+}
+
 /// Opens a short-lived connection for an HTTP read handler. The caller must
 /// initialize/migrate the store before serving requests.
 pub fn read_operation_receipt_from_path(
