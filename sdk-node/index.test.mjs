@@ -196,6 +196,7 @@ test("preserves W3C trace context across retry attempts", async () => {
     headers: {
       traceparent: trace.traceparent,
       tracestate: trace.tracestate,
+      "x-correlation-id": transportSuite.transport.correlationId,
     },
   });
   assert.equal(response.status, transportSuite.transport.successStatus);
@@ -203,5 +204,6 @@ test("preserves W3C trace context across retry attempts", async () => {
   for (const attempt of seen) {
     assert.equal(attempt.headers.get("traceparent"), trace.traceparent);
     assert.equal(attempt.headers.get("tracestate"), trace.tracestate);
+    assert.equal(attempt.headers.get("x-correlation-id"), transportSuite.transport.correlationId);
   }
 });
