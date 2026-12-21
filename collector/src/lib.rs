@@ -23,15 +23,17 @@ use tokio::sync::{mpsc, oneshot};
 pub mod receipt;
 pub mod storage;
 pub use receipt::{
-    parse_trace_context, FailureCategory, OperationReceipt, ReceiptError, ReceiptFailure,
-    ReceiptStatus, ReceiptUpdateOutcome, TraceContext,
+    parse_trace_context, validate_correlation_id, FailureCategory, OperationReceipt,
+    ReceiptError, ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome, TraceContext,
 };
 pub use storage::{
     append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant,
     get_operation_receipt, get_operation_receipts_by_correlation_id, open_store,
     operation_receipt_history, operation_receipt_history_from_path,
     operation_receipt_metrics_from_path, persist_batch,
+    persist_batch_for_tenant_with_context,
     persist_batch_for_tenant_with_trace_context,
+    persist_batch_idempotent_with_context_for_tenant,
     persist_batch_idempotent_with_trace_context_for_tenant,
     read_operation_receipts_by_correlation_id_from_path,
     persist_batch_for_tenant, persist_batch_idempotent, persist_batch_idempotent_for_tenant,
@@ -114,6 +116,7 @@ pub struct QueuedBatch {
     pub tenant_id: String,
     pub batch: TelemetryBatch,
     pub idempotency: Option<(String, String)>,
+    pub correlation_id: Option<String>,
     pub trace_context: Option<TraceContext>,
     pub acknowledgement: oneshot::Sender<Result<PersistOutcome, CommitError>>,
     _pending_permit: PendingPermit,
@@ -534,6 +537,17 @@ async fn ingest(
     }
     let event_count = batch.events.len() as u64;
 
+    let correlation_id = match headers.get("x-correlation-id") {
+        None => None,
+        Some(value) => match value.to_str() {
+            Ok(value) if validate_correlation_id(value).is_ok() => Some(value.to_owned()),
+            _ => {
+                metrics.invalid_batches_total.fetch_add(1, Ordering::Relaxed);
+                return Err(ApiError::BadRequest.response());
+            }
+        },
+    };
+
     let traceparent = match headers
         .get("traceparent")
         .map(|value| value.to_str().map(str::to_owned))
@@ -609,6 +623,7 @@ async fn ingest(
             tenant_id,
             batch,
             idempotency,
+            correlation_id,
             trace_context,
             acknowledgement,
             _pending_permit: pending_permit,
