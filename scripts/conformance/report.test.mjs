@@ -82,7 +82,7 @@ test("every applicable shared case is registered by its SDK adapter", () => {
 });
 
 
-test("receipt compatibility report binds the additive v1.1 suite and all four adapters", () => {
+test("receipt compatibility report binds the additive v1.2 suite and all four adapters", () => {
   const receiptSpec = JSON.parse(readFileSync("spec/conformance/v1.2/receipt.json", "utf8"));
   assert.equal(report.receiptSuite.suiteVersion, receiptSpec.suiteVersion);
   assert.equal(report.receiptSuite.contract, receiptSpec.contract);
@@ -98,7 +98,13 @@ test("receipt compatibility report binds the additive v1.1 suite and all four ad
     python: /SUITE\["cases"\]/,
     go: /suite\.Cases/,
   };
-  for (const runtime of runtimes) {
+
+  const receiptValidationPatterns = {
+    web: /suite\\.validationCases[\\s\\S]*suite\\.compatibilityCases/,
+    node: /suite\\.validationCases[\\s\\S]*suite\\.compatibilityCases/,
+    python: /SUITE\\["validationCases"\\][\\s\\S]*SUITE\\["compatibilityCases"\\]/,
+    go: /suite\\.ValidationCases[\\s\\S]*suite\\.CompatibilityCases/,
+  };  for (const runtime of runtimes) {
     const adapter = report.receiptSuite.adapters[runtime];
     assert.ok(adapter.path);
     assert.match(adapter.gitBlobSha, /^[0-9a-f]{40}$/);
