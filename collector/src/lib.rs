@@ -724,13 +724,13 @@ async fn metrics_history(
     Query(query): Query<MetricsHistoryQuery>,
 ) -> Result<Json<OperationReceiptHistory>, (StatusCode, &'static str)> {
     let tenant_id = authenticate(&state, &headers).map_err(ApiError::response)?;
-    let window = query.window.as_deref().unwrap_or("24h");
-    let bucket = query.bucket.as_deref().unwrap_or("hour");
+    let window = query.window.unwrap_or_else(|| "24h".to_owned());
+    let bucket = query.bucket.unwrap_or_else(|| "hour".to_owned());
     let stuck_after_seconds = query
         .stuck_after_seconds
         .unwrap_or(DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS);
-    if !matches!(window, "24h" | "7d" | "30d")
-        || !matches!(bucket, "hour" | "day")
+    if !matches!(window.as_str(), "24h" | "7d" | "30d")
+        || !matches!(bucket.as_str(), "hour" | "day")
         || !(30..=86_400).contains(&stuck_after_seconds)
     {
         return Err(ApiError::BadRequest.response());
@@ -738,6 +738,8 @@ async fn metrics_history(
 
     let history = if let Some(database_connection) = state.database_connection.clone() {
         let tenant_for_query = tenant_id.clone();
+        let window_for_query = window.clone();
+        let bucket_for_query = bucket.clone();
         tokio::task::spawn_blocking(move || {
             let connection = database_connection.lock().map_err(|_| {
                 std::io::Error::other("collector storage connection lock poisoned")
@@ -745,8 +747,8 @@ async fn metrics_history(
             storage::operation_receipt_history(
                 &connection,
                 &tenant_for_query,
-                window,
-                bucket,
+                &window_for_query,
+                &bucket_for_query,
                 stuck_after_seconds,
             )
         })
@@ -761,8 +763,8 @@ async fn metrics_history(
         })?
     } else if let Some(database_path) = state.database_path.clone() {
         let tenant_for_query = tenant_id.clone();
-        let window = window.to_owned();
-        let bucket = bucket.to_owned();
+        let window = window.clone();
+        let bucket = bucket.clone();
         tokio::task::spawn_blocking(move || {
             storage::operation_receipt_history_from_path(
                 database_path.as_ref(),
