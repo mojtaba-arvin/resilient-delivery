@@ -169,3 +169,28 @@ it("does not fail over for shared v1.2 terminal HTTP statuses", async () => {
     expect(fetch, `HTTP ${status} attempts`).toHaveBeenCalledTimes(1);
   }
 });
+
+it("replays idempotent POST requests for every shared v1.2 retryable status", async () => {
+  for (const status of transportSuite.transport.retryableHttpStatuses) {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response("retry", { status }))
+      .mockResolvedValueOnce(new Response("ok", { status: transportSuite.transport.successStatus }));
+    const client = new ResilientClient({
+      primaryOrigin: "https://api.test",
+      fallbackOrigins: ["https://backup.test"],
+      maxAttempts: transportSuite.transport.attempts,
+      fetch,
+      random: () => 0,
+      retryBaseDelayMs: 1,
+      retryMaxDelayMs: 1,
+      sleep: async () => {},
+    });
+    const response = await client.fetch("/v1/conformance", {
+      method: "POST",
+      headers: { "Idempotency-Key": transportSuite.transport.idempotencyKey },
+      body: "{}",
+    });
+    expect(response.status, `POST HTTP ${status}`).toBe(transportSuite.transport.successStatus);
+    expect(fetch, `POST HTTP ${status} attempts`).toHaveBeenCalledTimes(2);
+  }
+});
