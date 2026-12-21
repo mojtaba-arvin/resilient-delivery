@@ -196,6 +196,15 @@ pub fn persist_batch_for_tenant(
     tenant_id: &str,
     batch: &TelemetryBatch,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_for_tenant_with_trace_context(connection, tenant_id, batch, None)
+}
+
+pub fn persist_batch_for_tenant_with_trace_context(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    trace_context: Option<&TraceContext>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
     let transaction = connection.transaction()?;
     for event in &batch.events {
@@ -205,15 +214,19 @@ pub fn persist_batch_for_tenant(
             Outcome::HttpError => "http_error",
         };
         transaction.execute(
-            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO observations (
+                schema_version, route_index, outcome, duration_ms, status, tenant_id,
+                traceparent, tracestate
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
                 outcome,
                 event.duration_ms,
                 event.status,
-                tenant_id
+                tenant_id,
+                trace_context.map(|context| context.traceparent.as_str()),
+                trace_context.and_then(|context| context.tracestate.as_deref())
             ],
         )?;
     }
@@ -255,6 +268,22 @@ pub fn persist_batch_idempotent_for_tenant(
     batch: &TelemetryBatch,
     idempotency: Option<(&str, &str)>,
 ) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_idempotent_with_trace_context_for_tenant(
+        connection,
+        tenant_id,
+        batch,
+        idempotency,
+        None,
+    )
+}
+
+pub fn persist_batch_idempotent_with_trace_context_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    idempotency: Option<(&str, &str)>,
+    trace_context: Option<&TraceContext>,
+) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
     let transaction = connection.transaction()?;
 
@@ -284,15 +313,19 @@ pub fn persist_batch_idempotent_for_tenant(
             Outcome::HttpError => "http_error",
         };
         transaction.execute(
-            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO observations (
+                schema_version, route_index, outcome, duration_ms, status, tenant_id,
+                traceparent, tracestate
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
                 outcome,
                 event.duration_ms,
                 event.status,
-                tenant_id
+                tenant_id,
+                trace_context.map(|context| context.traceparent.as_str()),
+                trace_context.and_then(|context| context.tracestate.as_deref())
             ],
         )?;
     }
@@ -908,7 +941,7 @@ pub fn export_parquet_for_tenant(
 
     let escaped = temporary.to_string_lossy().replace('\'', "''");
     let sql = format!(
-        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations WHERE tenant_id = '{tenant_id}' ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at, traceparent, tracestate FROM observations WHERE tenant_id = '{tenant_id}' ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
     );
     connection.execute_batch(&sql)?;
     File::open(&temporary)?.sync_all()?;
