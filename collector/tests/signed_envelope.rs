@@ -6,10 +6,9 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use resilient_delivery_collector::{
-    canonical_signing_bytes,
-    router_with_tenant_credentials_and_limits_and_connection_and_signing, Observation, Outcome,
-    PersistOutcome, SignatureAlgorithm, SignedEnvelope, SigningKeyConfig, StaticKeyring,
-    TelemetryBatch, TenantCredential, VerificationKeyProvider,
+    canonical_signing_bytes, router_with_tenant_credentials_and_limits_and_connection_and_signing,
+    Observation, Outcome, PersistOutcome, SignatureAlgorithm, SignedEnvelope, SigningKeyConfig,
+    StaticKeyring, TelemetryBatch, TenantCredential, VerificationKeyProvider,
 };
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use tower::ServiceExt;
@@ -30,7 +29,12 @@ fn payload() -> TelemetryBatch {
     }
 }
 
-fn key_config(key_id: &str, tenant_id: &str, key_pair: &Ed25519KeyPair, revoked: bool) -> SigningKeyConfig {
+fn key_config(
+    key_id: &str,
+    tenant_id: &str,
+    key_pair: &Ed25519KeyPair,
+    revoked: bool,
+) -> SigningKeyConfig {
     SigningKeyConfig {
         key_id: key_id.to_owned(),
         tenant_id: tenant_id.to_owned(),
@@ -46,13 +50,8 @@ fn signed_envelope(
     key_pair: &Ed25519KeyPair,
     payload: TelemetryBatch,
 ) -> SignedEnvelope {
-    let canonical = canonical_signing_bytes(
-        tenant_id,
-        key_id,
-        SignatureAlgorithm::Ed25519,
-        &payload,
-    )
-    .unwrap();
+    let canonical =
+        canonical_signing_bytes(tenant_id, key_id, SignatureAlgorithm::Ed25519, &payload).unwrap();
     SignedEnvelope {
         schema_version: 1,
         key_id: key_id.to_owned(),
@@ -142,12 +141,7 @@ async fn tampered_signed_batch_is_rejected_without_queueing() {
         Some(provider),
         true,
     );
-    let mut envelope = signed_envelope(
-        "tenant-a",
-        "producer-a-2026",
-        &key_pair,
-        payload(),
-    );
+    let mut envelope = signed_envelope("tenant-a", "producer-a-2026", &key_pair, payload());
     envelope.payload.events[0].duration_ms += 1;
 
     let response = app
@@ -193,12 +187,7 @@ async fn signed_batch_cannot_be_replayed_across_tenants() {
         Some(provider),
         true,
     );
-    let envelope = signed_envelope(
-        "tenant-a",
-        "producer-a-2026",
-        &key_pair,
-        payload(),
-    );
+    let envelope = signed_envelope("tenant-a", "producer-a-2026", &key_pair, payload());
 
     let response = app
         .oneshot(request(
