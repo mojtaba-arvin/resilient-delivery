@@ -1755,6 +1755,83 @@ mod tests {
     }
 
     #[test]
+    fn correlation_lookup_returns_latest_tenant_scoped_receipts_with_a_hard_limit() {
+        let directory = test_dir();
+        let database = directory.join("correlation-lookup.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        let mut first = sample_operation_receipt("tenant-a", "corr-first");
+        append_operation_receipt(&mut connection, "tenant-a", &first).unwrap();
+        first.revision = 2;
+        first.status = ReceiptStatus::Attempted;
+        first.attempt_count = 1;
+        first.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &first).unwrap();
+
+        let second = sample_operation_receipt("tenant-a", "corr-second");
+        append_operation_receipt(&mut connection, "tenant-a", &second).unwrap();
+        let other_tenant = sample_operation_receipt("tenant-b", "corr-other");
+        append_operation_receipt(&mut connection, "tenant-b", &other_tenant).unwrap();
+
+        let receipts = get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "checkout-request-01",
+            50,
+        )
+        .unwrap();
+        assert_eq!(receipts.len(), 2);
+        assert_eq!(receipts[0].operation_id, "corr-first");
+        assert_eq!(receipts[0].status, ReceiptStatus::Attempted);
+        assert_eq!(receipts[1].operation_id, "corr-second");
+        assert!(receipts.iter().all(|receipt| receipt.tenant_id == "tenant-a"));
+
+        let limited = get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "checkout-request-01",
+            1,
+        )
+        .unwrap();
+        assert_eq!(limited.len(), 1);
+        assert_eq!(limited[0].operation_id, "corr-first");
+
+        let isolated = get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-b",
+            "checkout-request-01",
+            50,
+        )
+        .unwrap();
+        assert_eq!(isolated.len(), 1);
+        assert_eq!(isolated[0].operation_id, "corr-other");
+        assert!(get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "invalid correlation id",
+            20,
+        )
+        .is_err());
+        assert!(get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "checkout-request-01",
+            0,
+        )
+        .is_err());
+        assert!(get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "checkout-request-01",
+            51,
+        )
+        .is_err());
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn durable_receipt_history_is_bucketed_tenant_scoped_and_privacy_minimized() {
         let directory = test_dir();
         let database = directory.join("receipt-history.duckdb");
