@@ -42,6 +42,7 @@ test("selects only active runs matching exact head branch and SHA without PR ass
     workflowRuns: [
       run(1),
       run(2, { status: "in_progress", pull_requests: [] }),
+      run(7, { status: "requested" }),
       run(3, { head_branch: "unrelated/branch" }),
       run(4, { head_sha: "different-sha" }),
       run(5, { event: "push" }),
@@ -51,7 +52,7 @@ test("selects only active runs matching exact head branch and SHA without PR ass
   });
 
   assert.equal(result.reason, "matching_runs");
-  assert.deepEqual(result.runs.map((item) => item.id), [1, 2]);
+  assert.deepEqual(result.runs.map((item) => item.id), [1, 2, 7]);
 });
 
 test("does not cancel runs when the PR has been reopened", () => {
@@ -129,4 +130,23 @@ test("rejects missing close-event head metadata", () => {
 
   assert.equal(result.reason, "missing_closed_head");
   assert.deepEqual(result.runs, []);
+});
+
+test("does not block cleanup for another open PR on the branch with a different SHA", () => {
+  const result = selectRunsToCancel({
+    closedPullRequest,
+    currentPullRequest: currentClosedPullRequest,
+    openPullRequests: [{
+      number: 310,
+      state: "open",
+      head: {
+        ref: closedPullRequest.head.ref,
+        sha: "different-open-pr-sha",
+      },
+    }],
+    workflowRuns: [run(1)],
+  });
+
+  assert.equal(result.reason, "matching_runs");
+  assert.deepEqual(result.runs.map((item) => item.id), [1]);
 });
