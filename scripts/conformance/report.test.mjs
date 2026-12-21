@@ -82,11 +82,11 @@ test("every applicable shared case is registered by its SDK adapter", () => {
 });
 
 
-test("receipt compatibility report binds the additive v1.1 suite and all four adapters", () => {
-  const receiptSpec = JSON.parse(readFileSync("spec/conformance/v1.1/cases.json", "utf8"));
+test("receipt compatibility report binds the additive v1.2 suite and all four adapters", () => {
+  const receiptSpec = JSON.parse(readFileSync("spec/conformance/v1.2/receipt.json", "utf8"));
   assert.equal(report.receiptSuite.suiteVersion, receiptSpec.suiteVersion);
   assert.equal(report.receiptSuite.contract, receiptSpec.contract);
-  assert.equal(report.receiptSuite.path, "spec/conformance/v1.1/cases.json");
+  assert.equal(report.receiptSuite.path, "spec/conformance/v1.2/receipt.json");
   assert.match(report.receiptSuite.gitBlobSha, /^[0-9a-f]{40}$/);
   assert.equal(report.receiptSuite.contractImplementation.path, "scripts/delivery-receipt-contract.mjs");
   assert.match(report.receiptSuite.contractImplementation.gitBlobSha, /^[0-9a-f]{40}$/);
@@ -98,12 +98,20 @@ test("receipt compatibility report binds the additive v1.1 suite and all four ad
     python: /SUITE\["cases"\]/,
     go: /suite\.Cases/,
   };
+
+  const receiptValidationPatterns = {
+    web: /suite\.validationCases[\s\S]*suite\.compatibilityCases/,
+    node: /suite\.validationCases[\s\S]*suite\.compatibilityCases/,
+    python: /SUITE\["validationCases"\][\s\S]*SUITE\["compatibilityCases"\]/,
+    go: /suite\.ValidationCases[\s\S]*suite\.CompatibilityCases/,
+  };
   for (const runtime of runtimes) {
     const adapter = report.receiptSuite.adapters[runtime];
     assert.ok(adapter.path);
     assert.match(adapter.gitBlobSha, /^[0-9a-f]{40}$/);
-    assert.deepEqual(report.receiptSuite.selectedCases[runtime], receiptSpec.cases.map(testCase => testCase.id));
+    assert.deepEqual(report.receiptSuite.selectedCases[runtime], [...receiptSpec.cases, ...receiptSpec.validationCases, ...receiptSpec.compatibilityCases].map(testCase => testCase.id));
     const source = readFileSync(adapter.path, "utf8");
-    assert.match(source, receiptConsumptionPatterns[runtime], `receipt vectors are not consumed by ${runtime}`);
+    assert.match(source, receiptConsumptionPatterns[runtime], `receipt transition vectors are not consumed by ${runtime}`);
+    assert.match(source, receiptValidationPatterns[runtime], `receipt validation/compatibility vectors are not consumed by ${runtime}`);
   }
 });
