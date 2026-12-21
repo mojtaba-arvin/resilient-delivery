@@ -2188,10 +2188,26 @@ mod tests {
                 .sum::<u64>(),
             1
         );
-        assert_eq!(history.series.iter().map(|bucket| bucket.operations_failed).sum::<u64>(), 1);
-        assert_eq!(history.series.iter().map(|bucket| bucket.retries_total).sum::<u64>(), 1);
+        assert_eq!(
+            history
+                .series
+                .iter()
+                .map(|bucket| bucket.operations_failed)
+                .sum::<u64>(),
+            1
+        );
+        assert_eq!(
+            history
+                .series
+                .iter()
+                .map(|bucket| bucket.retries_total)
+                .sum::<u64>(),
+            1
+        );
         assert!(history.series.iter().any(|bucket| {
-            bucket.average_delivery_latency_seconds.is_some_and(|seconds| seconds >= 3.0)
+            bucket
+                .average_delivery_latency_seconds
+                .is_some_and(|seconds| seconds >= 3.0)
         }));
         assert_eq!(
             history.failure_distribution,
