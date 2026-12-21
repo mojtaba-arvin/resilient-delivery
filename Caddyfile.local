@@ -5,6 +5,10 @@
     reverse_proxy collector:8080
   }
 
+  handle /v1/operations* {
+    reverse_proxy collector:8080
+  }
+
   handle {
     root * /srv
     file_server
