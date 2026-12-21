@@ -381,12 +381,12 @@ func TestSharedTransportTerminalStatusesDoNotFailOverV12(t *testing.T) {
 			defer fallback.Close()
 
 			client, err := NewClient(ClientOptions{
-				PrimaryOrigin: primary.URL,
+				PrimaryOrigin:   primary.URL,
 				FallbackOrigins: []string{fallback.URL},
-				MaxAttempts: suite.Transport.Attempts,
-				RetryDelay: time.Nanosecond,
-				MaxRetryDelay: time.Nanosecond,
-				Sleep: noSleep,
+				MaxAttempts:     suite.Transport.Attempts,
+				RetryDelay:      time.Nanosecond,
+				MaxRetryDelay:   time.Nanosecond,
+				Sleep:           noSleep,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -428,12 +428,12 @@ func TestSharedIdempotentPostRetryStatusMatrixV12(t *testing.T) {
 			defer fallback.Close()
 
 			client, err := NewClient(ClientOptions{
-				PrimaryOrigin: primary.URL,
+				PrimaryOrigin:   primary.URL,
 				FallbackOrigins: []string{fallback.URL},
-				MaxAttempts: suite.Transport.Attempts,
-				RetryDelay: time.Nanosecond,
-				MaxRetryDelay: time.Nanosecond,
-				Sleep: noSleep,
+				MaxAttempts:     suite.Transport.Attempts,
+				RetryDelay:      time.Nanosecond,
+				MaxRetryDelay:   time.Nanosecond,
+				Sleep:           noSleep,
 			})
 			if err != nil {
 				t.Fatal(err)
