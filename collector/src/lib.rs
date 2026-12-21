@@ -23,8 +23,8 @@ use tokio::sync::{mpsc, oneshot};
 pub mod receipt;
 pub mod storage;
 pub use receipt::{
-    FailureCategory, OperationReceipt, ReceiptError, ReceiptFailure, ReceiptStatus,
-    ReceiptUpdateOutcome,
+    parse_trace_context, FailureCategory, OperationReceipt, ReceiptError, ReceiptFailure,
+    ReceiptStatus, ReceiptUpdateOutcome, TraceContext,
 };
 pub use storage::{
     append_operation_receipt, compact_store, export_parquet, export_parquet_for_tenant,
