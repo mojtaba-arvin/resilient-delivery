@@ -19,27 +19,57 @@ jobs:
         with:
           script: |
             const pullNumber = context.issue.number;
-            const active = new Set(["queued", "in_progress", "waiting", "pending"]);
+            const headRef = context.payload.pull_request.head.ref;
+            const headSha = context.payload.pull_request.head.sha;
+            if (!headRef || !headSha) {
+              throw new Error(`Closed PR #${pullNumber} is missing its exact head ref or SHA`);
+            }
+
+            const openPrs = await github.paginate(
+              github.rest.pulls.list,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                state: "open",
+                head: `${context.repo.owner}:${headRef}`,
+                per_page: 100,
+              },
+            );
+            if (openPrs.length > 0) {
+              core.notice(`Leaving ${openPrs.length} active run(s) untouched because ${headRef} is used by an open PR`);
+              return;
+            }
+
+            const active = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRunsForRepo,
               {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                event: "pull_request",
+                branch: headRef,
                 per_page: 100,
               },
             );
             const obsolete = runs.filter((run) =>
               run.id !== context.runId &&
               active.has(run.status) &&
-              (run.pull_requests || []).some((pull) => pull.number === pullNumber)
+              run.head_branch === headRef
             );
+            const failures = [];
             for (const run of obsolete) {
-              await github.rest.actions.cancelWorkflowRun({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                run_id: run.id,
-              });
-              core.info(`Cancelled run ${run.id} (${run.name}) for closed PR #${pullNumber}`);
+              try {
+                await github.rest.actions.cancelWorkflowRun({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  run_id: run.id,
+                });
+                core.info(`Cancelled run ${run.id} (${run.name}, status ${run.status}, head ${run.head_sha}) for closed PR #${pullNumber} on ${headRef}`);
+              } catch (error) {
+                failures.push({ run_id: run.id, message: error.message });
+                core.error(`Failed to cancel run ${run.id} on ${headRef}: ${error.message}`);
+              }
             }
-            core.notice(`Cancelled ${obsolete.length} active validation run(s) for closed PR #${pullNumber}`);
+            core.notice(`Cancelled ${obsolete.length - failures.length} active run(s) for closed PR #${pullNumber} on ${headRef} at ${headSha}`);
+            if (failures.length > 0) {
+              throw new Error(`Could not cancel ${failures.length} active run(s) for closed PR #${pullNumber}`);
+            }
