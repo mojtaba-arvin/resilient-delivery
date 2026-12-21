@@ -334,6 +334,9 @@ pub fn persist_batch_idempotent_with_context_for_tenant(
     if let Some(correlation_id) = correlation_id {
         validate_correlation_id(correlation_id)?;
     }
+    if let Some(trace_context) = trace_context {
+        trace_context.validate()?;
+    }
     let transaction = connection.transaction()?;
 
     if let Some((key, payload_sha256)) = idempotency {
