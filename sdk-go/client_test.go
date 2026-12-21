@@ -461,7 +461,6 @@ func TestSharedIdempotentPostRetryStatusMatrixV12(t *testing.T) {
 	}
 }
 
-
 func TestW3CTraceContextHeadersSurviveRetryV12(t *testing.T) {
 	suite := loadTransportConformanceSuite(t)
 	var seen []http.Header
