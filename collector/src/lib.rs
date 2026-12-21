@@ -1039,6 +1039,7 @@ mod tests {
                         .uri("/v1/telemetry/batches")
                         .header(header::CONTENT_TYPE, "application/json")
                         .header(header::AUTHORIZATION, "Bearer test-secret")
+                        .header("x-correlation-id", "checkout-request-01")
                         .header("traceparent", traceparent)
                         .header("tracestate", tracestate)
                         .body(Body::from(batch()))
@@ -1053,6 +1054,10 @@ mod tests {
             .await
             .expect("traced batch was not queued")
             .unwrap();
+        assert_eq!(
+            queued.correlation_id.as_deref(),
+            Some("checkout-request-01")
+        );
         assert_eq!(
             queued.trace_context,
             Some(TraceContext {
@@ -1092,7 +1097,20 @@ mod tests {
             .body(Body::from(batch()))
             .unwrap();
         assert_eq!(
-            app.oneshot(invalid_parent).await.unwrap().status(),
+            app.clone().oneshot(invalid_parent).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let invalid_correlation_id = Request::builder()
+            .method("POST")
+            .uri("/v1/telemetry/batches")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .header("x-correlation-id", "invalid correlation id")
+            .body(Body::from(batch()))
+            .unwrap();
+        assert_eq!(
+            app.oneshot(invalid_correlation_id).await.unwrap().status(),
             StatusCode::BAD_REQUEST
         );
         assert!(queue.try_recv().is_err());
