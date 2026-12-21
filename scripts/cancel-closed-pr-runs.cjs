@@ -1,6 +1,6 @@
 "use strict";
 
-const ACTIVE_RUN_STATUSES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
+const ACTIVE_RUN_STATUSES = new Set(["queued", "in_progress", "waiting", "pending"]);
 
 function selectObsoleteRuns({
   currentPullRequest,
