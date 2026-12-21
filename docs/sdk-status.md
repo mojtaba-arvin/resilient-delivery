@@ -56,3 +56,12 @@ The compatibility report records the candidate PR head, checkout commit, source 
 - The internal append/read path stores tracestate in both the receipt JSON and dedicated column. Tests cover tenant-scoped readback, persistence after database reopen, migration from v3, and immutability across receipt revisions.
 - Duplicate receipt acknowledgements compare canonical JSON objects, so equivalent field ordering (including nested failure metadata) is treated as idempotent; this fix and its regression coverage are merged in PR #307.
 - Current `main` includes the before/after-commit process-crash recovery test for receipt writes. **Issue #247 remains open.** PR [#310](https://github.com/mojtaba-arvin/resilient-delivery/pull/310) adds a candidate v1.2.0 shared HTTP retry-status matrix for all four SDKs; exact-head CI is pending. Queue/worker restart recovery, deterministic network/storage fault injection, timeout/queue-saturation, previous/current schema compatibility, and production worker/transport trace propagation remain open.
+
+
+## Receipt conformance v1.2.0 — implementation in progress
+
+- Additive suite: `spec/conformance/v1.2/receipt.json`; it extends v1.1.0 without changing the receipt schema version.
+- The shared suite adds transition, validation, and compatibility vectors for terminal states, normalized failure reasons, retry/attempt monotonicity, immutable identity and trace context, timestamp/expiry ordering, duplicate/stale/conflicting acknowledgements, and legacy/current schema-v1 receipts.
+- Web and Node consume the shared validation/compatibility vectors through the canonical contract validator. Python and Go now validate the same field, timestamp, failure, trace-context, and transition rules in their adapters.
+- The exact-source compatibility report now binds the v1.2 receipt suite and all four adapter blobs. CI evidence is pending for branch `work/issue-243-execution`; do not mark v1.2.0 verified until the generated report and all runtime jobs pass.
+- This suite is contract compatibility evidence, not proof of durable collector receipt persistence or restart recovery. Those gates remain tracked separately under #247.
