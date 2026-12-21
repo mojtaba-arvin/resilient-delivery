@@ -38,7 +38,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 4 {
+    if current_version > 5 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -141,8 +141,18 @@ pub fn open_store(
             [],
         )?;
     }
+    if current_version < 5 {
+        transaction.execute_batch(
+            "CREATE INDEX IF NOT EXISTS operation_receipt_tenant_correlation_updated
+             ON operation_receipt_revisions (tenant_id, correlation_id, updated_at);",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (5)",
+            [],
+        )?;
+    }
     transaction.commit()?;
-    if current_version < 4 {
+    if current_version < 5 {
         // Persist catalog migrations before the collector begins accepting writes.
         // This keeps schema DDL out of the WAL that must be replayed after a crash.
         connection.execute_batch("CHECKPOINT;")?;
@@ -1010,7 +1020,7 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
@@ -1934,7 +1944,7 @@ mod tests {
     }
 
     #[test]
-    fn schema_v3_to_v4_migration_adds_tracestate_and_preserves_receipt_history() {
+    fn schema_v3_to_v5_migration_adds_tracestate_index_and_preserves_receipt_history() {
         let directory = test_dir();
         let database = directory.join("v3-tracestate.duckdb");
         {
