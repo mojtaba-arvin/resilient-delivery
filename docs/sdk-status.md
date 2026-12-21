@@ -48,10 +48,11 @@ The compatibility report records the candidate PR head, checkout commit, source 
 - The SDK conformance suite verifies adapter behavior; the collector's persisted receipt representation is addressed separately below.
 
 
-## Collector operation-receipt tracestate persistence — candidate PR #297
+## Collector operation-receipt tracestate persistence — candidate PR #307
 
-- This collector persistence implementation is still a candidate in open PR [#294](https://github.com/mojtaba-arvin/resilient-delivery/pull/297), not a merged main-branch capability. PRs #284, #285, and #286 closed without merge. Exact-head Compose validation remains required before the candidate can be considered landed.
+- The signed tracestate and cross-SDK conformance implementation is still a candidate in open PR [#307](https://github.com/mojtaba-arvin/resilient-delivery/pull/307), not a merged main-branch capability. Earlier attempts in PRs #284, #285, #286, #294, and #300 closed without merge. PR #297 separately carries the durable-read/Compose stabilization; exact-head checks must pass before this capability is considered landed.
 - The Rust `OperationReceipt` model accepts optional tracestate only when a valid, non-zero-ID traceparent is present. Validation follows Trace Context Level 2 grammar and the shared 32-member/512-character bounds.
 - DuckDB schema v4 adds a nullable `tracestate` column through an additive v3-to-v4 migration. Older receipt JSON without the field remains readable as `tracestate: None`.
 - The internal append/read path stores tracestate in both the receipt JSON and dedicated column. Tests cover tenant-scoped readback, persistence after database reopen, migration from v3, and immutability across receipt revisions.
-- This does not yet prove process crash/restart recovery during an in-flight write, before/after-commit fault injection, or production worker/transport propagation. Those remain open under #247.
+- Duplicate receipt acknowledgements compare canonical JSON objects, so equivalent field ordering (including nested failure metadata) is treated as idempotent; PR #307 adds the regression coverage.
+- Current `main` already includes `operation_receipt_recovery_is_atomic_across_process_crash_boundaries`: exact-main CI run [#50662950328](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50662950328) passed the Rust collector test that terminates a child before/after receipt commit, verifies rollback/persistence, and checks idempotent ambiguous-response replay. Queue/worker restart recovery, network/storage fault injection, timeout/queue-saturation, previous/current schema compatibility, and production worker/transport trace propagation remain open under #247.
