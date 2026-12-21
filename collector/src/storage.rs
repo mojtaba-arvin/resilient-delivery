@@ -1665,7 +1665,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
         drop(migrated);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -2034,7 +2034,16 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 5);
+        let correlation_index_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM duckdb_indexes()
+                 WHERE index_name = 'operation_receipt_tenant_correlation_updated'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(correlation_index_count, 1);
         let legacy = get_operation_receipt(&migrated, "tenant-a", "legacy-operation")
             .unwrap()
             .unwrap();
