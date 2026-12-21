@@ -92,7 +92,7 @@ function renderHistory(history){
  const max=Math.max(1,...series.flatMap(item=>keys.map(key=>Number(item[key]||0))));
  const left=38,right=780,top=22,bottom=220;
  const x=index=>series.length===1?(left+right)/2:left+(right-left)*index/(series.length-1);
- const y=value=>bottom-(right-left===0?0:Number(value)/max)*(bottom-top);
+ const y=value=>bottom-(Number(value)/max)*(bottom-top);
  const lines=keys.map(key=>{
   const points=series.map((item,index)=>x(index).toFixed(1)+","+y(item[key]||0).toFixed(1)).join(" ");
   return '<polyline class="series '+key.replace("operations_","")+'" points="'+points+'"></polyline>';
@@ -105,8 +105,11 @@ function renderHistory(history){
  const last=String(series[series.length-1].bucket_start||"").replace("T"," ").slice(0,16);
  const labels='<text class="axis-label" x="'+left+'" y="246">'+first+'</text><text class="axis-label" x="'+right+'" y="246" text-anchor="end">'+last+'</text>';
  trendChart.innerHTML=grid+lines+labels;
+ const queueWait=series.map(item=>item.average_queue_wait_seconds).filter(value=>Number.isFinite(Number(value)));
+ const deliveryLatency=series.map(item=>item.average_delivery_latency_seconds).filter(value=>Number.isFinite(Number(value)));
+ const average=values=>values.length?(values.reduce((sum,value)=>sum+Number(value),0)/values.length).toFixed(1)+"s":"—";
  trendStatus.className="status";
- trendStatus.textContent="Oldest queued: "+Number(history.oldest_queued_age_seconds||0).toLocaleString()+"s · worker lag: "+Number(history.worker_lag_seconds||0).toLocaleString()+"s · stuck: "+Number(history.stuck_operations_total||0).toLocaleString();
+ trendStatus.textContent="Oldest queued: "+Number(history.oldest_queued_age_seconds||0).toLocaleString()+"s · worker lag: "+Number(history.worker_lag_seconds||0).toLocaleString()+"s · stuck: "+Number(history.stuck_operations_total||0).toLocaleString()+" · avg first queue wait: "+average(queueWait)+" · avg delivery latency: "+average(deliveryLatency);
 }
 async function poll(forceHistory=false){
  const endpoint=document.querySelector("#endpoint").value.trim().replace(/\/+$/,""),token=document.querySelector("#token").value;
