@@ -548,15 +548,7 @@ pub fn get_operation_receipts_by_correlation_id(
     limit: usize,
 ) -> Result<Vec<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
-    let valid_identifier = !correlation_id.is_empty()
-        && correlation_id.len() <= 128
-        && correlation_id.as_bytes()[0].is_ascii_alphanumeric()
-        && correlation_id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte));
-    if !valid_identifier {
-        return Err("invalid correlation_id".into());
-    }
+    validate_correlation_id(correlation_id)?;
     if !(1..=50).contains(&limit) {
         return Err("limit must be between 1 and 50".into());
     }
