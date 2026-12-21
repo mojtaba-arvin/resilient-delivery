@@ -108,6 +108,12 @@ impl StaticKeyring {
     pub fn has_active_key(&self) -> bool {
         self.keys.values().any(|key| !key.revoked)
     }
+
+    pub fn has_active_key_for_tenant(&self, tenant_id: &str) -> bool {
+        self.keys
+            .values()
+            .any(|key| !key.revoked && key.tenant_id == tenant_id)
+    }
 }
 
 impl VerificationKeyProvider for StaticKeyring {
