@@ -105,7 +105,7 @@ function renderHistory(history){
  const last=String(series[series.length-1].bucket_start||"").replace("T"," ").slice(0,16);
  const labels='<text class="axis-label" x="'+left+'" y="246">'+first+'</text><text class="axis-label" x="'+right+'" y="246" text-anchor="end">'+last+'</text>';
  trendChart.innerHTML=grid+lines+labels;
- const queueWait=series.map(item=>item.average_queue_wait_seconds).filter(value=>Number.isFinite(Number(value)));
+ const queueWait=series.map(item=>item.average_queue_wait_seconds).filter(value=>value!==null&&value!==undefined&&Number.isFinite(Number(value)));
  const deliveryLatency=series.map(item=>item.average_delivery_latency_seconds).filter(value=>Number.isFinite(Number(value)));
  const average=values=>values.length?(values.reduce((sum,value)=>sum+Number(value),0)/values.length).toFixed(1)+"s":"—";
  trendStatus.className="status";
