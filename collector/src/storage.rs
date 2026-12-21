@@ -452,7 +452,6 @@ pub fn read_operation_receipt_from_path(
 
 /// Durable, tenant-scoped summary of the latest operation receipt state.
 /// Historical revisions are reduced to one row per operation before aggregation.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub const DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS: u64 = 300;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
