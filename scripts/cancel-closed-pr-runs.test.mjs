@@ -41,7 +41,7 @@ test("selects exact-head PR runs when GitHub omits pull_requests associations", 
     currentRunId: 9999,
   });
 
-  assert.deepEqual(result.runs.map((run) => run.id), [1001]);
+  assert.deepEqual(result.runs.map((run) => run.id), [1001, 1006]);
 });
 
 test("does not cancel runs after the PR has been reopened", () => {
@@ -94,6 +94,7 @@ test("selects only active pull_request runs for the exact branch and SHA", () =>
     openPullRequests: [],
     runs: [
       activeRun(),
+      activeRun({ id: 1006, status: "requested" }),
       activeRun({ id: 1002, head_sha: "different-sha" }),
       activeRun({ id: 1003, head_branch: "another-branch" }),
       activeRun({ id: 1004, event: "push" }),
@@ -120,3 +121,33 @@ test("skips safely when the live PR cannot be read", () => {
 
   assert.equal(result.runs.length, 0);
 });
+
+test("does not block cleanup for another open PR on the branch with a different SHA", () => {
+  const result = selectObsoleteRuns({
+    currentPullRequest: closedPull(),
+    openPullRequests: [
+      { number: 310, state: "open", head: { ref: headRef, sha: "different-open-pr-sha" } },
+    ],
+    runs: [activeRun()],
+    headRef,
+    headSha,
+    currentRunId: 9999,
+  });
+
+  assert.deepEqual(result.runs.map((run) => run.id), [1001]);
+});
+
+test("skips safely when the close event lacks exact head metadata", () => {
+  const result = selectObsoleteRuns({
+    currentPullRequest: closedPull(),
+    openPullRequests: [],
+    runs: [activeRun()],
+    headRef: "",
+    headSha: null,
+    currentRunId: 9999,
+  });
+
+  assert.equal(result.runs.length, 0);
+  assert.match(result.reason, /missing its exact head ref or SHA/);
+});
+
