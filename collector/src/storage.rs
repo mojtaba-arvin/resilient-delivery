@@ -1,4 +1,5 @@
 use duckdb::{params, Connection};
+use serde::Serialize;
 use std::{
     fs::{self, File},
     path::{Path, PathBuf},
@@ -37,7 +38,7 @@ pub fn open_store(
         [],
         |row| row.get(0),
     )?;
-    if current_version > 4 {
+    if current_version > 7 {
         return Err(format!(
             "database schema version {current_version} is newer than this collector supports"
         )
@@ -140,8 +141,39 @@ pub fn open_store(
             [],
         )?;
     }
+    if current_version < 5 {
+        transaction.execute_batch(
+            "CREATE INDEX IF NOT EXISTS operation_receipt_tenant_correlation_updated
+             ON operation_receipt_revisions (tenant_id, correlation_id, updated_at);",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (5)",
+            [],
+        )?;
+    }
+    if current_version < 6 {
+        transaction.execute_batch(
+            "ALTER TABLE observations ADD COLUMN traceparent VARCHAR;
+             ALTER TABLE observations ADD COLUMN tracestate VARCHAR;",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (6)",
+            [],
+        )?;
+    }
+    if current_version < 7 {
+        transaction.execute_batch(
+            "ALTER TABLE observations ADD COLUMN correlation_id VARCHAR;
+             CREATE INDEX IF NOT EXISTS observations_tenant_correlation_ingested
+             ON observations (tenant_id, correlation_id, ingested_at);",
+        )?;
+        transaction.execute(
+            "INSERT INTO collector_schema_migrations (version) VALUES (7)",
+            [],
+        )?;
+    }
     transaction.commit()?;
-    if current_version < 4 {
+    if current_version < 7 {
         // Persist catalog migrations before the collector begins accepting writes.
         // This keeps schema DDL out of the WAL that must be replayed after a crash.
         connection.execute_batch("CHECKPOINT;")?;
@@ -175,7 +207,32 @@ pub fn persist_batch_for_tenant(
     tenant_id: &str,
     batch: &TelemetryBatch,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_for_tenant_with_trace_context(connection, tenant_id, batch, None)
+}
+
+pub fn persist_batch_for_tenant_with_trace_context(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    trace_context: Option<&TraceContext>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_for_tenant_with_context(connection, tenant_id, batch, None, trace_context)
+}
+
+pub fn persist_batch_for_tenant_with_context(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    correlation_id: Option<&str>,
+    trace_context: Option<&TraceContext>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
+    if let Some(correlation_id) = correlation_id {
+        validate_correlation_id(correlation_id)?;
+    }
+    if let Some(trace_context) = trace_context {
+        trace_context.validate()?;
+    }
     let transaction = connection.transaction()?;
     for event in &batch.events {
         let outcome = match event.outcome {
@@ -184,15 +241,20 @@ pub fn persist_batch_for_tenant(
             Outcome::HttpError => "http_error",
         };
         transaction.execute(
-            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO observations (
+                schema_version, route_index, outcome, duration_ms, status, tenant_id,
+                correlation_id, traceparent, tracestate
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
                 outcome,
                 event.duration_ms,
                 event.status,
-                tenant_id
+                tenant_id,
+                correlation_id,
+                trace_context.map(|context| context.traceparent.as_str()),
+                trace_context.and_then(|context| context.tracestate.as_deref())
             ],
         )?;
     }
@@ -234,7 +296,47 @@ pub fn persist_batch_idempotent_for_tenant(
     batch: &TelemetryBatch,
     idempotency: Option<(&str, &str)>,
 ) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_idempotent_with_trace_context_for_tenant(
+        connection,
+        tenant_id,
+        batch,
+        idempotency,
+        None,
+    )
+}
+
+pub fn persist_batch_idempotent_with_trace_context_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    idempotency: Option<(&str, &str)>,
+    trace_context: Option<&TraceContext>,
+) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
+    persist_batch_idempotent_with_context_for_tenant(
+        connection,
+        tenant_id,
+        batch,
+        idempotency,
+        None,
+        trace_context,
+    )
+}
+
+pub fn persist_batch_idempotent_with_context_for_tenant(
+    connection: &mut Connection,
+    tenant_id: &str,
+    batch: &TelemetryBatch,
+    idempotency: Option<(&str, &str)>,
+    correlation_id: Option<&str>,
+    trace_context: Option<&TraceContext>,
+) -> Result<PersistOutcome, Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
+    if let Some(correlation_id) = correlation_id {
+        validate_correlation_id(correlation_id)?;
+    }
+    if let Some(trace_context) = trace_context {
+        trace_context.validate()?;
+    }
     let transaction = connection.transaction()?;
 
     if let Some((key, payload_sha256)) = idempotency {
@@ -263,15 +365,20 @@ pub fn persist_batch_idempotent_for_tenant(
             Outcome::HttpError => "http_error",
         };
         transaction.execute(
-            "INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO observations (
+                schema_version, route_index, outcome, duration_ms, status, tenant_id,
+                correlation_id, traceparent, tracestate
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 event.schema_version,
                 event.route_index,
                 outcome,
                 event.duration_ms,
                 event.status,
-                tenant_id
+                tenant_id,
+                correlation_id,
+                trace_context.map(|context| context.traceparent.as_str()),
+                trace_context.and_then(|context| context.tracestate.as_deref())
             ],
         )?;
     }
@@ -438,6 +545,57 @@ pub fn get_operation_receipt(
     Ok(Some(serde_json::from_str(&receipt_json)?))
 }
 
+/// Returns the latest receipts for a tenant-scoped correlation ID.
+/// The result is deliberately bounded to avoid turning correlation lookup into enumeration.
+pub fn get_operation_receipts_by_correlation_id(
+    connection: &Connection,
+    tenant_id: &str,
+    correlation_id: &str,
+    limit: usize,
+) -> Result<Vec<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
+    validate_correlation_id(correlation_id)?;
+    if !(1..=50).contains(&limit) {
+        return Err("limit must be between 1 and 50".into());
+    }
+
+    let mut statement = connection.prepare(
+        "WITH latest AS (
+            SELECT operation_id, MAX(revision) AS revision
+            FROM operation_receipt_revisions
+            WHERE tenant_id = ? AND correlation_id = ?
+            GROUP BY operation_id
+         )
+         SELECT receipt.receipt_json
+         FROM operation_receipt_revisions AS receipt
+         JOIN latest
+           ON latest.operation_id = receipt.operation_id
+          AND latest.revision = receipt.revision
+         WHERE receipt.tenant_id = ? AND receipt.correlation_id = ?
+         ORDER BY TRY_CAST(receipt.updated_at AS TIMESTAMP) DESC, receipt.operation_id ASC
+         LIMIT ?",
+    )?;
+    let rows = statement.query_map(
+        params![tenant_id, correlation_id, tenant_id, correlation_id, limit as i64],
+        |row| row.get::<_, String>(0),
+    )?;
+    let mut receipts = Vec::new();
+    for row in rows {
+        receipts.push(serde_json::from_str(&row?)?);
+    }
+    Ok(receipts)
+}
+
+pub fn read_operation_receipts_by_correlation_id_from_path(
+    path: impl AsRef<Path>,
+    tenant_id: &str,
+    correlation_id: &str,
+    limit: usize,
+) -> Result<Vec<OperationReceipt>, Box<dyn std::error::Error + Send + Sync>> {
+    let connection = Connection::open(path)?;
+    get_operation_receipts_by_correlation_id(&connection, tenant_id, correlation_id, limit)
+}
+
 /// Opens a short-lived connection for an HTTP read handler. The caller must
 /// initialize/migrate the store before serving requests.
 pub fn read_operation_receipt_from_path(
@@ -451,7 +609,9 @@ pub fn read_operation_receipt_from_path(
 
 /// Durable, tenant-scoped summary of the latest operation receipt state.
 /// Historical revisions are reduced to one row per operation before aggregation.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub const DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS: u64 = 300;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OperationReceiptMetrics {
     pub operations_total: u64,
     pub operations_queued: u64,
@@ -462,16 +622,63 @@ pub struct OperationReceiptMetrics {
     pub operations_expired: u64,
     pub operation_retries_total: u64,
     pub oldest_active_operation_age_seconds: u64,
+    pub oldest_queued_age_seconds: u64,
+    pub worker_lag_seconds: u64,
+    pub stuck_operations_total: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct OperationReceiptHistoryBucket {
+    pub bucket_start: String,
+    pub operations_created: u64,
+    pub attempts: u64,
+    pub operations_accepted: u64,
+    pub operations_delivered: u64,
+    pub operations_failed: u64,
+    pub operations_expired: u64,
+    pub retries_total: u64,
+    pub average_queue_wait_seconds: Option<f64>,
+    pub average_delivery_latency_seconds: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct OperationFailureDistribution {
+    pub category: String,
+    pub total: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct OperationReceiptHistory {
+    pub window: String,
+    pub bucket: String,
+    pub stuck_after_seconds: u64,
+    pub series: Vec<OperationReceiptHistoryBucket>,
+    pub failure_distribution: Vec<OperationFailureDistribution>,
+    pub oldest_queued_age_seconds: u64,
+    pub worker_lag_seconds: u64,
+    pub stuck_operations_total: u64,
 }
 
 pub fn operation_receipt_metrics(
     connection: &Connection,
     tenant_id: &str,
 ) -> Result<OperationReceiptMetrics, Box<dyn std::error::Error + Send + Sync>> {
+    operation_receipt_metrics_with_threshold(
+        connection,
+        tenant_id,
+        DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS,
+    )
+}
+
+fn operation_receipt_metrics_with_threshold(
+    connection: &Connection,
+    tenant_id: &str,
+    stuck_after_seconds: u64,
+) -> Result<OperationReceiptMetrics, Box<dyn std::error::Error + Send + Sync>> {
     validate_tenant_id(tenant_id)?;
     let row = connection.query_row(
         "WITH latest AS (
-            SELECT operation_id, status, retry_count, updated_at,
+            SELECT operation_id, status, retry_count, created_at, updated_at,
                    ROW_NUMBER() OVER (PARTITION BY operation_id ORDER BY revision DESC) AS position
             FROM operation_receipt_revisions
             WHERE tenant_id = ?
@@ -487,9 +694,19 @@ pub fn operation_receipt_metrics(
             COALESCE(SUM(retry_count), 0),
             COALESCE(MAX(CASE WHEN status IN ('queued', 'attempted', 'accepted')
                 THEN GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
-                ELSE NULL END), 0)
+                ELSE NULL END), 0),
+            COALESCE(MAX(CASE WHEN status = 'queued'
+                THEN GREATEST(date_diff('second', TRY_CAST(created_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
+                ELSE NULL END), 0),
+            COALESCE(MAX(CASE WHEN status IN ('attempted', 'accepted')
+                THEN GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0)
+                ELSE NULL END), 0),
+            COUNT(*) FILTER (
+                WHERE status IN ('queued', 'attempted', 'accepted')
+                  AND GREATEST(date_diff('second', TRY_CAST(updated_at AS TIMESTAMP), CURRENT_TIMESTAMP), 0) >= ?
+            )
          FROM latest WHERE position = 1",
-        params![tenant_id],
+        params![tenant_id, stuck_after_seconds as i64],
         |row| Ok(OperationReceiptMetrics {
             operations_total: row.get::<_, i64>(0)? as u64,
             operations_queued: row.get::<_, i64>(1)? as u64,
@@ -500,9 +717,132 @@ pub fn operation_receipt_metrics(
             operations_expired: row.get::<_, i64>(6)? as u64,
             operation_retries_total: row.get::<_, i64>(7)? as u64,
             oldest_active_operation_age_seconds: row.get::<_, i64>(8)? as u64,
+            oldest_queued_age_seconds: row.get::<_, i64>(9)? as u64,
+            worker_lag_seconds: row.get::<_, i64>(10)? as u64,
+            stuck_operations_total: row.get::<_, i64>(11)? as u64,
         }),
     )?;
     Ok(row)
+}
+
+pub fn operation_receipt_history(
+    connection: &Connection,
+    tenant_id: &str,
+    window: &str,
+    bucket: &str,
+    stuck_after_seconds: u64,
+) -> Result<OperationReceiptHistory, Box<dyn std::error::Error + Send + Sync>> {
+    validate_tenant_id(tenant_id)?;
+    let window_interval = match window {
+        "24h" => "24 hours",
+        "7d" => "7 days",
+        "30d" => "30 days",
+        _ => return Err("window must be 24h, 7d, or 30d".into()),
+    };
+    let bucket_unit = match bucket {
+        "hour" => "hour",
+        "day" => "day",
+        _ => return Err("bucket must be hour or day".into()),
+    };
+    if !(30..=86_400).contains(&stuck_after_seconds) {
+        return Err("stuck_after_seconds must be between 30 and 86400".into());
+    }
+
+    let sql = format!(
+        "WITH revisions AS (
+            SELECT operation_id, revision, status, created_at, updated_at,
+                   attempt_count, retry_count, recorded_at,
+                   COALESCE(LAG(retry_count) OVER (PARTITION BY operation_id ORDER BY revision), 0) AS previous_retry_count
+            FROM operation_receipt_revisions
+            WHERE tenant_id = ?
+         ),
+         windowed AS (
+            SELECT * FROM revisions
+            WHERE recorded_at >= CURRENT_TIMESTAMP - INTERVAL '{window_interval}'
+         )
+         SELECT
+            CAST(DATE_TRUNC('{bucket_unit}', recorded_at) AS VARCHAR),
+            COUNT(*) FILTER (WHERE revision = 1),
+            COUNT(*) FILTER (WHERE status = 'attempted'),
+            COUNT(*) FILTER (WHERE status = 'accepted'),
+            COUNT(*) FILTER (WHERE status = 'delivered'),
+            COUNT(*) FILTER (WHERE status = 'failed'),
+            COUNT(*) FILTER (WHERE status = 'expired'),
+            COALESCE(SUM(CASE WHEN retry_count > previous_retry_count
+                THEN retry_count - previous_retry_count ELSE 0 END), 0),
+            AVG(CASE WHEN status = 'attempted' AND attempt_count = 1
+                THEN GREATEST(date_diff('millisecond', TRY_CAST(created_at AS TIMESTAMP),
+                    TRY_CAST(updated_at AS TIMESTAMP)), 0) / 1000.0 ELSE NULL END),
+            AVG(CASE WHEN status = 'delivered'
+                THEN GREATEST(date_diff('millisecond', TRY_CAST(created_at AS TIMESTAMP),
+                    TRY_CAST(updated_at AS TIMESTAMP)), 0) / 1000.0 ELSE NULL END)
+         FROM windowed
+         GROUP BY 1
+         ORDER BY 1"
+    );
+    let mut statement = connection.prepare(&sql)?;
+    let rows = statement.query_map(params![tenant_id], |row| {
+        Ok(OperationReceiptHistoryBucket {
+            bucket_start: row.get(0)?,
+            operations_created: row.get::<_, i64>(1)? as u64,
+            attempts: row.get::<_, i64>(2)? as u64,
+            operations_accepted: row.get::<_, i64>(3)? as u64,
+            operations_delivered: row.get::<_, i64>(4)? as u64,
+            operations_failed: row.get::<_, i64>(5)? as u64,
+            operations_expired: row.get::<_, i64>(6)? as u64,
+            retries_total: row.get::<_, i64>(7)? as u64,
+            average_queue_wait_seconds: row.get(8)?,
+            average_delivery_latency_seconds: row.get(9)?,
+        })
+    })?;
+    let mut series = Vec::new();
+    for row in rows {
+        series.push(row?);
+    }
+
+    let failure_sql = format!(
+        "SELECT failure_category, COUNT(*)
+         FROM operation_receipt_revisions
+         WHERE tenant_id = ? AND status = 'failed'
+           AND recorded_at >= CURRENT_TIMESTAMP - INTERVAL '{window_interval}'
+         GROUP BY failure_category
+         ORDER BY COUNT(*) DESC, failure_category ASC"
+    );
+    let mut failure_statement = connection.prepare(&failure_sql)?;
+    let failure_rows = failure_statement.query_map(params![tenant_id], |row| {
+        Ok(OperationFailureDistribution {
+            category: row.get(0)?,
+            total: row.get::<_, i64>(1)? as u64,
+        })
+    })?;
+    let mut failure_distribution = Vec::new();
+    for row in failure_rows {
+        failure_distribution.push(row?);
+    }
+
+    let metrics =
+        operation_receipt_metrics_with_threshold(connection, tenant_id, stuck_after_seconds)?;
+    Ok(OperationReceiptHistory {
+        window: window.to_owned(),
+        bucket: bucket.to_owned(),
+        stuck_after_seconds,
+        series,
+        failure_distribution,
+        oldest_queued_age_seconds: metrics.oldest_queued_age_seconds,
+        worker_lag_seconds: metrics.worker_lag_seconds,
+        stuck_operations_total: metrics.stuck_operations_total,
+    })
+}
+
+pub fn operation_receipt_history_from_path(
+    path: impl AsRef<Path>,
+    tenant_id: &str,
+    window: &str,
+    bucket: &str,
+    stuck_after_seconds: u64,
+) -> Result<OperationReceiptHistory, Box<dyn std::error::Error + Send + Sync>> {
+    let connection = open_store(path)?;
+    operation_receipt_history(&connection, tenant_id, window, bucket, stuck_after_seconds)
 }
 
 pub fn operation_receipt_metrics_from_path(
@@ -646,7 +986,7 @@ pub fn export_parquet_for_tenant(
 
     let escaped = temporary.to_string_lossy().replace('\'', "''");
     let sql = format!(
-        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at FROM observations WHERE tenant_id = '{tenant_id}' ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+        "COPY (SELECT tenant_id, schema_version, route_index, outcome, duration_ms, status, ingested_at, correlation_id, traceparent, tracestate FROM observations WHERE tenant_id = '{tenant_id}' ORDER BY ingested_at) TO '{escaped}' (FORMAT PARQUET, COMPRESSION ZSTD)"
     );
     connection.execute_batch(&sql)?;
     File::open(&temporary)?.sync_all()?;
@@ -669,7 +1009,10 @@ fn temporary_path(destination: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Observation, OperationReceipt, Outcome, ReceiptStatus, ReceiptUpdateOutcome};
+    use crate::{
+        FailureCategory, Observation, OperationReceipt, Outcome, ReceiptFailure, ReceiptStatus,
+        ReceiptUpdateOutcome,
+    };
     use std::{
         env,
         process::Command,
@@ -703,7 +1046,7 @@ mod tests {
             retry_count: 0,
             correlation_id: Some("checkout-request-01".to_owned()),
             traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
-            tracestate: Some("congo=t61rcWkgMzE,2vendor=level-two-key".to_owned()),
+            tracestate: Some("congo=t61rcWkgMzE,vendor=level-two-key".to_owned()),
             failure: None,
         }
     }
@@ -765,7 +1108,7 @@ mod tests {
         let receipts: i64 = migrated
             .query_row("SELECT COUNT(*) FROM batch_receipts", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 7);
         assert_eq!(
             observations, 1,
             "legacy observations must survive migration"
@@ -1260,7 +1603,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             stored_tracestate.as_deref(),
-            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+            Some("congo=t61rcWkgMzE,vendor=level-two-key")
         );
         assert!(get_operation_receipt(&connection, "tenant-b", "only-in-a")
             .unwrap()
@@ -1410,7 +1753,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 7);
         drop(migrated);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -1498,6 +1841,9 @@ mod tests {
         assert_eq!(metrics.operations_delivered, 1);
         assert_eq!(metrics.operation_retries_total, 1);
         assert!(metrics.oldest_active_operation_age_seconds > 0);
+        assert!(metrics.oldest_queued_age_seconds > 0);
+        assert!(metrics.worker_lag_seconds > 0);
+        assert_eq!(metrics.stuck_operations_total, 3);
         let other_tenant = operation_receipt_metrics(&connection, "tenant-b").unwrap();
         assert_eq!(other_tenant.operations_total, 0);
         assert_eq!(other_tenant.operation_retries_total, 0);
@@ -1507,7 +1853,350 @@ mod tests {
     }
 
     #[test]
-    fn schema_v3_to_v4_migration_adds_tracestate_and_preserves_receipt_history() {
+    fn idempotent_replay_does_not_replace_original_correlation_or_trace_context() {
+        let directory = test_dir();
+        let database = directory.join("idempotent-trace-context.duckdb");
+        let mut connection = open_store(&database).unwrap();
+        let batch = sample_batch();
+        let original_context = TraceContext {
+            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+                .to_owned(),
+            tracestate: Some("congo=t61rcWkgMzE".to_owned()),
+        };
+        let replay_context = TraceContext {
+            traceparent: "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01".to_owned(),
+            tracestate: Some("vendor=replay".to_owned()),
+        };
+
+        let inserted = persist_batch_idempotent_with_context_for_tenant(
+            &mut connection,
+            "tenant-a",
+            &batch,
+            Some(("stable-key", "stable-payload-digest")),
+            Some("checkout-request-01"),
+            Some(&original_context),
+        )
+        .unwrap();
+        assert_eq!(inserted, PersistOutcome::Inserted);
+
+        let replay = persist_batch_idempotent_with_context_for_tenant(
+            &mut connection,
+            "tenant-a",
+            &batch,
+            Some(("stable-key", "stable-payload-digest")),
+            Some("different-replay-id"),
+            Some(&replay_context),
+        )
+        .unwrap();
+        assert_eq!(replay, PersistOutcome::Duplicate);
+
+        let (count, correlation_id, traceparent): (i64, Option<String>, Option<String>) =
+            connection
+                .query_row(
+                    "SELECT COUNT(*), MIN(correlation_id), MIN(traceparent)
+                     FROM observations WHERE tenant_id = ?",
+                    params!["tenant-a"],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .unwrap();
+        assert_eq!(count as usize, batch.events.len());
+        assert_eq!(correlation_id.as_deref(), Some("checkout-request-01"));
+        assert_eq!(
+            traceparent.as_deref(),
+            Some(original_context.traceparent.as_str())
+        );
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn telemetry_trace_context_is_persisted_and_exported_without_changing_batch_payloads() {
+        let directory = test_dir();
+        let database = directory.join("telemetry-trace.duckdb");
+        let mut connection = open_store(&database).unwrap();
+        let trace_context = TraceContext {
+            traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+                .to_owned(),
+            tracestate: Some("congo=t61rcWkgMzE,vendor=level-two-key".to_owned()),
+        };
+
+        let outcome = persist_batch_idempotent_with_context_for_tenant(
+            &mut connection,
+            "tenant-a",
+            &sample_batch(),
+            None,
+            Some("checkout-request-01"),
+            Some(&trace_context),
+        )
+        .unwrap();
+        assert_eq!(outcome, PersistOutcome::Inserted);
+
+        let stored: (Option<String>, Option<String>, Option<String>) = connection
+            .query_row(
+                "SELECT correlation_id, traceparent, tracestate
+                 FROM observations WHERE tenant_id = ? LIMIT 1",
+                params!["tenant-a"],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            stored,
+            (
+                Some("checkout-request-01".to_owned()),
+                Some(trace_context.traceparent.clone()),
+                trace_context.tracestate.clone()
+            )
+        );
+
+        let parquet = directory.join("trace-context.parquet");
+        export_parquet_for_tenant(&connection, "tenant-a", &parquet).unwrap();
+        let escaped = parquet.to_string_lossy().replace('\'', "''");
+        let sql = format!(
+            "SELECT correlation_id, traceparent, tracestate FROM read_parquet('{escaped}') LIMIT 1"
+        );
+        let exported: (Option<String>, Option<String>, Option<String>) = connection
+            .query_row(&sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap();
+        assert_eq!(exported, stored);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn receipt_history_survives_restart_and_tracks_retention_pruning() {
+        let directory = test_dir();
+        let database = directory.join("receipt-history-retention.duckdb");
+        {
+            let mut connection = open_store(&database).unwrap();
+            let old = sample_operation_receipt("tenant-a", "history-old");
+            append_operation_receipt(&mut connection, "tenant-a", &old).unwrap();
+            connection
+                .execute(
+                    "UPDATE operation_receipt_revisions
+                     SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '10 days'
+                     WHERE tenant_id = ? AND operation_id = ?",
+                    params!["tenant-a", "history-old"],
+                )
+                .unwrap();
+
+            let recent = sample_operation_receipt("tenant-a", "history-recent");
+            append_operation_receipt(&mut connection, "tenant-a", &recent).unwrap();
+        }
+
+        let mut reopened = open_store(&database).unwrap();
+        let before_pruning =
+            operation_receipt_history(&reopened, "tenant-a", "30d", "day", 300).unwrap();
+        assert_eq!(
+            before_pruning
+                .series
+                .iter()
+                .map(|bucket| bucket.operations_created)
+                .sum::<u64>(),
+            2
+        );
+        assert_eq!(before_pruning.series.len(), 2);
+
+        let pruned = prune_retention_for_tenant(&mut reopened, "tenant-a", 5).unwrap();
+        assert_eq!(pruned.operation_receipt_revisions_deleted, 1);
+        let after_pruning =
+            operation_receipt_history(&reopened, "tenant-a", "30d", "day", 300).unwrap();
+        assert_eq!(after_pruning.series.len(), 1);
+        assert_eq!(
+            after_pruning
+                .series
+                .iter()
+                .map(|bucket| bucket.operations_created)
+                .sum::<u64>(),
+            1
+        );
+
+        drop(reopened);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn correlation_lookup_returns_latest_tenant_scoped_receipts_with_a_hard_limit() {
+        let directory = test_dir();
+        let database = directory.join("correlation-lookup.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        let mut first = sample_operation_receipt("tenant-a", "corr-first");
+        append_operation_receipt(&mut connection, "tenant-a", &first).unwrap();
+        first.revision = 2;
+        first.status = ReceiptStatus::Attempted;
+        first.attempt_count = 1;
+        first.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &first).unwrap();
+
+        let second = sample_operation_receipt("tenant-a", "corr-second");
+        append_operation_receipt(&mut connection, "tenant-a", &second).unwrap();
+        let other_tenant = sample_operation_receipt("tenant-b", "corr-other");
+        append_operation_receipt(&mut connection, "tenant-b", &other_tenant).unwrap();
+
+        let receipts = get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "checkout-request-01",
+            50,
+        )
+        .unwrap();
+        assert_eq!(receipts.len(), 2);
+        assert_eq!(receipts[0].operation_id, "corr-first");
+        assert_eq!(receipts[0].status, ReceiptStatus::Attempted);
+        assert_eq!(receipts[1].operation_id, "corr-second");
+        assert!(receipts.iter().all(|receipt| receipt.tenant_id == "tenant-a"));
+
+        let limited = get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "checkout-request-01",
+            1,
+        )
+        .unwrap();
+        assert_eq!(limited.len(), 1);
+        assert_eq!(limited[0].operation_id, "corr-first");
+
+        let isolated = get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-b",
+            "checkout-request-01",
+            50,
+        )
+        .unwrap();
+        assert_eq!(isolated.len(), 1);
+        assert_eq!(isolated[0].operation_id, "corr-other");
+        assert!(get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "invalid correlation id",
+            20,
+        )
+        .is_err());
+        assert!(get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "checkout-request-01",
+            0,
+        )
+        .is_err());
+        assert!(get_operation_receipts_by_correlation_id(
+            &connection,
+            "tenant-a",
+            "checkout-request-01",
+            51,
+        )
+        .is_err());
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn durable_receipt_history_is_bucketed_tenant_scoped_and_privacy_minimized() {
+        let directory = test_dir();
+        let database = directory.join("receipt-history.duckdb");
+        let mut connection = open_store(&database).unwrap();
+
+        let mut delivered = sample_operation_receipt("tenant-a", "history-delivered");
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 2;
+        delivered.status = ReceiptStatus::Attempted;
+        delivered.attempt_count = 1;
+        delivered.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 3;
+        delivered.status = ReceiptStatus::Attempted;
+        delivered.attempt_count = 2;
+        delivered.retry_count = 1;
+        delivered.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        delivered.revision = 4;
+        delivered.status = ReceiptStatus::Delivered;
+        delivered.updated_at = "2026-12-17T00:00:03Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &delivered).unwrap();
+        connection
+            .execute(
+                "UPDATE operation_receipt_revisions
+                 SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '3 hours'
+                 WHERE tenant_id = ? AND operation_id = ?",
+                params!["tenant-a", "history-delivered"],
+            )
+            .unwrap();
+
+        let mut failed = sample_operation_receipt("tenant-a", "history-failed");
+        append_operation_receipt(&mut connection, "tenant-a", &failed).unwrap();
+        failed.revision = 2;
+        failed.status = ReceiptStatus::Attempted;
+        failed.attempt_count = 1;
+        failed.updated_at = "2026-12-17T00:00:01Z".to_owned();
+        append_operation_receipt(&mut connection, "tenant-a", &failed).unwrap();
+        failed.revision = 3;
+        failed.status = ReceiptStatus::Failed;
+        failed.updated_at = "2026-12-17T00:00:02Z".to_owned();
+        failed.failure = Some(ReceiptFailure {
+            category: FailureCategory::Consumer,
+            code: "DESTINATION_REJECTED".to_owned(),
+        });
+        append_operation_receipt(&mut connection, "tenant-a", &failed).unwrap();
+        connection
+            .execute(
+                "UPDATE operation_receipt_revisions
+                 SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '1 hour'
+                 WHERE tenant_id = ? AND operation_id = ?",
+                params!["tenant-a", "history-failed"],
+            )
+            .unwrap();
+
+        let queued = sample_operation_receipt("tenant-a", "history-queued");
+        append_operation_receipt(&mut connection, "tenant-a", &queued).unwrap();
+
+        let history =
+            operation_receipt_history(&connection, "tenant-a", "24h", "hour", 300).unwrap();
+        assert_eq!(history.window, "24h");
+        assert_eq!(history.bucket, "hour");
+        assert_eq!(history.stuck_after_seconds, 300);
+        assert_eq!(history.series.len(), 3);
+        assert_eq!(history.series.iter().map(|bucket| bucket.operations_created).sum::<u64>(), 3);
+        assert_eq!(history.series.iter().map(|bucket| bucket.attempts).sum::<u64>(), 3);
+        assert_eq!(history.series.iter().map(|bucket| bucket.operations_delivered).sum::<u64>(), 1);
+        assert_eq!(history.series.iter().map(|bucket| bucket.operations_failed).sum::<u64>(), 1);
+        assert_eq!(history.series.iter().map(|bucket| bucket.retries_total).sum::<u64>(), 1);
+        assert!(history.series.iter().any(|bucket| {
+            bucket.average_delivery_latency_seconds.is_some_and(|seconds| seconds >= 3.0)
+        }));
+        assert_eq!(
+            history.failure_distribution,
+            vec![OperationFailureDistribution {
+                category: "consumer".to_owned(),
+                total: 1,
+            }]
+        );
+        assert!(history.oldest_queued_age_seconds > 0);
+        assert_eq!(history.stuck_operations_total, 1);
+        assert_eq!(history.worker_lag_seconds, 0);
+
+        let other_tenant =
+            operation_receipt_history(&connection, "tenant-b", "24h", "hour", 300).unwrap();
+        assert!(other_tenant.series.is_empty());
+        assert!(other_tenant.failure_distribution.is_empty());
+        assert_eq!(other_tenant.stuck_operations_total, 0);
+        assert!(operation_receipt_history(&connection, "tenant-a", "90d", "hour", 300).is_err());
+        assert!(operation_receipt_history(&connection, "tenant-a", "24h", "minute", 300).is_err());
+        assert!(operation_receipt_history(&connection, "tenant-a", "24h", "hour", 1).is_err());
+
+        let serialized = serde_json::to_string(&history).unwrap();
+        assert!(!serialized.contains("operation_id"));
+        assert!(!serialized.contains("payload"));
+        assert!(!serialized.contains("destination_ref"));
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn schema_v3_to_v7_migration_adds_trace_and_correlation_columns() {
         let directory = test_dir();
         let database = directory.join("v3-tracestate.duckdb");
         {
@@ -1597,7 +2286,26 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, 4);
+        assert_eq!(version, 7);
+        let correlation_index_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM duckdb_indexes()
+                 WHERE index_name = 'operation_receipt_tenant_correlation_updated'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(correlation_index_count, 1);
+        let observation_context_columns: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM information_schema.columns
+                 WHERE table_name = 'observations'
+                   AND column_name IN ('correlation_id', 'traceparent', 'tracestate')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(observation_context_columns, 3);
         let legacy = get_operation_receipt(&migrated, "tenant-a", "legacy-operation")
             .unwrap()
             .unwrap();
@@ -1614,7 +2322,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             stored.as_deref(),
-            Some("congo=t61rcWkgMzE,2vendor=level-two-key")
+            Some("congo=t61rcWkgMzE,vendor=level-two-key")
         );
         drop(migrated);
 
