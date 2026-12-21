@@ -192,5 +192,36 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual(response.status, TRANSPORT_SUITE["transport"]["successStatus"])
                 self.assertEqual(len(opener.requests), 2)
 
+    def test_w3c_trace_context_headers_survive_fallback_retry(self):
+        trace = TRANSPORT_SUITE["transport"]["traceContext"]
+        opener = FakeOpener([
+            FakeResponse(503),
+            FakeResponse(TRANSPORT_SUITE["transport"]["successStatus"]),
+        ])
+        client = ResilientClient(
+            "https://primary.example",
+            ["https://backup.example"],
+            max_attempts=TRANSPORT_SUITE["transport"]["attempts"],
+            opener=opener,
+            retry_delay=0,
+            sleep=lambda _: None,
+        )
+        client.get(
+            "/v1/conformance",
+            headers={
+                "traceparent": trace["traceparent"],
+                "tracestate": trace["tracestate"],
+                "x-correlation-id": TRANSPORT_SUITE["transport"]["correlationId"],
+            },
+        )
+        self.assertEqual(len(opener.requests), 2)
+        for request, _ in opener.requests:
+            self.assertEqual(request.get_header("Traceparent"), trace["traceparent"])
+            self.assertEqual(request.get_header("Tracestate"), trace["tracestate"])
+            self.assertEqual(
+                request.get_header("X-correlation-id"),
+                TRANSPORT_SUITE["transport"]["correlationId"],
+            )
+
 if __name__ == "__main__":
     unittest.main()
