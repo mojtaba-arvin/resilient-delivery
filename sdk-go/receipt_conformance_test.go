@@ -372,10 +372,6 @@ func TestReceiptTraceContextAndPrivacyV12(t *testing.T) {
 	if _, exists := suite.Base["payload"]; exists {
 		t.Fatal("payload data must not be captured in receipts")
 	}
-	allowedFields := map[string]bool{}
-	for key := range suite.Base {
-		allowedFields[key] = true
-	}
 	unsafeReceipt := mergeReceipt(suite.Base, map[string]any{suite.Invalid["unknownField"].(string): "must-not-be-captured"})
 	if validateReceipt(unsafeReceipt) == nil {
 		t.Fatal("unknown payload field was accepted")
