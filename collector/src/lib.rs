@@ -907,8 +907,25 @@ mod tests {
             .body(Body::empty())
             .unwrap();
         assert_eq!(
-            app.oneshot(authorized).await.unwrap().status(),
+            app.clone().oneshot(authorized).await.unwrap().status(),
             StatusCode::OK
+        );
+        let history_unauthorized = Request::builder()
+            .uri("/metrics/history")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(history_unauthorized).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let invalid_history_query = Request::builder()
+            .uri("/metrics/history?window=90d&bucket=hour")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.oneshot(invalid_history_query).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
         );
     }
 
@@ -1538,10 +1555,17 @@ mod tests {
         }
 
         let token = "tenant-a-secret-token-for-shared-read-tests";
-        let credentials = vec![TenantCredential {
-            tenant_id: "tenant-a".to_owned(),
-            token: token.to_owned(),
-        }];
+        let token_b = "tenant-b-secret-token-for-shared-read-tests";
+        let credentials = vec![
+            TenantCredential {
+                tenant_id: "tenant-a".to_owned(),
+                token: token.to_owned(),
+            },
+            TenantCredential {
+                tenant_id: "tenant-b".to_owned(),
+                token: token_b.to_owned(),
+            },
+        ];
         let (app, _rx) = router_with_tenant_credentials_and_limits_and_connection(
             &credentials,
             4,
@@ -1605,7 +1629,51 @@ mod tests {
             .unwrap();
             assert_eq!(metrics["operations_total"], 2);
             assert_eq!(metrics["operations_queued"], 2);
+            assert!(metrics["oldest_queued_age_seconds"].as_u64().unwrap() > 0);
+            assert_eq!(metrics["stuck_operations_total"], 2);
         }
+
+        let history = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/metrics/history?window=24h&bucket=hour&stuck_after_seconds=300")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(history.status(), StatusCode::OK);
+        let history_bytes = axum::body::to_bytes(history.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let history_json: serde_json::Value = serde_json::from_slice(&history_bytes).unwrap();
+        assert_eq!(history_json["series"][0]["operations_created"], 2);
+        assert_eq!(history_json["stuck_operations_total"], 2);
+        let history_text = String::from_utf8(history_bytes.to_vec()).unwrap();
+        assert!(!history_text.contains("operation_id"));
+        assert!(!history_text.contains("payload"));
+
+        let other_tenant_history = app
+            .oneshot(
+                Request::builder()
+                    .uri("/metrics/history?window=24h&bucket=hour")
+                    .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(other_tenant_history.status(), StatusCode::OK);
+        let other_tenant_history: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(other_tenant_history.into_body(), usize::MAX)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(other_tenant_history["series"].as_array().unwrap().len(), 0);
+        assert_eq!(other_tenant_history["stuck_operations_total"], 0);
 
         drop(connection);
         std::fs::remove_dir_all(directory).unwrap();
