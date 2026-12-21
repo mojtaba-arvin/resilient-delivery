@@ -705,6 +705,18 @@ async fn enqueue_batch(
                 .fetch_add(1, Ordering::Relaxed);
             Err(ApiError::IdempotencyConflict.response())
         }
+        Ok(Err(CommitError::SignatureRequired)) => {
+            metrics.auth_failures_total.fetch_add(1, Ordering::Relaxed);
+            Err(ApiError::SignatureRequired.response())
+        }
+        Ok(Err(CommitError::SigningUnavailable)) => {
+            metrics.storage_errors_total.fetch_add(1, Ordering::Relaxed);
+            Err(ApiError::SigningUnavailable.response())
+        }
+        Ok(Err(CommitError::InvalidSignature)) => {
+            metrics.auth_failures_total.fetch_add(1, Ordering::Relaxed);
+            Err(ApiError::InvalidSignature.response())
+        }
         Ok(Err(CommitError::Storage)) | Err(_) => {
             metrics.storage_errors_total.fetch_add(1, Ordering::Relaxed);
             Err(ApiError::Unavailable.response())
