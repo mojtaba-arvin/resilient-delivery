@@ -304,7 +304,6 @@ pub fn parse_trace_context(
     }
 }
 
-
 fn parse_decimal(bytes: &[u8]) -> Option<u32> {
     bytes.iter().try_fold(0_u32, |value, byte| {
         if !byte.is_ascii_digit() {
