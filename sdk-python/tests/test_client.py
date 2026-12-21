@@ -168,5 +168,29 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual(len(opener.requests), 1)
 
 
+    def test_shared_v12_idempotent_post_retry_matrix(self):
+        for status in TRANSPORT_SUITE["transport"]["retryableHttpStatuses"]:
+            with self.subTest(status=status):
+                opener = FakeOpener([
+                    FakeResponse(status),
+                    FakeResponse(TRANSPORT_SUITE["transport"]["successStatus"]),
+                ])
+                client = ResilientClient(
+                    "https://primary.example",
+                    ["https://backup.example"],
+                    max_attempts=TRANSPORT_SUITE["transport"]["attempts"],
+                    opener=opener,
+                    retry_delay=0,
+                    sleep=lambda _: None,
+                )
+                response = client.request(
+                    "/v1/conformance",
+                    method="POST",
+                    headers={"Idempotency-Key": TRANSPORT_SUITE["transport"]["idempotencyKey"]},
+                    body="{}",
+                )
+                self.assertEqual(response.status, TRANSPORT_SUITE["transport"]["successStatus"])
+                self.assertEqual(len(opener.requests), 2)
+
 if __name__ == "__main__":
     unittest.main()
