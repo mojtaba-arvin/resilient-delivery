@@ -150,4 +150,3 @@ test("skips safely when the close event lacks exact head metadata", () => {
   assert.equal(result.runs.length, 0);
   assert.match(result.reason, /missing its exact head ref or SHA/);
 });
-
