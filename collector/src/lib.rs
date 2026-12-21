@@ -992,6 +992,80 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ingest_preserves_valid_w3c_trace_context_and_rejects_invalid_headers() {
+        let (app, mut queue) = router("test-secret", 4);
+        let traceparent =
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        let tracestate = "congo=t61rcWkgMzE,2vendor=level-two-key";
+        let request_task = tokio::spawn({
+            let app = app.clone();
+            async move {
+                app.oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/v1/telemetry/batches")
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .header(header::AUTHORIZATION, "Bearer test-secret")
+                        .header("traceparent", traceparent)
+                        .header("tracestate", tracestate)
+                        .body(Body::from(batch()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+                .status()
+            }
+        });
+        let queued = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+            .await
+            .expect("traced batch was not queued")
+            .unwrap();
+        assert_eq!(
+            queued.trace_context,
+            Some(TraceContext {
+                traceparent: traceparent.to_owned(),
+                tracestate: Some(tracestate.to_owned()),
+            })
+        );
+        queued
+            .acknowledgement
+            .send(Ok(PersistOutcome::Inserted))
+            .unwrap();
+        assert_eq!(request_task.await.unwrap(), StatusCode::ACCEPTED);
+
+        let tracestate_without_parent = Request::builder()
+            .method("POST")
+            .uri("/v1/telemetry/batches")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .header("tracestate", "congo=t61rcWkgMzE")
+            .body(Body::from(batch()))
+            .unwrap();
+        assert_eq!(
+            app.clone()
+                .oneshot(tracestate_without_parent)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let invalid_parent = Request::builder()
+            .method("POST")
+            .uri("/v1/telemetry/batches")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .header("traceparent", "00-invalid")
+            .body(Body::from(batch()))
+            .unwrap();
+        assert_eq!(
+            app.oneshot(invalid_parent).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+        assert!(queue.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn metrics_endpoint_requires_bearer_authentication() {
         let (app, _rx) = router("test-secret", 4);
         let unauthorized = Request::builder()
