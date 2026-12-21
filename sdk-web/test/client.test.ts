@@ -221,11 +221,13 @@ it("preserves W3C trace context across retry attempts", async () => {
     headers: {
       traceparent: trace.traceparent,
       tracestate: trace.tracestate,
+      "x-correlation-id": transportSuite.transport.correlationId,
     },
   });
   expect(seen).toHaveLength(2);
   for (const headers of seen) {
     expect(headers.get("traceparent")).toBe(trace.traceparent);
     expect(headers.get("tracestate")).toBe(trace.tracestate);
+    expect(headers.get("x-correlation-id")).toBe(transportSuite.transport.correlationId);
   }
 });
