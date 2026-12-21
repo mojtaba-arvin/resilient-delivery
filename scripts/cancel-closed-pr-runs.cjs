@@ -1,6 +1,6 @@
 "use strict";
 
-const ACTIVE_RUN_STATUSES = new Set(["queued", "in_progress", "waiting", "pending"]);
+const ACTIVE_RUN_STATUSES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 
 function selectObsoleteRuns({
   currentPullRequest,
@@ -11,6 +11,10 @@ function selectObsoleteRuns({
   currentRunId,
 }) {
   const skip = (reason) => ({ runs: [], reason });
+
+  if (!headRef || !headSha) {
+    return skip("The close event is missing its exact head ref or SHA.");
+  }
 
   if (!currentPullRequest || currentPullRequest.state !== "closed") {
     return skip("The pull request is missing or has been reopened.");
