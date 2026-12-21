@@ -1765,6 +1765,58 @@ mod tests {
     }
 
     #[test]
+    fn receipt_history_survives_restart_and_tracks_retention_pruning() {
+        let directory = test_dir();
+        let database = directory.join("receipt-history-retention.duckdb");
+        {
+            let mut connection = open_store(&database).unwrap();
+            let old = sample_operation_receipt("tenant-a", "history-old");
+            append_operation_receipt(&mut connection, "tenant-a", &old).unwrap();
+            connection
+                .execute(
+                    "UPDATE operation_receipt_revisions
+                     SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '10 days'
+                     WHERE tenant_id = ? AND operation_id = ?",
+                    params!["tenant-a", "history-old"],
+                )
+                .unwrap();
+
+            let recent = sample_operation_receipt("tenant-a", "history-recent");
+            append_operation_receipt(&mut connection, "tenant-a", &recent).unwrap();
+        }
+
+        let mut reopened = open_store(&database).unwrap();
+        let before_pruning =
+            operation_receipt_history(&reopened, "tenant-a", "30d", "day", 300).unwrap();
+        assert_eq!(
+            before_pruning
+                .series
+                .iter()
+                .map(|bucket| bucket.operations_created)
+                .sum::<u64>(),
+            2
+        );
+        assert_eq!(before_pruning.series.len(), 2);
+
+        let pruned = prune_retention_for_tenant(&mut reopened, "tenant-a", 5).unwrap();
+        assert_eq!(pruned.operation_receipt_revisions_deleted, 1);
+        let after_pruning =
+            operation_receipt_history(&reopened, "tenant-a", "30d", "day", 300).unwrap();
+        assert_eq!(after_pruning.series.len(), 1);
+        assert_eq!(
+            after_pruning
+                .series
+                .iter()
+                .map(|bucket| bucket.operations_created)
+                .sum::<u64>(),
+            1
+        );
+
+        drop(reopened);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn correlation_lookup_returns_latest_tenant_scoped_receipts_with_a_hard_limit() {
         let directory = test_dir();
         let database = directory.join("correlation-lookup.duckdb");
