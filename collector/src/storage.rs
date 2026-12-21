@@ -596,7 +596,7 @@ pub fn operation_receipt_history(
         "WITH revisions AS (
             SELECT operation_id, revision, status, created_at, updated_at,
                    attempt_count, retry_count, recorded_at,
-                   LAG(retry_count, 1, 0) OVER (PARTITION BY operation_id ORDER BY revision) AS previous_retry_count
+                   COALESCE(LAG(retry_count) OVER (PARTITION BY operation_id ORDER BY revision), 0) AS previous_retry_count
             FROM operation_receipt_revisions
             WHERE tenant_id = ?
          ),
