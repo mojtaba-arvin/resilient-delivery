@@ -205,13 +205,9 @@ impl SignedEnvelope {
             return Err(EnvelopeError::InvalidSignatureEncoding);
         }
 
-        let canonical_bytes = canonical_signing_bytes(
-            tenant_id,
-            &self.key_id,
-            key.algorithm,
-            &self.payload,
-        )
-        .map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
+        let canonical_bytes =
+            canonical_signing_bytes(tenant_id, &self.key_id, key.algorithm, &self.payload)
+                .map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
         UnparsedPublicKey::new(&ED25519, &key.public_key)
             .verify(&canonical_bytes, &signature)
             .map_err(|_| EnvelopeError::InvalidSignature)?;
@@ -241,8 +237,8 @@ pub fn canonical_signing_bytes(
     if !valid_identifier(key_id) {
         return Err(EnvelopeError::InvalidKeyId);
     }
-    let event_count = u32::try_from(payload.events.len())
-        .map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
+    let event_count =
+        u32::try_from(payload.events.len()).map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
 
     let mut output = Vec::with_capacity(
         ENVELOPE_DOMAIN.len() + tenant_id.len() + key_id.len() + 16 + payload.events.len() * 10,
@@ -276,12 +272,8 @@ pub fn canonical_signing_bytes(
     Ok(output)
 }
 
-fn append_length_prefixed(
-    output: &mut Vec<u8>,
-    value: &[u8],
-) -> Result<(), EnvelopeError> {
-    let length = u16::try_from(value.len())
-        .map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
+fn append_length_prefixed(output: &mut Vec<u8>, value: &[u8]) -> Result<(), EnvelopeError> {
+    let length = u16::try_from(value.len()).map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
     output.extend_from_slice(&length.to_be_bytes());
     output.extend_from_slice(value);
     Ok(())
@@ -319,13 +311,9 @@ mod tests {
         key_pair: &Ed25519KeyPair,
         payload: TelemetryBatch,
     ) -> SignedEnvelope {
-        let canonical = canonical_signing_bytes(
-            tenant_id,
-            key_id,
-            SignatureAlgorithm::Ed25519,
-            &payload,
-        )
-        .unwrap();
+        let canonical =
+            canonical_signing_bytes(tenant_id, key_id, SignatureAlgorithm::Ed25519, &payload)
+                .unwrap();
         SignedEnvelope {
             schema_version: ENVELOPE_SCHEMA_VERSION,
             key_id: key_id.to_owned(),
@@ -379,8 +367,7 @@ mod tests {
             false,
         )])
         .unwrap();
-        let mut envelope =
-            signed_envelope("tenant-a", "producer-2026-a", &key_pair, payload());
+        let mut envelope = signed_envelope("tenant-a", "producer-2026-a", &key_pair, payload());
         envelope.payload.events[0].duration_ms += 1;
 
         assert_eq!(
@@ -422,8 +409,7 @@ mod tests {
             false,
         )])
         .unwrap();
-        let mut envelope =
-            signed_envelope("tenant-a", "producer-2026-c", &key_pair, payload());
+        let mut envelope = signed_envelope("tenant-a", "producer-2026-c", &key_pair, payload());
 
         assert_eq!(
             envelope.verify("tenant-b", &keyring),
@@ -447,10 +433,8 @@ mod tests {
     fn supports_rotation_overlap_then_old_key_retirement() {
         let old_pair = Ed25519KeyPair::from_seed_unchecked(&[10u8; 32]).unwrap();
         let new_pair = Ed25519KeyPair::from_seed_unchecked(&[11u8; 32]).unwrap();
-        let old_envelope =
-            signed_envelope("tenant-a", "producer-old", &old_pair, payload());
-        let new_envelope =
-            signed_envelope("tenant-a", "producer-new", &new_pair, payload());
+        let old_envelope = signed_envelope("tenant-a", "producer-old", &old_pair, payload());
+        let new_envelope = signed_envelope("tenant-a", "producer-new", &new_pair, payload());
 
         let overlap = StaticKeyring::from_configs(vec![
             key_config("producer-old", "tenant-a", &old_pair, false),
@@ -460,9 +444,13 @@ mod tests {
         assert!(old_envelope.verify("tenant-a", &overlap).is_ok());
         assert!(new_envelope.verify("tenant-a", &overlap).is_ok());
 
-        let after_retirement =
-            StaticKeyring::from_configs(vec![key_config("producer-new", "tenant-a", &new_pair, false)])
-                .unwrap();
+        let after_retirement = StaticKeyring::from_configs(vec![key_config(
+            "producer-new",
+            "tenant-a",
+            &new_pair,
+            false,
+        )])
+        .unwrap();
         assert_eq!(
             old_envelope.verify("tenant-a", &after_retirement),
             Err(EnvelopeError::UnknownKey)
