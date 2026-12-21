@@ -294,6 +294,9 @@ enum ApiError {
     Unavailable,
     BadRequest,
     IdempotencyConflict,
+    SignatureRequired,
+    SigningUnavailable,
+    InvalidSignature,
 }
 
 impl ApiError {
