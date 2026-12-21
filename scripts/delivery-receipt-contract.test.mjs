@@ -46,6 +46,10 @@ test("requires a normalized reason for permanent failure", () => {
   assert.throws(() => validateReceipt(update(failed, { failure: { category: "consumer", code: "bad code", message: "raw exception" } })), /failure must contain only/);
 });
 
+test("requires expiry to follow operation creation", () => {
+  assert.throws(() => validateReceipt(update(base, { expires_at: "2026-12-16T23:59:59Z" })), /expires_at must follow created_at/);
+});
+
 test("supports expiry as a terminal outcome", () => {
   const expired = update(base, { revision: 2, status: "expired", updated_at: "2026-12-18T00:00:01Z" });
   assert.equal(applyReceiptUpdate(base, expired).receipt.status, "expired");
