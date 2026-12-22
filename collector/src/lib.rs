@@ -395,6 +395,13 @@ pub fn router_with_tenant_credentials_and_limits(
     )
 }
 
+struct RouterDatabaseAndSigning {
+    database_path: Option<PathBuf>,
+    database_connection: Option<Arc<Mutex<Connection>>>,
+    signing_key_provider: Option<Arc<dyn VerificationKeyProvider>>,
+    require_signed_envelopes: bool,
+}
+
 pub fn router_with_tenant_credentials_and_limits_and_store(
     credentials: &[TenantCredential],
     queue_capacity: usize,
@@ -407,10 +414,12 @@ pub fn router_with_tenant_credentials_and_limits_and_store(
         queue_capacity,
         rate_capacity,
         rate_per_second,
-        database_path,
-        None,
-        None,
-        false,
+        RouterDatabaseAndSigning {
+            database_path,
+            database_connection: None,
+            signing_key_provider: None,
+            require_signed_envelopes: false,
+        },
     )
 }
 
@@ -426,10 +435,12 @@ pub fn router_with_tenant_credentials_and_limits_and_connection(
         queue_capacity,
         rate_capacity,
         rate_per_second,
-        None,
-        database_connection,
-        None,
-        false,
+        RouterDatabaseAndSigning {
+            database_path: None,
+            database_connection,
+            signing_key_provider: None,
+            require_signed_envelopes: false,
+        },
     )
 }
 
@@ -447,10 +458,12 @@ pub fn router_with_tenant_credentials_and_limits_and_connection_and_signing(
         queue_capacity,
         rate_capacity,
         rate_per_second,
-        None,
-        database_connection,
-        signing_key_provider,
-        require_signed_envelopes,
+        RouterDatabaseAndSigning {
+            database_path: None,
+            database_connection,
+            signing_key_provider,
+            require_signed_envelopes,
+        },
     )
 }
 
@@ -459,11 +472,14 @@ fn router_with_tenant_credentials_and_limits_and_database(
     queue_capacity: usize,
     rate_capacity: f64,
     rate_per_second: f64,
-    database_path: Option<PathBuf>,
-    database_connection: Option<Arc<Mutex<Connection>>>,
-    signing_key_provider: Option<Arc<dyn VerificationKeyProvider>>,
-    require_signed_envelopes: bool,
+    storage_and_signing: RouterDatabaseAndSigning,
 ) -> (Router, mpsc::Receiver<QueuedBatch>) {
+    let RouterDatabaseAndSigning {
+        database_path,
+        database_connection,
+        signing_key_provider,
+        require_signed_envelopes,
+    } = storage_and_signing;
     assert!(rate_capacity.is_finite() && (1.0..=1_000_000.0).contains(&rate_capacity));
     assert!(rate_per_second.is_finite() && (0.01..=1_000_000.0).contains(&rate_per_second));
     assert!(
