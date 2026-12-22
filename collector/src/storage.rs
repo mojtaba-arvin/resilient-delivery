@@ -767,7 +767,7 @@ pub fn operation_receipt_history(
          ),
          windowed AS (
             SELECT * FROM revisions
-            WHERE recorded_at >= CURRENT_TIMESTAMP - INTERVAL '{window_interval}'
+            WHERE recorded_at >= CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '{window_interval}'
          )
          SELECT
             CAST(DATE_TRUNC('{bucket_unit}', recorded_at) AS VARCHAR),
@@ -813,7 +813,7 @@ pub fn operation_receipt_history(
         "SELECT failure_category, COUNT(*)
          FROM operation_receipt_revisions
          WHERE tenant_id = ? AND status = 'failed'
-           AND recorded_at >= CURRENT_TIMESTAMP - INTERVAL '{window_interval}'
+           AND recorded_at >= CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '{window_interval}'
          GROUP BY failure_category
          ORDER BY COUNT(*) DESC, failure_category ASC"
     );
