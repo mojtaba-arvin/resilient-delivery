@@ -1982,7 +1982,7 @@ mod tests {
             connection
                 .execute(
                     "UPDATE operation_receipt_revisions
-                     SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '10 days'
+                     SET recorded_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '10 days'
                      WHERE tenant_id = ? AND operation_id = ?",
                     params!["tenant-a", "history-old"],
                 )
@@ -2128,7 +2128,7 @@ mod tests {
         connection
             .execute(
                 "UPDATE operation_receipt_revisions
-                 SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '3 hours'
+                 SET recorded_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '3 hours'
                  WHERE tenant_id = ? AND operation_id = ?",
                 params!["tenant-a", "history-delivered"],
             )
@@ -2152,7 +2152,7 @@ mod tests {
         connection
             .execute(
                 "UPDATE operation_receipt_revisions
-                 SET recorded_at = CURRENT_TIMESTAMP - INTERVAL '1 hour'
+                 SET recorded_at = CAST(CURRENT_TIMESTAMP AS TIMESTAMP) - INTERVAL '1 hour'
                  WHERE tenant_id = ? AND operation_id = ?",
                 params!["tenant-a", "history-failed"],
             )
@@ -2254,6 +2254,17 @@ mod tests {
                         applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                     );
                     INSERT INTO collector_schema_migrations (version) VALUES (1), (2), (3);
+                    CREATE TABLE observations (
+                        schema_version UTINYINT NOT NULL,
+                        route_index UTINYINT NOT NULL,
+                        outcome VARCHAR NOT NULL,
+                        duration_ms UINTEGER NOT NULL,
+                        status USMALLINT,
+                        ingested_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        tenant_id VARCHAR NOT NULL
+                    );
+                    INSERT INTO observations (schema_version, route_index, outcome, duration_ms, status, tenant_id)
+                    VALUES (1, 0, 'success', 12, 200, 'tenant-a');
                     CREATE TABLE operation_receipt_revisions (
                         tenant_id VARCHAR NOT NULL,
                         operation_id VARCHAR NOT NULL,
