@@ -1070,6 +1070,7 @@ fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiErro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use duckdb::params;
     use axum::{
         body::Body,
         http::{HeaderValue, Request},
@@ -1241,8 +1242,16 @@ mod tests {
 
     #[tokio::test]
     async fn ingestion_worker_persists_correlation_and_trace_context_end_to_end() {
-        let directory = tempfile::tempdir().unwrap();
-        let database = directory.path().join("trace-worker.duckdb");
+        let directory = std::env::temp_dir().join(format!(
+            "resilient-delivery-trace-worker-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = directory.join("trace-worker.duckdb");
         let connection = Arc::new(Mutex::new(storage::open_store(&database).unwrap()));
         let credentials = [TenantCredential {
             tenant_id: "tenant-trace".to_owned(),
@@ -1312,6 +1321,7 @@ mod tests {
                 Some(tracestate.to_owned())
             )
         );
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
