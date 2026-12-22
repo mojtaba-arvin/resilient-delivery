@@ -1070,11 +1070,11 @@ fn authenticate(state: &AppState, headers: &HeaderMap) -> Result<String, ApiErro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use duckdb::params;
     use axum::{
         body::Body,
         http::{HeaderValue, Request},
     };
+    use duckdb::params;
     use tower::ServiceExt;
 
     fn batch() -> String {
