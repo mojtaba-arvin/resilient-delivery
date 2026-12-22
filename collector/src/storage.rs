@@ -5,7 +5,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{validate_correlation_id, OperationReceipt, Outcome, ReceiptUpdateOutcome, TelemetryBatch, TraceContext};
+use crate::{
+    validate_correlation_id, OperationReceipt, Outcome, ReceiptUpdateOutcome, TelemetryBatch,
+    TraceContext,
+};
 
 pub fn open_store(
     path: impl AsRef<Path>,
