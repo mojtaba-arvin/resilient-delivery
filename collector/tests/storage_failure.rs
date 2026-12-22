@@ -5,8 +5,8 @@ use axum::{
 use duckdb::Connection;
 use http_body_util::BodyExt;
 use resilient_delivery_collector::{
-    persist_batch_idempotent_for_tenant, router_with_tenant_credentials_and_limits,
-    CommitError, IdempotencyConflict, TenantCredential,
+    persist_batch_idempotent_for_tenant, router_with_tenant_credentials_and_limits, CommitError,
+    IdempotencyConflict, TenantCredential,
 };
 use std::time::Duration;
 use tower::ServiceExt;
@@ -40,8 +40,7 @@ async fn storage_failure_returns_unavailable_and_increments_tenant_metric() {
         tenant_id: "tenant-a".to_owned(),
         token: TOKEN.to_owned(),
     }];
-    let (app, mut queue) =
-        router_with_tenant_credentials_and_limits(&credentials, 2, 30.0, 2.0);
+    let (app, mut queue) = router_with_tenant_credentials_and_limits(&credentials, 2, 30.0, 2.0);
 
     let request = tokio::spawn({
         let app = app.clone();
