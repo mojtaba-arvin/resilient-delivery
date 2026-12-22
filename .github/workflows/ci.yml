@@ -1,4 +1,5 @@
 name: CI
+run-name: CI / ${{ github.ref_name }} / gateway:${{ inputs.gateway_request_id || 'manual' }}
 
 on:
   push:
@@ -6,6 +7,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      gateway_request_id:
+        description: Optional Gateway request ID for exact run correlation.
+        required: false
+        type: string
 
 # Each PR branch owns its concurrency group. A new push cancels only stale
 # work for that same branch; unrelated workstreams never cancel one another.
