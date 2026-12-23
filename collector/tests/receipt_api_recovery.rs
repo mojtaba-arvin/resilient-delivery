@@ -48,9 +48,7 @@ fn receipt() -> OperationReceipt {
         attempt_count: 0,
         retry_count: 0,
         correlation_id: Some("checkout-request-01".to_owned()),
-        traceparent: Some(
-            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned(),
-        ),
+        traceparent: Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned()),
         tracestate: Some("congo=t61rcWkgMzE,vendor=level-two-key".to_owned()),
         failure: None,
     }
@@ -100,16 +98,15 @@ async fn receipt_read_api_recovers_persisted_state_after_database_reopen() {
     // Reopen the real DuckDB file before constructing the collector router.
     // The HTTP read path must recover the committed receipt from durable state.
     let connection = Arc::new(Mutex::new(open_store(&database).unwrap()));
-    let (app, _queue) =
-        router_with_tenant_credentials_and_limits_and_connection_and_signing(
-            &credentials(),
-            4,
-            30.0,
-            2.0,
-            Some(Arc::clone(&connection)),
-            None,
-            false,
-        );
+    let (app, _queue) = router_with_tenant_credentials_and_limits_and_connection_and_signing(
+        &credentials(),
+        4,
+        30.0,
+        2.0,
+        Some(Arc::clone(&connection)),
+        None,
+        false,
+    );
 
     let response = app
         .clone()
