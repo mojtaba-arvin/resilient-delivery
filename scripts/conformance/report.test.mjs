@@ -96,24 +96,24 @@ test("transport compatibility report binds the shared v1.2 matrix and all four a
   assert.deepEqual(report.transportSuite.transport, transportSpec.transport);
   const adapters = {
     web: { path: "sdk-web/test/client.test.ts", patterns: [
-      /transportSuite\\.transport\\.retryableHttpStatuses/,
-      /transportSuite\\.transport\\.terminalHttpStatuses/,
-      /transportSuite\\.transport\\.idempotencyKey/,
+      /transportSuite\.transport\.retryableHttpStatuses/,
+      /transportSuite\.transport\.terminalHttpStatuses/,
+      /transportSuite\.transport\.idempotencyKey/,
     ] },
     node: { path: "sdk-node/index.test.mjs", patterns: [
-      /transportSuite\\.transport\\.retryableHttpStatuses/,
-      /transportSuite\\.transport\\.terminalHttpStatuses/,
-      /transportSuite\\.transport\\.idempotencyKey/,
+      /transportSuite\.transport\.retryableHttpStatuses/,
+      /transportSuite\.transport\.terminalHttpStatuses/,
+      /transportSuite\.transport\.idempotencyKey/,
     ] },
     python: { path: "sdk-python/tests/test_client.py", patterns: [
-      /TRANSPORT_SUITE\\["transport"\\]\\["retryableHttpStatuses"\\]/,
-      /TRANSPORT_SUITE\\["transport"\\]\\["terminalHttpStatuses"\\]/,
-      /TRANSPORT_SUITE\\["transport"\\]\\["idempotencyKey"\\]/,
+      /TRANSPORT_SUITE\["transport"\]\["retryableHttpStatuses"\]/,
+      /TRANSPORT_SUITE\["transport"\]\["terminalHttpStatuses"\]/,
+      /TRANSPORT_SUITE\["transport"\]\["idempotencyKey"\]/,
     ] },
     go: { path: "sdk-go/client_test.go", patterns: [
-      /suite\\.Transport\\.RetryableHTTPStatuses/,
-      /suite\\.Transport\\.TerminalHTTPStatuses/,
-      /suite\\.Transport\\.IdempotencyKey/,
+      /suite\.Transport\.RetryableHTTPStatuses/,
+      /suite\.Transport\.TerminalHTTPStatuses/,
+      /suite\.Transport\.IdempotencyKey/,
     ] },
   };
   for (const runtime of runtimes) {
@@ -133,9 +133,9 @@ test("compatibility report records declared minimum runtime versions without inv
   const nodePackage = JSON.parse(readFileSync("sdk-node/package.json", "utf8"));
   const pythonProject = readFileSync("sdk-python/pyproject.toml", "utf8");
   const goModule = readFileSync("sdk-go/go.mod", "utf8");
-  const pythonVersion = /^version\\s*=\\s*"([^"]+)"/m.exec(pythonProject)?.[1];
-  const pythonMinimum = /^requires-python\\s*=\\s*"([^"]+)"/m.exec(pythonProject)?.[1];
-  const goMinimum = /^go\\s+([0-9.]+)/m.exec(goModule)?.[1];
+  const pythonVersion = /^version\s*=\s*"([^"]+)"/m.exec(pythonProject)?.[1];
+  const pythonMinimum = /^requires-python\s*=\s*"([^"]+)"/m.exec(pythonProject)?.[1];
+  const goMinimum = /^go\s+([0-9.]+)/m.exec(goModule)?.[1];
   assert.equal(report.minimumVersions.web.sdkVersion, webPackage.version);
   assert.equal(report.minimumVersions.web.runtime.name, "browser");
   assert.equal(report.minimumVersions.web.runtime.minimumVersion, null);
