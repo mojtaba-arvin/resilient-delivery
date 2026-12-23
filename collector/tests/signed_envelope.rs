@@ -172,7 +172,10 @@ async fn signed_idempotency_identity_survives_signing_key_rotation() {
         .await
         .expect("old-key request was not queued")
         .expect("collector queue closed before old-key request");
-    let first_idempotency = first.idempotency.clone().expect("idempotency key must be retained");
+    let first_idempotency = first
+        .idempotency
+        .clone()
+        .expect("idempotency key must be retained");
     assert_eq!(first_idempotency.0, "tenant-a:rotation-replay-01");
     first
         .acknowledgement
@@ -208,7 +211,10 @@ async fn signed_idempotency_identity_survives_signing_key_rotation() {
         .await
         .expect("new-key replay was not queued")
         .expect("collector queue closed before new-key replay");
-    let second_idempotency = second.idempotency.clone().expect("idempotency key must be retained");
+    let second_idempotency = second
+        .idempotency
+        .clone()
+        .expect("idempotency key must be retained");
     assert_eq!(
         second_idempotency.1, first_idempotency.1,
         "the same payload must retain its idempotency digest across key rotation"
