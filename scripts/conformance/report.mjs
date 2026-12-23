@@ -122,9 +122,9 @@ const webPackage = JSON.parse(readFileSync(resolve(root, "sdk-web/package.json")
 const nodePackage = JSON.parse(readFileSync(resolve(root, "sdk-node/package.json"), "utf8"));
 const pythonProject = readFileSync(resolve(root, "sdk-python/pyproject.toml"), "utf8");
 const goModule = readFileSync(resolve(root, "sdk-go/go.mod"), "utf8");
-const pythonVersion = /^version\\s*=\\s*"([^"]+)"/m.exec(pythonProject)?.[1];
-const pythonMinimum = /^requires-python\\s*=\\s*"([^"]+)"/m.exec(pythonProject)?.[1];
-const goMinimum = /^go\\s+([0-9.]+)/m.exec(goModule)?.[1];
+const pythonVersion = /^version\s*=\s*"([^"]+)"/m.exec(pythonProject)?.[1];
+const pythonMinimum = /^requires-python\s*=\s*"([^"]+)"/m.exec(pythonProject)?.[1];
+const goMinimum = /^go\s+([0-9.]+)/m.exec(goModule)?.[1];
 if (!pythonVersion || !pythonMinimum || !goMinimum || !nodePackage.engines?.node) {
   throw new Error("Could not derive the declared minimum SDK runtime versions");
 }
