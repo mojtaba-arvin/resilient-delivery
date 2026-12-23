@@ -94,7 +94,7 @@ The public Caddy TLS profile rejects the unsigned `/v1/telemetry/batches` route.
 
 ## Idempotency and replay
 
-The existing `Idempotency-Key` remains tenant-scoped. For signed requests, the stored request digest is SHA-256 over a payload-identity frame: ASCII domain separator `resilient-delivery.telemetry-payload\\0`, followed by the payload portion of the canonical signing frame (payload schema version, event count, and ordered event fields). It excludes the tenant and signing key identifiers, which are already bound by authentication and the signature frame. The tenant-scoped receipt key provides namespace isolation. A producer can therefore rotate signing keys without changing the payload identity or creating a second operation. Reusing the same tenant-scoped idempotency key with a different payload remains a conflict.
+The existing `Idempotency-Key` remains tenant-scoped. For signed requests, the stored request digest is SHA-256 over a payload-identity frame: ASCII domain separator `resilient-delivery.telemetry-payload\0`, followed by the payload portion of the canonical signing frame (payload schema version, event count, and ordered event fields). It excludes the tenant and signing key identifiers, which are already bound by authentication and the signature frame. The tenant-scoped receipt key provides namespace isolation. A producer can therefore rotate signing keys without changing the payload identity or creating a second operation. Reusing the same tenant-scoped idempotency key with a different payload remains a conflict.
 
 This contract does not claim a general-purpose replay window beyond the collector's existing idempotency and retention semantics. A broader expiry/replay ledger remains part of Issue #246.
 
