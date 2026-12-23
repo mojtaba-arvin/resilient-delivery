@@ -1096,6 +1096,7 @@ jobs:
       contents: read
     if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-baseline == 'true')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       CXXFLAGS: -include cstdint
       CARGO_BUILD_JOBS: 2
@@ -1135,7 +1136,9 @@ jobs:
         run: node --test scripts/*.test.mjs sdk-node/index.test.mjs integration/otlp-json-adapter.test.mjs
       - run: cargo fmt --manifest-path collector/Cargo.toml -- --check
       - run: cargo clippy --locked --jobs 2 --manifest-path collector/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --locked --jobs 2 --manifest-path collector/Cargo.toml -- --test-threads=1
+      - name: Run collector tests with a bounded deadline
+        timeout-minutes: 15
+        run: cargo test --locked --jobs 2 --manifest-path collector/Cargo.toml -- --test-threads=1
       - run: cargo build --locked --jobs 2 --release --manifest-path collector/Cargo.toml
       - name: Validate Compose profiles
         env:
