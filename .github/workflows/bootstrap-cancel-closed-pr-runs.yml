@@ -21,16 +21,18 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
-      - name: Cancel queued and running workflows for this closed PR
+      - name: Cancel active workflows for this closed PR
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
         with:
           script: |
-            const { selectObsoleteRuns } = require(`${process.env.GITHUB_WORKSPACE}/scripts/cancel-closed-pr-runs.cjs`);
+            const { selectObsoleteRuns, cancelRunSafely } = require(`${process.env.GITHUB_WORKSPACE}/scripts/cancel-closed-pr-runs.cjs`);
             const pullNumber = context.issue.number;
             const headRef = context.payload.pull_request.head.ref;
             const headSha = context.payload.pull_request.head.sha;
-            if (!headRef || !headSha) {
-              core.notice(`Skipping cancellation for PR #${pullNumber}: close event has no exact head ref/SHA.`);
+            const headRepository = context.payload.pull_request.head.repo?.full_name;
+            const headOwner = context.payload.pull_request.head.repo?.owner?.login;
+            if (!headRepository || !headOwner || !headRef || !headSha) {
+              core.notice(`Skipping cancellation for PR #${pullNumber}: close event has no exact head repository/ref/SHA.`);
               return;
             }
             const owner = context.repo.owner;
@@ -48,7 +50,7 @@ jobs:
                   owner,
                   repo,
                   state: "open",
-                  head: `${owner}:${headRef}`,
+                  head: `${headOwner}:${headRef}`,
                   per_page: 100,
                 },
               );
@@ -70,6 +72,7 @@ jobs:
             const selection = selectObsoleteRuns({
               ...initialState,
               runs,
+              headRepository,
               headRef,
               headSha,
               currentRunId: context.runId,
@@ -88,6 +91,7 @@ jobs:
               const liveSelection = selectObsoleteRuns({
                 ...liveState,
                 runs: [candidate],
+                headRepository,
                 headRef,
                 headSha,
                 currentRunId: context.runId,
@@ -105,6 +109,7 @@ jobs:
               const runSelection = selectObsoleteRuns({
                 ...liveState,
                 runs: [liveRun.data],
+                headRepository,
                 headRef,
                 headSha,
                 currentRunId: context.runId,
@@ -114,13 +119,21 @@ jobs:
                 continue;
               }
 
-              await github.rest.actions.cancelWorkflowRun({
-                owner,
-                repo,
-                run_id: candidate.id,
+              const cancellation = await cancelRunSafely({
+                runId: candidate.id,
+                cancelWorkflowRun: (runId) =>
+                  github.rest.actions.cancelWorkflowRun({
+                    owner,
+                    repo,
+                    run_id: runId,
+                  }),
               });
-              cancelled += 1;
-              core.info(`Cancelled run ${candidate.id} (${candidate.name}) for closed PR #${pullNumber} at ${headSha}`);
+              if (cancellation.cancelled) {
+                cancelled += 1;
+                core.info(`Cancellation accepted for run ${candidate.id} (${candidate.name}) for closed PR #${pullNumber} at ${headSha}`);
+              } else {
+                core.info(`Skipped run ${candidate.id}: ${cancellation.reason}`);
+              }
             }
 
-            core.notice(`Cancelled ${cancelled} active validation run(s) for closed PR #${pullNumber} at exact head ${headSha}`);
+            core.notice(`Accepted cancellation for ${cancelled} active validation run(s) for closed PR #${pullNumber} at exact head ${headSha}`);
