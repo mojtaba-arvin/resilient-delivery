@@ -510,7 +510,7 @@ def self_test():
         "total_commits": 1,
         "commits": [fork_human_pr_commit],
     }
-    fork_fetch = comparison_fetch(fork_comparison)
+    fork_fetch = comparison_fetch(fork_comparison, head_after="fork-head-sha")
     fork_commits, _ = get_pr_commits(
         "https://api.github.com/repos/owner/repo",
         fork_pr_fixture,
