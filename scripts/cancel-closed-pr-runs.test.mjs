@@ -221,6 +221,6 @@ test("loads trusted cancellation policy from the live base-branch ref", () => {
   );
   assert.match(
     workflow,
-    /name: Check out trusted base-branch cancellation policy[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+    /name: Check out trusted base-branch cancellation policy[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
 });
