@@ -4,9 +4,8 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use resilient_delivery_collector::{
-    append_operation_receipt, open_store,
-    router_with_tenant_credentials_and_limits_and_connection, OperationReceipt,
-    ReceiptStatus, ReceiptUpdateOutcome, TenantCredential,
+    append_operation_receipt, open_store, router_with_tenant_credentials_and_limits_and_connection,
+    OperationReceipt, ReceiptStatus, ReceiptUpdateOutcome, TenantCredential,
 };
 use std::{
     fs,
