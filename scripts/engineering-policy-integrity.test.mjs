@@ -10,7 +10,7 @@ test("engineering baseline files match the locked public Bootstrap source blobs"
   const manifest = json("../bootstrap-manifest.json");
   assert.equal(
     manifest.desired_state.components["github-repository-bootstrap"].commit,
-    "9aa3abcc471951965655fdf8c7ce7956b0830350",
+    "7d5c3fd57d4207b34ccaf002ae3140508101d24c",
   );
   const paths = [
     "../policies/engineering-baseline/v1/ISSUE-LIFECYCLE.md",
