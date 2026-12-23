@@ -966,6 +966,7 @@ jobs:
                       "compose.yaml",
                       "compose.yml",
                       "Caddyfile",
+                      "Caddyfile.local",
                       "otel-collector-config.yaml",
                   } or path.startswith("deploy/"):
                       matched.add("container-image")
@@ -1008,6 +1009,7 @@ jobs:
           python_workflow_case = classify([".github/workflows/python-sdk.yml"])
           collector_case = classify(["collector/src/main.rs"])
           image_case = classify(["Dockerfile.collector-prebuilt"])
+          local_caddy_case = classify(["Caddyfile.local"])
           publisher_case = classify(["scripts/policy-publisher.mjs"])
           mixed_case = classify(["sdk-web/src/client.ts", "package.json"])
           multi_component_case = classify(["sdk-web/src/client.ts", "integration/otlp-json-adapter.mjs"])
@@ -1030,6 +1032,7 @@ jobs:
           assert python_workflow_case[2]["python-sdk"] and not python_workflow_case[3]
           assert collector_case[2]["rust-collector"] and collector_case[2]["container-image"] and collector_case[2]["network-resilience-lab"] and not collector_case[3]
           assert image_case[2]["web-sdk"] and image_case[2]["rust-collector"] and image_case[2]["container-image"]
+          assert local_caddy_case[2]["web-sdk"] and local_caddy_case[2]["rust-collector"] and local_caddy_case[2]["container-image"] and not local_caddy_case[3]
           assert publisher_case[2]["policy-publisher"] and not publisher_case[3]
           assert mixed_case[3] and not any(mixed_case[2].values())
           assert multi_component_case[2]["web-sdk"] and multi_component_case[2]["browser-compatibility"] and multi_component_case[2]["otlp-integration"] and multi_component_case[2]["protocol-expansion"] and not multi_component_case[3]
