@@ -43,7 +43,7 @@ fn receipt() -> OperationReceipt {
         status: ReceiptStatus::Queued,
         created_at: "2026-12-17T00:00:00Z".to_owned(),
         updated_at: "2026-12-17T00:00:00Z".to_owned(),
-        expires_at: "2026-12-18T00:00:00Z".to_owned(),
+        expires_at: "2099-12-18T00:00:00Z".to_owned(),
         attempt_count: 0,
         retry_count: 0,
         correlation_id: Some("checkout-request-01".to_owned()),
