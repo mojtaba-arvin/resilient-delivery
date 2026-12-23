@@ -18,7 +18,7 @@ test("trusted gate has read-only permissions and a stable check name", () => {
 
 test("only the base commit is checked out, with credentials persistence disabled", () => {
   assert.match(workflow, /uses: actions\/checkout@11bd71901bbe5b1630ceea73d27597364c9af683/);
-  assert.match(workflow, /ref: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/);
   assert.match(workflow, /path: trusted/);
   assert.match(workflow, /persist-credentials: false/);
   assert.doesNotMatch(workflow, /pull_request\.head\.sha/);
