@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -211,4 +212,15 @@ test("reports accepted cancellation", async () => {
     cancelWorkflowRun: async () => ({ status: 202 }),
   });
   assert.deepEqual(result, { cancelled: true });
+});
+
+test("loads trusted cancellation policy from the live base-branch ref", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/bootstrap-cancel-closed-pr-runs.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    workflow,
+    /name: Check out trusted base-branch cancellation policy[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+  );
 });
