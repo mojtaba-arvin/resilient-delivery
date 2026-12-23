@@ -110,7 +110,10 @@ async fn signed_batch_is_verified_before_queue_admission() {
         .unwrap()
     });
 
-    let queued = queue.recv().await.expect("verified batch should be queued");
+    let queued = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+        .await
+        .expect("verified batch should be queued before the deadline")
+        .expect("verified batch queue must remain open");
     assert_eq!(queued.tenant_id, "tenant-a");
     assert_eq!(queued.batch, batch);
     queued
@@ -118,7 +121,11 @@ async fn signed_batch_is_verified_before_queue_admission() {
         .send(Ok(PersistOutcome::Inserted))
         .unwrap();
 
-    assert_eq!(app_task.await.unwrap().status(), StatusCode::ACCEPTED);
+    let response = tokio::time::timeout(std::time::Duration::from_secs(5), app_task)
+        .await
+        .expect("ingestion response should complete after persistence acknowledgement")
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
 }
 
 #[tokio::test]
