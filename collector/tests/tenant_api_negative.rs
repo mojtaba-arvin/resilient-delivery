@@ -99,11 +99,7 @@ async fn operation_lookup_requires_authentication() {
 async fn unimplemented_management_and_operation_routes_are_not_exposed() {
     let (app, _receiver) = router_with_tenant_credentials(&credentials(), 4);
 
-    for path in [
-        "/v1/admin/tenants",
-        "/v1/receipts",
-        "/v1/audit",
-    ] {
+    for path in ["/v1/admin/tenants", "/v1/receipts", "/v1/audit"] {
         let request = Request::builder().uri(path).body(Body::empty()).unwrap();
         assert_eq!(
             app.clone().oneshot(request).await.unwrap().status(),
