@@ -129,6 +129,105 @@ async fn signed_batch_is_verified_before_queue_admission() {
 }
 
 #[tokio::test]
+async fn signed_idempotency_identity_survives_signing_key_rotation() {
+    let old_key = Ed25519KeyPair::from_seed_unchecked(&[33u8; 32]).unwrap();
+    let new_key = Ed25519KeyPair::from_seed_unchecked(&[34u8; 32]).unwrap();
+    let keyring = StaticKeyring::from_configs(vec![
+        key_config("producer-old", "tenant-a", &old_key, false),
+        key_config("producer-new", "tenant-a", &new_key, false),
+    ])
+    .unwrap();
+    let provider: Arc<dyn VerificationKeyProvider> = Arc::new(keyring);
+    let (app, mut queue) = router_with_tenant_credentials_and_limits_and_connection_and_signing(
+        &credentials(),
+        8,
+        30.0,
+        2.0,
+        None,
+        Some(provider),
+        true,
+    );
+    let batch = payload();
+    let old_envelope = signed_envelope("tenant-a", "producer-old", &old_key, batch.clone());
+    let new_envelope = signed_envelope("tenant-a", "producer-new", &new_key, batch);
+
+    let first_task = tokio::spawn({
+        let app = app.clone();
+        async move {
+            app.oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry/signed-batches")
+                    .header(header::AUTHORIZATION, format!("Bearer {TOKEN_A}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header("idempotency-key", "rotation-replay-01")
+                    .body(Body::from(serde_json::to_vec(&old_envelope).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+        }
+    });
+    let first = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+        .await
+        .expect("old-key request was not queued")
+        .expect("collector queue closed before old-key request");
+    let first_idempotency = first.idempotency.clone().expect("idempotency key must be retained");
+    assert_eq!(first_idempotency.0, "tenant-a:rotation-replay-01");
+    first
+        .acknowledgement
+        .send(Ok(PersistOutcome::Inserted))
+        .unwrap();
+    assert_eq!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), first_task)
+            .await
+            .expect("old-key ingestion did not finish")
+            .unwrap()
+            .status(),
+        StatusCode::ACCEPTED
+    );
+
+    let second_task = tokio::spawn({
+        let app = app.clone();
+        async move {
+            app.oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/telemetry/signed-batches")
+                    .header(header::AUTHORIZATION, format!("Bearer {TOKEN_A}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header("idempotency-key", "rotation-replay-01")
+                    .body(Body::from(serde_json::to_vec(&new_envelope).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+        }
+    });
+    let second = tokio::time::timeout(std::time::Duration::from_secs(5), queue.recv())
+        .await
+        .expect("new-key replay was not queued")
+        .expect("collector queue closed before new-key replay");
+    let second_idempotency = second.idempotency.clone().expect("idempotency key must be retained");
+    assert_eq!(
+        second_idempotency.1, first_idempotency.1,
+        "the same payload must retain its idempotency digest across key rotation"
+    );
+    second
+        .acknowledgement
+        .send(Ok(PersistOutcome::Duplicate))
+        .unwrap();
+    assert_eq!(
+        tokio::time::timeout(std::time::Duration::from_secs(5), second_task)
+            .await
+            .expect("new-key replay did not finish")
+            .unwrap()
+            .status(),
+        StatusCode::ACCEPTED
+    );
+}
+
+#[tokio::test]
 async fn tampered_signed_batch_is_rejected_without_queueing() {
     let key_pair = Ed25519KeyPair::from_seed_unchecked(&[22u8; 32]).unwrap();
     let keyring = StaticKeyring::from_configs(vec![key_config(
