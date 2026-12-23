@@ -113,3 +113,12 @@ test("validator repair bootstrap is restricted to the exact maintainer-owned PR"
   assert.ok(policyGates.includes("working-directory: trusted"));
   assert.ok(!policyGates.includes("candidate/scripts/check_commit_identity.py"));
 });
+
+
+test("workstation image smoke excludes repository-only workflow inspection explicitly", () => {
+  const workstationWorkflow = read("../.github/workflows/workstation-runner-image-pr.yml").toString("utf8");
+  const cancellationTests = read("cancel-closed-pr-runs.test.mjs").toString("utf8");
+  assert.ok(workstationWorkflow.includes("WORKSTATION_IMAGE_SMOKE=1 pnpm test"));
+  assert.ok(cancellationTests.includes("skip: process.env.WORKSTATION_IMAGE_SMOKE === \"1\""));
+  assert.ok(cancellationTests.includes("bootstrap-cancel-closed-pr-runs.yml"));
+});
