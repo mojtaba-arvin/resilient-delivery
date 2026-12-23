@@ -18,8 +18,8 @@ jobs:
       - name: Check out trusted base-branch policy only
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          # pull_request_target runs against the current base-branch commit.
-          ref: ${{ github.sha }}
+          # Resolve trusted policy code from the live base branch, not the event's stale SHA.
+          ref: ${{ github.event.pull_request.base.ref }}
           path: trusted
           persist-credentials: false
 
