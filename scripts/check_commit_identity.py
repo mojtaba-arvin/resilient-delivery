@@ -174,7 +174,7 @@ def get_pr_commits(base_url, pr, pr_number, token, fetch_json=get_json):
     if base_repo.rstrip("/").lower() != base_url.rsplit("/repos/", 1)[-1].lower():
         raise RuntimeError("PR base repository does not match the validator repository")
 
-    base_ref_url = base_url + "/git/ref/heads/" + quote(base_ref, safe="/")
+    base_ref_url = base_url + "/git/ref/heads/" + quote(base_ref, safe="")
     base_before = fetch_json(base_ref_url, token)
     base_sha = ((base_before.get("object") or {}).get("sha"))
     if not base_sha:
@@ -201,6 +201,9 @@ def get_pr_commits(base_url, pr, pr_number, token, fetch_json=get_json):
         comparison = fetch_json(compare_url, token)
         if not isinstance(comparison, dict):
             raise RuntimeError("GitHub returned an invalid commit comparison")
+        returned_base = (comparison.get("base_commit") or {}).get("sha")
+        if returned_base and returned_base != base_sha:
+            raise RuntimeError("GitHub compared against a different base SHA; refusing to pass")
         batch = comparison.get("commits")
         total = comparison.get("total_commits")
         if not isinstance(batch, list) or not isinstance(total, int):
@@ -478,6 +481,25 @@ def self_test():
     assert compared == [human_pr_commit]
     assert not validate(no_labels, compared)
     assert "/compare/base-sha...head-sha" in fake_get.compare_url
+
+    fork_pr_fixture = {
+        "base": {"ref": "main", "repo": {"full_name": "owner/repo"}},
+        "head": {
+            "ref": "feature/identity-check",
+            "sha": "fork-head-sha",
+            "repo": {"full_name": "contributor/repo", "owner": {"login": "contributor"}},
+        },
+    }
+    fork_fetch = comparison_fetch(base_only_comparison)
+    fork_commits, _ = get_pr_commits(
+        "https://api.github.com/repos/owner/repo",
+        fork_pr_fixture,
+        7,
+        "token",
+        fork_fetch,
+    )
+    assert fork_commits == [human_pr_commit]
+    assert "/compare/base-sha...contributor:feature%2Fidentity-check" in fork_fetch.compare_url
 
     pr_bot_comparison = {
         "total_commits": 2,
