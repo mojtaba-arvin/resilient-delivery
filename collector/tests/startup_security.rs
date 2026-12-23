@@ -160,7 +160,8 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap_and_revokes_ret
         "old credential must remain valid during the configured overlap"
     );
     assert_eq!(
-        request_metrics_status(address, NEW_CREDENTIAL).expect("request with replacement credential"),
+        request_metrics_status(address, NEW_CREDENTIAL)
+            .expect("request with replacement credential"),
         200,
         "replacement credential must be valid during the configured overlap"
     );
@@ -193,7 +194,8 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap_and_revokes_ret
         "retired credential must be rejected after collector restart"
     );
     assert_eq!(
-        request_metrics_status(replacement_address, NEW_CREDENTIAL).expect("recheck replacement credential"),
+        request_metrics_status(replacement_address, NEW_CREDENTIAL)
+            .expect("recheck replacement credential"),
         200,
         "rejecting the retired credential must not invalidate the replacement"
     );
