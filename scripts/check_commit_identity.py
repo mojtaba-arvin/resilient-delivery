@@ -498,7 +498,13 @@ def self_test():
             "repo": {"full_name": "contributor/repo", "owner": {"login": "contributor"}},
         },
     }
-    fork_fetch = comparison_fetch(base_only_comparison)
+    fork_comparison = {
+        "base_commit": {"sha": "base-sha"},
+        "head_commit": {"sha": "fork-head-sha"},
+        "total_commits": 1,
+        "commits": [human_pr_commit],
+    }
+    fork_fetch = comparison_fetch(fork_comparison)
     fork_commits, _ = get_pr_commits(
         "https://api.github.com/repos/owner/repo",
         fork_pr_fixture,
