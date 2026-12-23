@@ -67,7 +67,10 @@ fn wait_for_operation_response(address: SocketAddr, token: &str) -> (u16, String
 
 fn assert_operation_receipt_response(address: SocketAddr, token: &str) {
     let (status, body) = wait_for_operation_response(address, token);
-    assert_eq!(status, 200, "credential must read the tenant's persisted receipt");
+    assert_eq!(
+        status, 200,
+        "credential must read the tenant's persisted receipt"
+    );
     let receipt: serde_json::Value =
         serde_json::from_str(&body).expect("parse persisted operation receipt");
     assert_eq!(receipt["operationId"], OPERATION_ID);
@@ -202,8 +205,8 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap_and_revokes_ret
     assert_operation_receipt_response(address, NEW_CREDENTIAL);
     overlap_process.stop();
 
-    let replacement_reservation = TcpListener::bind("127.0.0.1:0")
-        .expect("reserve replacement collector port");
+    let replacement_reservation =
+        TcpListener::bind("127.0.0.1:0").expect("reserve replacement collector port");
     let replacement_address = replacement_reservation
         .local_addr()
         .expect("read replacement collector port");
