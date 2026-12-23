@@ -73,8 +73,8 @@ fn assert_operation_receipt_response(address: SocketAddr, token: &str) {
     );
     let receipt: serde_json::Value =
         serde_json::from_str(&body).expect("parse persisted operation receipt");
-    assert_eq!(receipt["operationId"], OPERATION_ID);
-    assert_eq!(receipt["tenantId"], "tenant-a");
+    assert_eq!(receipt["operation_id"], OPERATION_ID);
+    assert_eq!(receipt["tenant_id"], "tenant-a");
 }
 
 fn start_collector(
