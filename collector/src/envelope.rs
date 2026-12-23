@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Outcome, TelemetryBatch};
 
 const ENVELOPE_DOMAIN: &[u8] = b"resilient-delivery.signed-envelope\0";
+const PAYLOAD_IDENTITY_DOMAIN: &[u8] = b"resilient-delivery.telemetry-payload\0";
 const ENVELOPE_SCHEMA_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +168,9 @@ pub struct SignedEnvelope {
 pub struct VerifiedEnvelope {
     pub payload: TelemetryBatch,
     pub canonical_bytes: Vec<u8>,
+    /// Stable payload identity bytes exclude signing key metadata so key rotation
+    /// does not change tenant-scoped idempotency for an unchanged payload.
+    pub payload_identity_bytes: Vec<u8>,
 }
 
 impl SignedEnvelope {
@@ -205,16 +209,26 @@ impl SignedEnvelope {
             return Err(EnvelopeError::InvalidSignatureEncoding);
         }
 
-        let canonical_bytes =
-            canonical_signing_bytes(tenant_id, &self.key_id, key.algorithm, &self.payload)
-                .map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
+        let canonical_payload = canonical_payload_bytes(&self.payload)?;
+        let canonical_bytes = canonical_signing_bytes_with_payload(
+            tenant_id,
+            &self.key_id,
+            key.algorithm,
+            &canonical_payload,
+        )?;
         UnparsedPublicKey::new(&ED25519, &key.public_key)
             .verify(&canonical_bytes, &signature)
             .map_err(|_| EnvelopeError::InvalidSignature)?;
 
+        let mut payload_identity_bytes =
+            Vec::with_capacity(PAYLOAD_IDENTITY_DOMAIN.len() + canonical_payload.len());
+        payload_identity_bytes.extend_from_slice(PAYLOAD_IDENTITY_DOMAIN);
+        payload_identity_bytes.extend_from_slice(&canonical_payload);
+
         Ok(VerifiedEnvelope {
             payload: self.payload.clone(),
             canonical_bytes,
+            payload_identity_bytes,
         })
     }
 }
@@ -231,23 +245,39 @@ pub fn canonical_signing_bytes(
     algorithm: SignatureAlgorithm,
     payload: &TelemetryBatch,
 ) -> Result<Vec<u8>, EnvelopeError> {
+    let canonical_payload = canonical_payload_bytes(payload)?;
+    canonical_signing_bytes_with_payload(tenant_id, key_id, algorithm, &canonical_payload)
+}
+
+fn canonical_signing_bytes_with_payload(
+    tenant_id: &str,
+    key_id: &str,
+    algorithm: SignatureAlgorithm,
+    canonical_payload: &[u8],
+) -> Result<Vec<u8>, EnvelopeError> {
     if !valid_identifier(tenant_id) {
         return Err(EnvelopeError::InvalidCanonicalPayload);
     }
     if !valid_identifier(key_id) {
         return Err(EnvelopeError::InvalidKeyId);
     }
-    let event_count =
-        u32::try_from(payload.events.len()).map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
 
     let mut output = Vec::with_capacity(
-        ENVELOPE_DOMAIN.len() + tenant_id.len() + key_id.len() + 16 + payload.events.len() * 10,
+        ENVELOPE_DOMAIN.len() + tenant_id.len() + key_id.len() + canonical_payload.len() + 8,
     );
     output.extend_from_slice(ENVELOPE_DOMAIN);
     output.push(ENVELOPE_SCHEMA_VERSION);
     output.push(algorithm.canonical_code());
     append_length_prefixed(&mut output, tenant_id.as_bytes())?;
     append_length_prefixed(&mut output, key_id.as_bytes())?;
+    output.extend_from_slice(canonical_payload);
+    Ok(output)
+}
+
+fn canonical_payload_bytes(payload: &TelemetryBatch) -> Result<Vec<u8>, EnvelopeError> {
+    let event_count =
+        u32::try_from(payload.events.len()).map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
+    let mut output = Vec::with_capacity(5 + payload.events.len() * 9);
     output.push(payload.schema_version);
     output.extend_from_slice(&event_count.to_be_bytes());
 
@@ -355,6 +385,28 @@ mod tests {
         let verified = envelope.verify("tenant-a", &keyring).unwrap();
         assert_eq!(verified.payload, envelope.payload);
         assert!(!verified.canonical_bytes.is_empty());
+    }
+
+    #[test]
+    fn payload_identity_is_stable_across_signing_key_rotation() {
+        let old_key = Ed25519KeyPair::from_seed_unchecked(&[31u8; 32]).unwrap();
+        let new_key = Ed25519KeyPair::from_seed_unchecked(&[32u8; 32]).unwrap();
+        let keyring = StaticKeyring::from_configs(vec![
+            key_config("producer-old", "tenant-a", &old_key, false),
+            key_config("producer-new", "tenant-a", &new_key, false),
+        ])
+        .unwrap();
+        let old_envelope = signed_envelope("tenant-a", "producer-old", &old_key, payload());
+        let new_envelope = signed_envelope("tenant-a", "producer-new", &new_key, payload());
+
+        let old_verified = old_envelope.verify("tenant-a", &keyring).unwrap();
+        let new_verified = new_envelope.verify("tenant-a", &keyring).unwrap();
+
+        assert_ne!(old_verified.canonical_bytes, new_verified.canonical_bytes);
+        assert_eq!(
+            old_verified.payload_identity_bytes,
+            new_verified.payload_identity_bytes
+        );
     }
 
     #[test]
