@@ -78,10 +78,8 @@ test("live-base commit identity validator self-tests and trusted workflow checko
     ci,
     /name: Check out trusted base-branch policy[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
-  assert.match(
-    ci,
-    /name: Check out trusted base-branch identity validator[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
-  );
+  // CI validates commit messages from the trusted base branch. Commit identity
+  // is intentionally handled by the separate commit-identity workflow below.
   assert.match(
     workflowValidation,
     /name: Check out trusted base-branch identity validator[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
