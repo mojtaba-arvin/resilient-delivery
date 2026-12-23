@@ -39,6 +39,8 @@ The current repository remains early development until the local/self-hosted tra
 - [ ] Review `workstation-baseline.json`; it records OS/architecture, tool versions, source SHA, command exit codes/durations, and local collector image ID. The runner also produces the Compose-smoke and three-trial benchmark receipts.
 - [ ] Keep the local image identifier distinct from a registry digest; do not claim an immutable published image from a local image ID. GitHub-hosted preflight receipts are not owner-workstation evidence.
 
+**GHCR package visibility gate — Issue #265:** The `resilient-delivery-workstation` image is scoped to the personal account. GitHub documents no REST or GraphQL mutation for changing a personal-account package's visibility; the supported operation is the package settings UI (**Package settings → Danger Zone → Change visibility → Public**). GitHub warns that Public cannot be reversed to Private. The owner authorization is recorded in #265. No PAT was used, repository visibility was not changed, and the package must not be called public until an anonymous `docker pull` succeeds and the digest is recorded.
+
 ### 3. Local Docker Compose operation and recovery
 
 - [ ] From a clean checkout, build and start the documented Compose service without a cloud account or paid dependency.

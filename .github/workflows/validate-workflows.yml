@@ -95,7 +95,7 @@ jobs:
         if: needs.scope.outputs.validate == 'true' && github.event_name == 'pull_request'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.ref }}
           path: trusted
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -172,3 +172,6 @@ jobs:
           fi
           python3 "$validator" --self-test
           python3 "$validator"
+      - name: Test candidate commit identity validator self-tests
+        if: needs.scope.outputs.validate == 'true' && github.event_name == 'pull_request'
+        run: python3 scripts/check_commit_identity.py --self-test
