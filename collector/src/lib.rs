@@ -635,7 +635,7 @@ async fn ingest_signed(
             return Err(ApiError::InvalidSignature.response());
         }
     };
-    let payload_digest = format!("{:x}", Sha256::digest(&verified.canonical_bytes));
+    let payload_digest = format!("{:x}", Sha256::digest(&verified.payload_identity_bytes));
     enqueue_batch(
         state,
         tenant_id,
