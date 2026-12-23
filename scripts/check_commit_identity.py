@@ -492,7 +492,7 @@ def self_test():
     assert compared_base == "base-sha"
     assert compared == [human_pr_commit]
     assert not validate(no_labels, compared)
-    assert "/compare/base-sha...head-sha" in fake_get.compare_url
+    assert "/compare/base-sha...head-sha" in comparison_fetch.compare_url
 
     fork_pr_fixture = {
         "base": {"ref": "main", "repo": {"full_name": "owner/repo"}},
@@ -519,7 +519,7 @@ def self_test():
         fork_fetch,
     )
     assert fork_commits == [fork_human_pr_commit]
-    assert "/compare/base-sha...contributor:feature%2Fidentity-check" in fork_fetch.compare_url
+    assert "/compare/base-sha...contributor:feature%2Fidentity-check" in comparison_fetch.compare_url
 
     pr_bot_comparison = {
         "base_commit": {"sha": "base-sha"},
