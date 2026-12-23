@@ -432,7 +432,8 @@ jobs:
           docker cp "$(docker compose ps -q caddy)":/data/caddy/pki/authorities/local/root.crt /tmp/caddy-root.crt
           curl --fail --silent --show-error --cacert /tmp/caddy-root.crt --resolve localhost:18443:127.0.0.1 https://localhost:18443/healthz
           status=$(curl --silent --show-error --output /tmp/collector-tls-response.json --write-out '%{http_code}' --cacert /tmp/caddy-root.crt --resolve localhost:18443:127.0.0.1 -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" -H 'Content-Type: application/json' -H 'Idempotency-Key: tls-smoke-test' --data '{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":1,"outcome":"success","durationMs":1,"status":200}]}' https://localhost:18443/v1/telemetry/batches)
-          test "$status" = 202
+          test "$status" = 403
+          grep -q 'signed_envelope_required' /tmp/collector-tls-response.json
       - name: Stop TLS integration stack
         if: always()
         env:
@@ -915,6 +916,8 @@ jobs:
                   matched = set()
                   if path.startswith("sdk-web/"):
                       matched.update(("web-sdk", "browser-compatibility"))
+                  if path.startswith("dashboard/"):
+                      matched.update(("browser-compatibility", "container-image"))
                   if path.startswith("sdk-node/"):
                       matched.update(("web-sdk", "protocol-expansion"))
                   if path.startswith("sdk-python/"):
@@ -964,6 +967,7 @@ jobs:
                       "compose.yaml",
                       "compose.yml",
                       "Caddyfile",
+                      "Caddyfile.local",
                       "otel-collector-config.yaml",
                   } or path.startswith("deploy/"):
                       matched.add("container-image")
@@ -985,7 +989,7 @@ jobs:
               if "container-image" in selected:
                   selected.update(("web-sdk", "rust-collector"))
               if "sdk-conformance" in selected:
-                  selected.update(("web-sdk", "python-sdk", "go-sdk", "rust-collector", "container-image"))
+                  selected.update(("web-sdk", "python-sdk", "go-sdk", "protocol-expansion", "rust-collector", "container-image"))
               if "network-resilience-lab" in selected or "security-hardening" in selected:
                   selected.add("rust-collector")
               for name in selected:
@@ -1000,11 +1004,13 @@ jobs:
           python_case = classify(["sdk-python/resilient_delivery/client.py"])
           go_case = classify(["sdk-go/client.go"])
           conformance_case = classify(["spec/conformance/v1/cases.json"])
+          dashboard_case = classify(["dashboard/index.html"])
           receipt_contract_case = classify(["scripts/delivery-receipt-contract.mjs"])
           e2e_case = classify(["scripts/sdk-collector-integration.mjs"])
           python_workflow_case = classify([".github/workflows/python-sdk.yml"])
           collector_case = classify(["collector/src/main.rs"])
           image_case = classify(["Dockerfile.collector-prebuilt"])
+          local_caddy_case = classify(["Caddyfile.local"])
           publisher_case = classify(["scripts/policy-publisher.mjs"])
           mixed_case = classify(["sdk-web/src/client.ts", "package.json"])
           multi_component_case = classify(["sdk-web/src/client.ts", "integration/otlp-json-adapter.mjs"])
@@ -1021,11 +1027,13 @@ jobs:
           assert python_case[2]["python-sdk"] and python_case[2]["sdk-conformance"] and python_case[2]["web-sdk"] and python_case[2]["go-sdk"] and python_case[2]["container-image"] and python_case[2]["rust-collector"] and not python_case[3]
           assert go_case[2]["go-sdk"] and go_case[2]["sdk-conformance"] and not go_case[3]
           assert receipt_contract_case[2]["sdk-conformance"] and receipt_contract_case[2]["web-sdk"] and receipt_contract_case[2]["python-sdk"] and receipt_contract_case[2]["go-sdk"] and receipt_contract_case[2]["container-image"] and receipt_contract_case[2]["rust-collector"] and not receipt_contract_case[3]
-          assert conformance_case[2]["sdk-conformance"] and conformance_case[2]["web-sdk"] and conformance_case[2]["python-sdk"] and conformance_case[2]["go-sdk"] and conformance_case[2]["container-image"] and conformance_case[2]["rust-collector"] and not conformance_case[3]
+          assert conformance_case[2]["sdk-conformance"] and conformance_case[2]["web-sdk"] and conformance_case[2]["python-sdk"] and conformance_case[2]["go-sdk"] and conformance_case[2]["protocol-expansion"] and conformance_case[2]["container-image"] and conformance_case[2]["rust-collector"] and not conformance_case[3]
+          assert dashboard_case[2]["browser-compatibility"] and dashboard_case[2]["container-image"] and not dashboard_case[3]
           assert e2e_case[2]["sdk-conformance"] and e2e_case[2]["container-image"] and e2e_case[2]["web-sdk"] and e2e_case[2]["rust-collector"] and not e2e_case[3]
           assert python_workflow_case[2]["python-sdk"] and not python_workflow_case[3]
           assert collector_case[2]["rust-collector"] and collector_case[2]["container-image"] and collector_case[2]["network-resilience-lab"] and not collector_case[3]
           assert image_case[2]["web-sdk"] and image_case[2]["rust-collector"] and image_case[2]["container-image"]
+          assert local_caddy_case[2]["web-sdk"] and local_caddy_case[2]["rust-collector"] and local_caddy_case[2]["container-image"] and not local_caddy_case[3]
           assert publisher_case[2]["policy-publisher"] and not publisher_case[3]
           assert mixed_case[3] and not any(mixed_case[2].values())
           assert multi_component_case[2]["web-sdk"] and multi_component_case[2]["browser-compatibility"] and multi_component_case[2]["otlp-integration"] and multi_component_case[2]["protocol-expansion"] and not multi_component_case[3]
@@ -1092,6 +1100,7 @@ jobs:
       contents: read
     if: always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' || github.event_name == 'push') && needs.change-scope.outputs.run-baseline == 'true')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       CXXFLAGS: -include cstdint
       CARGO_BUILD_JOBS: 2
@@ -1131,7 +1140,9 @@ jobs:
         run: node --test scripts/*.test.mjs sdk-node/index.test.mjs integration/otlp-json-adapter.test.mjs
       - run: cargo fmt --manifest-path collector/Cargo.toml -- --check
       - run: cargo clippy --locked --jobs 2 --manifest-path collector/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --locked --jobs 2 --manifest-path collector/Cargo.toml -- --test-threads=1
+      - name: Run collector tests with a bounded deadline
+        timeout-minutes: 15
+        run: cargo test --locked --jobs 2 --manifest-path collector/Cargo.toml -- --test-threads=1
       - run: cargo build --locked --jobs 2 --release --manifest-path collector/Cargo.toml
       - name: Validate Compose profiles
         env:

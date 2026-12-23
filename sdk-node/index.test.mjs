@@ -172,3 +172,37 @@ test("replays idempotent POST requests for every shared v1.2 retryable status", 
     assert.deepEqual(seen, ["https://primary.example.test", "https://backup.example.test"], `POST HTTP ${status} replay`);
   }
 });
+
+test("preserves W3C trace context across retry attempts", async () => {
+  const trace = transportSuite.transport.traceContext;
+  const seen = [];
+  const client = createResilientClient({
+    primaryOrigin: "https://primary.example.test",
+    fallbackOrigins: ["https://backup.example.test"],
+    maxAttempts: transportSuite.transport.attempts,
+    fetch: async (url, init) => {
+      seen.push({
+        origin: new URL(url).origin,
+        headers: new Headers(init?.headers),
+      });
+      return new Response(null, {
+        status: seen.length === 1 ? 503 : transportSuite.transport.successStatus,
+      });
+    },
+    timeoutMs: 500,
+  });
+  const response = await client("/v1/conformance", {
+    headers: {
+      traceparent: trace.traceparent,
+      tracestate: trace.tracestate,
+      "x-correlation-id": transportSuite.transport.correlationId,
+    },
+  });
+  assert.equal(response.status, transportSuite.transport.successStatus);
+  assert.equal(seen.length, 2);
+  for (const attempt of seen) {
+    assert.equal(attempt.headers.get("traceparent"), trace.traceparent);
+    assert.equal(attempt.headers.get("tracestate"), trace.tracestate);
+    assert.equal(attempt.headers.get("x-correlation-id"), transportSuite.transport.correlationId);
+  }
+});
