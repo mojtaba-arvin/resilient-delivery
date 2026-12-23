@@ -447,13 +447,13 @@ def self_test():
     # A bot-authored commit already on main must not be reclassified as PR work.
     human_pr_commit = item("External Human", "x@example.org", "human", "User")
     human_pr_commit["sha"] = "head-sha"
-    base_only_bot = item(
+    bot_pr_commit = item(
         "mojtaba-repository-automation[bot]",
         "365439602+mojtaba-repository-automation[bot]@users.noreply.github.com",
         "mojtaba-repository-automation[bot]",
         "Bot",
     )
-    base_only_bot["sha"] = "head-sha"
+    bot_pr_commit["sha"] = "head-sha"
     pr_fixture = {
         "base": {"ref": "main", "repo": {"full_name": "owner/repo"}},
         "head": {
@@ -525,7 +525,7 @@ def self_test():
         "base_commit": {"sha": "base-sha"},
         "head_commit": {"sha": "head-sha"},
         "total_commits": 2,
-        "commits": [human_pr_commit, base_only_bot],
+        "commits": [human_pr_commit, bot_pr_commit],
     }
     compared, _ = get_pr_commits(
         "https://api.github.com/repos/owner/repo",
