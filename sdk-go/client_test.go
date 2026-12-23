@@ -301,7 +301,7 @@ type transportConformanceSuite struct {
 			Traceparent string `json:"traceparent"`
 			Tracestate  string `json:"tracestate"`
 		} `json:"traceContext"`
-		CorrelationID         string `json:"correlationId"`
+		CorrelationID string `json:"correlationId"`
 	} `json:"transport"`
 }
 
