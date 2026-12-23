@@ -57,17 +57,6 @@ fn wait_for_metrics_status(address: SocketAddr, token: &str) -> u16 {
     panic!("collector did not become ready on {address}");
 }
 
-fn wait_for_port_release(address: SocketAddr) {
-    for _ in 0..200 {
-        if let Ok(listener) = TcpListener::bind(address) {
-            drop(listener);
-            return;
-        }
-        thread::sleep(Duration::from_millis(25));
-    }
-    panic!("collector did not release {address} after shutdown");
-}
-
 fn start_collector(
     address: SocketAddr,
     database: &std::path::Path,
@@ -171,7 +160,7 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap_and_revokes_ret
         "old credential must remain valid during the configured overlap"
     );
     assert_eq!(
-        request_metrics_status(address, NEW_CREDENTIAL).expect("request with replacement credential"),
+        request_metrics_status(replacement_address, NEW_CREDENTIAL).expect("request with replacement credential"),
         200,
         "replacement credential must be valid during the configured overlap"
     );
@@ -181,18 +170,24 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap_and_revokes_ret
         database.exists(),
         "collector did not initialize tenant storage before credential rotation"
     );
-    wait_for_port_release(address);
+    let replacement_reservation = TcpListener::bind("127.0.0.1:0")
+        .expect("reserve replacement collector port");
+    let replacement_address = replacement_reservation
+        .local_addr()
+        .expect("read replacement collector port");
+    drop(replacement_reservation);
 
     let replacement_credentials =
         format!(r#"[{{"tenant_id":"tenant-a","token":"{NEW_CREDENTIAL}"}}]"#);
-    let replacement_process = start_collector(address, &database, &replacement_credentials);
+    let replacement_process =
+        start_collector(replacement_address, &database, &replacement_credentials);
     assert_eq!(
-        wait_for_metrics_status(address, NEW_CREDENTIAL),
+        wait_for_metrics_status(replacement_address, NEW_CREDENTIAL),
         200,
         "replacement credential must remain valid after the old credential is removed"
     );
     assert_eq!(
-        request_metrics_status(address, OLD_CREDENTIAL).expect("request with retired credential"),
+        request_metrics_status(replacement_address, OLD_CREDENTIAL).expect("request with retired credential"),
         401,
         "retired credential must be rejected after collector restart"
     );
