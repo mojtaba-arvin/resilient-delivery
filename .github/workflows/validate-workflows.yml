@@ -172,3 +172,6 @@ jobs:
           fi
           python3 "$validator" --self-test
           python3 "$validator"
+      - name: Test candidate commit identity validator self-tests
+        if: needs.scope.outputs.validate == 'true' && github.event_name == 'pull_request'
+        run: python3 scripts/check_commit_identity.py --self-test
