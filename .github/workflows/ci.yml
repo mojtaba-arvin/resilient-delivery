@@ -432,7 +432,8 @@ jobs:
           docker cp "$(docker compose ps -q caddy)":/data/caddy/pki/authorities/local/root.crt /tmp/caddy-root.crt
           curl --fail --silent --show-error --cacert /tmp/caddy-root.crt --resolve localhost:18443:127.0.0.1 https://localhost:18443/healthz
           status=$(curl --silent --show-error --output /tmp/collector-tls-response.json --write-out '%{http_code}' --cacert /tmp/caddy-root.crt --resolve localhost:18443:127.0.0.1 -H "Authorization: Bearer ${COLLECTOR_BEARER_TOKEN}" -H 'Content-Type: application/json' -H 'Idempotency-Key: tls-smoke-test' --data '{"schemaVersion":1,"events":[{"schemaVersion":1,"routeIndex":1,"outcome":"success","durationMs":1,"status":200}]}' https://localhost:18443/v1/telemetry/batches)
-          test "$status" = 202
+          test "$status" = 403
+          grep -q 'signed_envelope_required' /tmp/collector-tls-response.json
       - name: Stop TLS integration stack
         if: always()
         env:
