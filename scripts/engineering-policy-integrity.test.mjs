@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 const read = path => readFileSync(new URL(path, import.meta.url));
 const json = path => JSON.parse(read(path).toString("utf8"));
@@ -60,4 +61,33 @@ test("repository-owned issue forms and PR template preserve telemetry and contri
   assert.match(pr, /Maintainer-directed AI assistance/);
   assert.match(agents, /Repository-local controls remain authoritative/);
   assert.match(agents, /merge_gate: false/);
+});
+
+test("live-base commit identity validator self-tests and trusted workflow checkout boundaries", () => {
+  execFileSync("python3", ["scripts/check_commit_identity.py", "--self-test"], {
+    cwd: process.cwd(),
+    stdio: "pipe",
+  });
+
+  const ci = read("../.github/workflows/ci.yml").toString("utf8");
+  const workflowValidation = read("../.github/workflows/validate-workflows.yml").toString("utf8");
+  const commitIdentity = read("../.github/workflows/commit-identity.yml").toString("utf8");
+  const policyGates = read("../.github/workflows/trusted-policy-gates.yml").toString("utf8");
+
+  assert.match(
+    ci,
+    /name: Check out trusted base-branch identity validator[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+  );
+  assert.match(
+    workflowValidation,
+    /name: Check out trusted base-branch identity validator[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+  );
+  assert.match(
+    commitIdentity,
+    /name: Check out trusted base-branch validator[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+  );
+  assert.match(
+    policyGates,
+    /name: Check out trusted base-branch policy only[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+  );
 });
