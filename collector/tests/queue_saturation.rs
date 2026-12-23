@@ -53,8 +53,7 @@ async fn global_queue_saturation_rejects_without_losing_in_flight_work() {
     // allow tenant D to attempt admission after A is held by the worker and
     // B/C fill the channel, so this exercises the global try_send saturation
     // path rather than a tenant-local pending quota.
-    let (app, mut queue) =
-        router_with_tenant_credentials_and_limits(&credentials(), 2, 30.0, 2.0);
+    let (app, mut queue) = router_with_tenant_credentials_and_limits(&credentials(), 2, 30.0, 2.0);
 
     let first = tokio::spawn({
         let app = app.clone();
@@ -75,11 +74,7 @@ async fn global_queue_saturation_rejects_without_losing_in_flight_work() {
     });
     wait_for_queue_len(&queue, 2).await;
 
-    let rejected = app
-        .clone()
-        .oneshot(batch_request(TOKENS[3]))
-        .await
-        .unwrap();
+    let rejected = app.clone().oneshot(batch_request(TOKENS[3])).await.unwrap();
     assert_eq!(rejected.status(), StatusCode::SERVICE_UNAVAILABLE);
 
     in_flight
