@@ -118,6 +118,41 @@ async fn receipt_read_api_recovers_persisted_state_after_database_reopen() {
     let recovered: OperationReceipt = serde_json::from_slice(&body).unwrap();
     assert_eq!(recovered, expected);
 
+    let response = app
+        .clone()
+        .oneshot(request(
+            "/v1/operations?correlation_id=checkout-request-01",
+            TOKEN_A,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let lookup: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(lookup["receipts"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        lookup["receipts"][0]["operation_id"],
+        "receipt-recovery-operation"
+    );
+    assert_eq!(lookup["receipts"][0]["tenant_id"], "tenant-a");
+    assert_eq!(lookup["receipts"][0]["correlation_id"], "checkout-request-01");
+
+    let response = app
+        .clone()
+        .oneshot(request(
+            "/v1/operations?correlation_id=checkout-request-01",
+            TOKEN_B,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let other_tenant_lookup: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(
+        other_tenant_lookup["receipts"].as_array().unwrap().is_empty(),
+        "correlation lookup must remain tenant-scoped"
+    );
+
     // A different authenticated tenant must not infer the persisted receipt.
     let response = app
         .oneshot(request(
