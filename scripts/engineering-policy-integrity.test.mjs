@@ -76,18 +76,18 @@ test("live-base commit identity validator self-tests and trusted workflow checko
 
   assert.match(
     ci,
-    /name: Check out trusted base-branch identity validator[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+    /name: Check out trusted base-branch identity validator[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
   assert.match(
     workflowValidation,
-    /name: Check out trusted base-branch identity validator[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+    /name: Check out trusted base-branch identity validator[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
   assert.match(
     commitIdentity,
-    /name: Check out trusted base-branch validator[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+    /name: Check out trusted base-branch validator[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
   assert.match(
     policyGates,
-    /name: Check out trusted base-branch policy only[\\s\\S]{0,500}ref: \\$\\{\\{ github\\.event\\.pull_request\\.base\\.ref \\}\\}/,
+    /name: Check out trusted base-branch policy only[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
 });
