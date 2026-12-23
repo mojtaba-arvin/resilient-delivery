@@ -137,8 +137,9 @@ The latest explicit owner decision recorded in Issue #24 (2026-11-26) states tha
 | A-05 — Identify target hardware and access | Hardware/VM SKU, CPU/RAM/storage/IOPS, OS/kernel, network shape and authorized benchmark window | Workstation numbers cannot establish target capacity |
 | A-06 — Name operational ownership | Accountable service/release owner, on-call primary and backup, escalation contacts, coverage hours and alert response acknowledgement | No operator can own incidents or authorize rollback |
 | A-07 — Authorize independent security review | Reviewer/organization, scope, access window and residual-risk acceptance authority | Runtime security and operational review are not complete |
+| A-08 — Set workstation GHCR package visibility | For the already-authorized personal-account package `resilient-delivery-workstation`, use Package settings → Danger Zone → Change visibility → Public, then confirm the package name | GitHub exposes no supported REST/GraphQL visibility mutation for this personal-account package; the documented UI operation is irreversible. No PAT or repository-visibility change is permitted for this task |
 
-After A-01 through A-07 are supplied, prepare a minimal external pilot proposal with exact costs and teardown before provisioning. Execute E-01 through E-07 against one frozen candidate. The release owner must review every artifact and record a dated `approved` decision. Owner inputs do not themselves count as evidence; each drill must be executed and its result attached.
+A-08 is already authorized by Issue #265; it is a separate package-settings UI action and does not authorize a repository visibility change or any PAT use. After A-01 through A-07 are supplied, prepare a minimal external pilot proposal with exact costs and teardown before provisioning. Execute E-01 through E-07 against one frozen candidate. The release owner must review every artifact and record a dated `approved` decision. Owner inputs do not themselves count as evidence; each drill must be executed and its result attached.
 
 ## 5. Release decision and guardrails
 
