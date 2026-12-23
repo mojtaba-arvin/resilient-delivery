@@ -1,3 +1,6 @@
+use resilient_delivery_collector::{
+    append_operation_receipt, open_store, OperationReceipt, ReceiptStatus, ReceiptUpdateOutcome,
+};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -9,6 +12,7 @@ use std::{
 
 const OLD_CREDENTIAL: &str = "old-credential-token-with-at-least-32-bytes";
 const NEW_CREDENTIAL: &str = "new-credential-token-with-at-least-32-bytes";
+const OPERATION_ID: &str = "credential-rotation-operation";
 
 struct CollectorProcess(Child);
 
@@ -28,33 +32,46 @@ impl Drop for CollectorProcess {
     }
 }
 
-fn request_metrics_status(address: SocketAddr, token: &str) -> io::Result<u16> {
+fn request_operation_response(address: SocketAddr, token: &str) -> io::Result<(u16, String)> {
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(1))?;
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     write!(
         stream,
-        "GET /metrics HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
+        "GET /v1/operations/{OPERATION_ID} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
     )?;
 
     let mut response = String::new();
     stream.read_to_string(&mut response)?;
-    response
+    let (headers, body) = response
+        .split_once("\r\n\r\n")
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing HTTP response body"))?;
+    let status = headers
         .lines()
         .next()
         .and_then(|line| line.split_whitespace().nth(1))
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing HTTP status line"))?
         .parse::<u16>()
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    Ok((status, body.to_owned()))
 }
 
-fn wait_for_metrics_status(address: SocketAddr, token: &str) -> u16 {
+fn wait_for_operation_response(address: SocketAddr, token: &str) -> (u16, String) {
     for _ in 0..200 {
-        if let Ok(status) = request_metrics_status(address, token) {
-            return status;
+        if let Ok(response) = request_operation_response(address, token) {
+            return response;
         }
         thread::sleep(Duration::from_millis(25));
     }
     panic!("collector did not become ready on {address}");
+}
+
+fn assert_operation_receipt_response(address: SocketAddr, token: &str) {
+    let (status, body) = wait_for_operation_response(address, token);
+    assert_eq!(status, 200, "credential must read the tenant's persisted receipt");
+    let receipt: serde_json::Value =
+        serde_json::from_str(&body).expect("parse persisted operation receipt");
+    assert_eq!(receipt["operationId"], OPERATION_ID);
+    assert_eq!(receipt["tenantId"], "tenant-a");
 }
 
 fn start_collector(
@@ -146,6 +163,33 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap_and_revokes_ret
     ));
     fs::create_dir_all(&directory).expect("create isolated test directory");
     let database = directory.join("collector.duckdb");
+    let mut connection = open_store(&database).expect("initialize tenant-scoped receipt storage");
+    let receipt = OperationReceipt {
+        schema_version: 1,
+        revision: 1,
+        operation_id: OPERATION_ID.to_owned(),
+        tenant_id: "tenant-a".to_owned(),
+        producer_id: "checkout".to_owned(),
+        consumer_id: "orders".to_owned(),
+        destination_ref: "orders-primary".to_owned(),
+        status: ReceiptStatus::Queued,
+        created_at: "2026-12-17T00:00:00Z".to_owned(),
+        updated_at: "2026-12-17T00:00:00Z".to_owned(),
+        expires_at: "2099-12-18T00:00:00Z".to_owned(),
+        attempt_count: 0,
+        retry_count: 0,
+        correlation_id: Some("checkout-request-rotation".to_owned()),
+        traceparent: None,
+        tracestate: None,
+        failure: None,
+    };
+    assert_eq!(
+        append_operation_receipt(&mut connection, "tenant-a", &receipt)
+            .expect("persist tenant-scoped receipt"),
+        ReceiptUpdateOutcome::Inserted
+    );
+    drop(connection);
+
     let reservation = TcpListener::bind("127.0.0.1:0").expect("reserve ephemeral port");
     let address = reservation.local_addr().expect("read reserved port");
     drop(reservation);
@@ -154,23 +198,10 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap_and_revokes_ret
         r#"[{{"tenant_id":"tenant-a","token":"{OLD_CREDENTIAL}"}},{{"tenant_id":"tenant-a","token":"{NEW_CREDENTIAL}"}}]"#
     );
     let overlap_process = start_collector(address, &database, &overlap_credentials);
-    assert_eq!(
-        wait_for_metrics_status(address, OLD_CREDENTIAL),
-        200,
-        "old credential must remain valid during the configured overlap"
-    );
-    assert_eq!(
-        request_metrics_status(address, NEW_CREDENTIAL)
-            .expect("request with replacement credential"),
-        200,
-        "replacement credential must be valid during the configured overlap"
-    );
+    assert_operation_receipt_response(address, OLD_CREDENTIAL);
+    assert_operation_receipt_response(address, NEW_CREDENTIAL);
     overlap_process.stop();
 
-    assert!(
-        database.exists(),
-        "collector did not initialize tenant storage before credential rotation"
-    );
     let replacement_reservation = TcpListener::bind("127.0.0.1:0")
         .expect("reserve replacement collector port");
     let replacement_address = replacement_reservation
@@ -182,23 +213,15 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap_and_revokes_ret
         format!(r#"[{{"tenant_id":"tenant-a","token":"{NEW_CREDENTIAL}"}}]"#);
     let replacement_process =
         start_collector(replacement_address, &database, &replacement_credentials);
+    assert_operation_receipt_response(replacement_address, NEW_CREDENTIAL);
     assert_eq!(
-        wait_for_metrics_status(replacement_address, NEW_CREDENTIAL),
-        200,
-        "replacement credential must remain valid after the old credential is removed"
-    );
-    assert_eq!(
-        request_metrics_status(replacement_address, OLD_CREDENTIAL)
-            .expect("request with retired credential"),
+        request_operation_response(replacement_address, OLD_CREDENTIAL)
+            .expect("request with retired credential")
+            .0,
         401,
         "retired credential must be rejected after collector restart"
     );
-    assert_eq!(
-        request_metrics_status(replacement_address, NEW_CREDENTIAL)
-            .expect("recheck replacement credential"),
-        200,
-        "rejecting the retired credential must not invalidate the replacement"
-    );
+    assert_operation_receipt_response(replacement_address, NEW_CREDENTIAL);
     replacement_process.stop();
 
     fs::remove_dir_all(directory).expect("remove isolated test directory");
