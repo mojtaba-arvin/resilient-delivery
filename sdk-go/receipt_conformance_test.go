@@ -26,12 +26,12 @@ type receiptValidationVector struct {
 }
 
 type receiptConformanceSuite struct {
-	SuiteVersion       string                     `json:"suiteVersion"`
-	Base               map[string]any             `json:"base"`
-	Cases              []receiptVector            `json:"cases"`
-	ValidationCases    []receiptValidationVector  `json:"validationCases"`
-	CompatibilityCases []receiptValidationVector  `json:"compatibilityCases"`
-	Invalid            map[string]any             `json:"invalid"`
+	SuiteVersion       string                    `json:"suiteVersion"`
+	Base               map[string]any            `json:"base"`
+	Cases              []receiptVector           `json:"cases"`
+	ValidationCases    []receiptValidationVector `json:"validationCases"`
+	CompatibilityCases []receiptValidationVector `json:"compatibilityCases"`
+	Invalid            map[string]any            `json:"invalid"`
 }
 
 func loadReceiptConformanceSuite(t *testing.T) receiptConformanceSuite {
