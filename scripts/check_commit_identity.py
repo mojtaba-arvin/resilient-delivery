@@ -221,6 +221,8 @@ def get_pr_commits(base_url, pr, pr_number, token, fetch_json=get_json):
 
     if expected_total is None or expected_total > 250 or len(commits) != expected_total:
         raise RuntimeError("GitHub comparison commit list is incomplete or exceeds 250 commits")
+    if not commits or commits[-1].get("sha") != head_sha:
+        raise RuntimeError("GitHub comparison commit list does not terminate at the exact PR head SHA")
 
     base_after = fetch_json(base_ref_url, token)
     if ((base_after.get("object") or {}).get("sha")) != base_sha:
@@ -444,12 +446,14 @@ def self_test():
     # Compare against the live base ref, not a stale pull_request.base.sha.
     # A bot-authored commit already on main must not be reclassified as PR work.
     human_pr_commit = item("External Human", "x@example.org", "human", "User")
+    human_pr_commit["sha"] = "head-sha"
     base_only_bot = item(
         "mojtaba-repository-automation[bot]",
         "365439602+mojtaba-repository-automation[bot]@users.noreply.github.com",
         "mojtaba-repository-automation[bot]",
         "Bot",
     )
+    base_only_bot["sha"] = "head-sha"
     pr_fixture = {
         "base": {"ref": "main", "repo": {"full_name": "owner/repo"}},
         "head": {
@@ -498,11 +502,13 @@ def self_test():
             "repo": {"full_name": "contributor/repo", "owner": {"login": "contributor"}},
         },
     }
+    fork_human_pr_commit = dict(human_pr_commit)
+    fork_human_pr_commit["sha"] = "fork-head-sha"
     fork_comparison = {
         "base_commit": {"sha": "base-sha"},
         "head_commit": {"sha": "fork-head-sha"},
         "total_commits": 1,
-        "commits": [human_pr_commit],
+        "commits": [fork_human_pr_commit],
     }
     fork_fetch = comparison_fetch(fork_comparison)
     fork_commits, _ = get_pr_commits(
@@ -512,7 +518,7 @@ def self_test():
         "token",
         fork_fetch,
     )
-    assert fork_commits == [human_pr_commit]
+    assert fork_commits == [fork_human_pr_commit]
     assert "/compare/base-sha...contributor:feature%2Fidentity-check" in fork_fetch.compare_url
 
     pr_bot_comparison = {
