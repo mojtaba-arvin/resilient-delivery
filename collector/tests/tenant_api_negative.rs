@@ -82,12 +82,25 @@ async fn caller_cannot_override_authenticated_tenant_identity() {
 }
 
 #[tokio::test]
+async fn operation_lookup_requires_authentication() {
+    let (app, _receiver) = router_with_tenant_credentials(&credentials(), 4);
+    let request = Request::builder()
+        .uri("/v1/operations?correlation_id=correlation-test-1")
+        .body(Body::empty())
+        .unwrap();
+
+    assert_eq!(
+        app.oneshot(request).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
 async fn unimplemented_management_and_operation_routes_are_not_exposed() {
     let (app, _receiver) = router_with_tenant_credentials(&credentials(), 4);
 
     for path in [
         "/v1/admin/tenants",
-        "/v1/operations",
         "/v1/receipts",
         "/v1/audit",
     ] {
