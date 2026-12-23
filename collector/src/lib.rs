@@ -1872,7 +1872,10 @@ mod tests {
             tokio::spawn(
                 async move { first_app.oneshot(request(batch())).await.unwrap().status() },
             );
-        let first_queued = rx.recv().await.unwrap();
+        let first_queued = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("first request was not queued within five seconds")
+            .expect("collector queue closed before first request");
 
         let second_app = app.clone();
         let second =
@@ -1902,7 +1905,10 @@ mod tests {
             StatusCode::SERVICE_UNAVAILABLE
         );
 
-        let second_queued = rx.recv().await.unwrap();
+        let second_queued = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+            .await
+            .expect("second queued request was not received within five seconds")
+            .expect("collector queue closed before second request");
         first_queued
             .acknowledgement
             .send(Ok(PersistOutcome::Inserted))
@@ -1911,8 +1917,20 @@ mod tests {
             .acknowledgement
             .send(Ok(PersistOutcome::Inserted))
             .unwrap();
-        assert_eq!(first.await.unwrap(), StatusCode::ACCEPTED);
-        assert_eq!(second.await.unwrap(), StatusCode::ACCEPTED);
+        assert_eq!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), first)
+                .await
+                .expect("first ingestion task did not finish")
+                .unwrap(),
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), second)
+                .await
+                .expect("second ingestion task did not finish")
+                .unwrap(),
+            StatusCode::ACCEPTED
+        );
     }
 
     #[tokio::test]
