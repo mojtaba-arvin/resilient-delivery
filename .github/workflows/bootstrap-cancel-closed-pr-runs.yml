@@ -18,7 +18,7 @@ jobs:
       - name: Check out trusted base-branch cancellation policy
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.ref }}
           persist-credentials: false
 
       - name: Cancel active workflows for this closed PR
