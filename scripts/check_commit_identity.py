@@ -202,8 +202,8 @@ def get_pr_commits(base_url, pr, pr_number, token, fetch_json=get_json):
         if not isinstance(comparison, dict):
             raise RuntimeError("GitHub returned an invalid commit comparison")
         returned_base = (comparison.get("base_commit") or {}).get("sha")
-        if returned_base and returned_base != base_sha:
-            raise RuntimeError("GitHub compared against a different base SHA; refusing to pass")
+        if returned_base != base_sha:
+            raise RuntimeError("GitHub comparison omitted or changed the base SHA; refusing to pass")
         batch = comparison.get("commits")
         total = comparison.get("total_commits")
         if not isinstance(batch, list) or not isinstance(total, int):
@@ -472,7 +472,11 @@ def self_test():
         comparison_fetch.compare_url = ""
         return fake_get
 
-    base_only_comparison = {"total_commits": 1, "commits": [human_pr_commit]}
+    base_only_comparison = {
+        "base_commit": {"sha": "base-sha"},
+        "total_commits": 1,
+        "commits": [human_pr_commit],
+    }
     fake_get = comparison_fetch(base_only_comparison)
     compared, compared_base = get_pr_commits(
         "https://api.github.com/repos/owner/repo", pr_fixture, 7, "token", fake_get
@@ -502,6 +506,7 @@ def self_test():
     assert "/compare/base-sha...contributor:feature%2Fidentity-check" in fork_fetch.compare_url
 
     pr_bot_comparison = {
+        "base_commit": {"sha": "base-sha"},
         "total_commits": 2,
         "commits": [human_pr_commit, base_only_bot],
     }
@@ -520,12 +525,29 @@ def self_test():
             pr_fixture,
             7,
             "token",
-            comparison_fetch({"total_commits": 2, "commits": [human_pr_commit]}),
+            comparison_fetch({
+                "base_commit": {"sha": "base-sha"},
+                "total_commits": 2,
+                "commits": [human_pr_commit],
+            }),
         )
     except RuntimeError as error:
         assert "incomplete" in str(error)
     else:
         raise AssertionError("incomplete compare pagination unexpectedly passed")
+
+    try:
+        get_pr_commits(
+            "https://api.github.com/repos/owner/repo",
+            pr_fixture,
+            7,
+            "token",
+            comparison_fetch({"total_commits": 1, "commits": [human_pr_commit]}),
+        )
+    except RuntimeError as error:
+        assert "omitted or changed the base SHA" in str(error)
+    else:
+        raise AssertionError("missing compare base metadata unexpectedly passed")
 
     try:
         get_pr_commits(
