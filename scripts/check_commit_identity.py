@@ -7,6 +7,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 
 NAME = "Mojtaba Arvin"
 EMAIL = "m.arvin@live.com"
@@ -154,6 +155,82 @@ def get_json(url, token):
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read().decode())
+
+
+def get_pr_commits(base_url, pr, pr_number, token, fetch_json=get_json):
+    """Return only commits introduced by this PR relative to the live base ref."""
+    base_info = pr.get("base") or {}
+    head_info = pr.get("head") or {}
+    base_ref = base_info.get("ref")
+    base_repo = (base_info.get("repo") or {}).get("full_name")
+    head_repo_info = head_info.get("repo") or {}
+    head_repo = head_repo_info.get("full_name")
+    head_owner = (head_repo_info.get("owner") or {}).get("login")
+    head_ref = head_info.get("ref")
+    head_sha = head_info.get("sha")
+
+    if not base_ref or not base_repo or not head_repo or not head_sha:
+        raise RuntimeError("PR base/head repository metadata is incomplete; refusing to pass")
+    if base_repo.rstrip("/").lower() != base_url.rsplit("/repos/", 1)[-1].lower():
+        raise RuntimeError("PR base repository does not match the validator repository")
+
+    base_ref_url = base_url + "/git/ref/heads/" + quote(base_ref, safe="")
+    base_before = fetch_json(base_ref_url, token)
+    base_sha = ((base_before.get("object") or {}).get("sha"))
+    if not base_sha:
+        raise RuntimeError("GitHub did not return the live base branch SHA")
+
+    if head_repo.lower() == base_repo.lower():
+        compare_head = head_sha
+    else:
+        if not head_owner or not head_ref:
+            raise RuntimeError("Fork PR head metadata is incomplete; refusing to pass")
+        compare_head = head_owner + ":" + head_ref
+
+    commits = []
+    expected_total = None
+    for page in range(1, 4):
+        compare_url = (
+            base_url
+            + "/compare/"
+            + base_sha
+            + "..."
+            + quote(compare_head, safe=":")
+            + f"?per_page=100&page={page}"
+        )
+        comparison = fetch_json(compare_url, token)
+        if not isinstance(comparison, dict):
+            raise RuntimeError("GitHub returned an invalid commit comparison")
+        returned_base = (comparison.get("base_commit") or {}).get("sha")
+        returned_head = (comparison.get("head_commit") or {}).get("sha")
+        if returned_base != base_sha:
+            raise RuntimeError("GitHub comparison omitted or changed the base SHA; refusing to pass")
+        if returned_head != head_sha:
+            raise RuntimeError("GitHub comparison omitted or changed the exact PR head SHA; refusing to pass")
+        batch = comparison.get("commits")
+        total = comparison.get("total_commits")
+        if not isinstance(batch, list) or not isinstance(total, int):
+            raise RuntimeError("GitHub comparison omitted commit pagination metadata")
+        if expected_total is None:
+            expected_total = total
+        elif total != expected_total:
+            raise RuntimeError("GitHub comparison changed while paginating; refusing to pass")
+        commits.extend(batch)
+        if len(batch) < 100:
+            break
+
+    if expected_total is None or expected_total > 250 or len(commits) != expected_total:
+        raise RuntimeError("GitHub comparison commit list is incomplete or exceeds 250 commits")
+    if not commits or commits[-1].get("sha") != head_sha:
+        raise RuntimeError("GitHub comparison commit list does not terminate at the exact PR head SHA")
+
+    base_after = fetch_json(base_ref_url, token)
+    if ((base_after.get("object") or {}).get("sha")) != base_sha:
+        raise RuntimeError("Base branch moved during identity validation; rerun required")
+    pr_after = fetch_json(base_url + "/pulls/" + str(pr_number), token)
+    if ((pr_after.get("head") or {}).get("sha")) != head_sha:
+        raise RuntimeError("PR head moved during identity validation; rerun required")
+    return commits, base_sha
 
 
 def self_test():
@@ -366,6 +443,174 @@ def self_test():
         no_labels,
         [item("Claude Code", "claude-code@example.org", "claude-code", "User")],
     )
+    # Compare against the live base ref, not a stale pull_request.base.sha.
+    # A bot-authored commit already on main must not be reclassified as PR work.
+    human_pr_commit = item("External Human", "x@example.org", "human", "User")
+    human_pr_commit["sha"] = "head-sha"
+    bot_pr_commit = item(
+        "mojtaba-repository-automation[bot]",
+        "365439602+mojtaba-repository-automation[bot]@users.noreply.github.com",
+        "mojtaba-repository-automation[bot]",
+        "Bot",
+    )
+    bot_pr_commit["sha"] = "head-sha"
+    pr_fixture = {
+        "base": {"ref": "main", "repo": {"full_name": "owner/repo"}},
+        "head": {
+            "ref": "feature/identity-check",
+            "sha": "head-sha",
+            "repo": {"full_name": "owner/repo", "owner": {"login": "owner"}},
+        },
+    }
+
+    def comparison_fetch(comparison, base_after="base-sha", head_after="head-sha"):
+        def fake_get(url, _token):
+            if url.endswith("/git/ref/heads/main"):
+                comparison_fetch.base_reads += 1
+                sha = "base-sha" if comparison_fetch.base_reads == 1 else base_after
+                return {"object": {"sha": sha}}
+            if "/compare/" in url:
+                comparison_fetch.compare_url = url
+                return comparison
+            if url.endswith("/pulls/7"):
+                return {"head": {"sha": head_after}}
+            raise AssertionError("unexpected test URL: " + url)
+        comparison_fetch.base_reads = 0
+        comparison_fetch.compare_url = ""
+        return fake_get
+
+    base_only_comparison = {
+        "base_commit": {"sha": "base-sha"},
+        "head_commit": {"sha": "head-sha"},
+        "total_commits": 1,
+        "commits": [human_pr_commit],
+    }
+    fake_get = comparison_fetch(base_only_comparison)
+    compared, compared_base = get_pr_commits(
+        "https://api.github.com/repos/owner/repo", pr_fixture, 7, "token", fake_get
+    )
+    assert compared_base == "base-sha"
+    assert compared == [human_pr_commit]
+    assert not validate(no_labels, compared)
+    assert "/compare/base-sha...head-sha" in fake_get.compare_url
+
+    fork_pr_fixture = {
+        "base": {"ref": "main", "repo": {"full_name": "owner/repo"}},
+        "head": {
+            "ref": "feature/identity-check",
+            "sha": "fork-head-sha",
+            "repo": {"full_name": "contributor/repo", "owner": {"login": "contributor"}},
+        },
+    }
+    fork_human_pr_commit = dict(human_pr_commit)
+    fork_human_pr_commit["sha"] = "fork-head-sha"
+    fork_comparison = {
+        "base_commit": {"sha": "base-sha"},
+        "head_commit": {"sha": "fork-head-sha"},
+        "total_commits": 1,
+        "commits": [fork_human_pr_commit],
+    }
+    fork_fetch = comparison_fetch(fork_comparison, head_after="fork-head-sha")
+    fork_commits, _ = get_pr_commits(
+        "https://api.github.com/repos/owner/repo",
+        fork_pr_fixture,
+        7,
+        "token",
+        fork_fetch,
+    )
+    assert fork_commits == [fork_human_pr_commit]
+    assert "/compare/base-sha...contributor:feature%2Fidentity-check" in fork_fetch.compare_url
+
+    pr_bot_comparison = {
+        "base_commit": {"sha": "base-sha"},
+        "head_commit": {"sha": "head-sha"},
+        "total_commits": 2,
+        "commits": [human_pr_commit, bot_pr_commit],
+    }
+    compared, _ = get_pr_commits(
+        "https://api.github.com/repos/owner/repo",
+        pr_fixture,
+        7,
+        "token",
+        comparison_fetch(pr_bot_comparison),
+    )
+    assert validate(no_labels, compared), "PR-introduced bot commits must remain rejected"
+
+    try:
+        get_pr_commits(
+            "https://api.github.com/repos/owner/repo",
+            pr_fixture,
+            7,
+            "token",
+            comparison_fetch({
+                "base_commit": {"sha": "base-sha"},
+                "head_commit": {"sha": "head-sha"},
+                "total_commits": 2,
+                "commits": [human_pr_commit],
+            }),
+        )
+    except RuntimeError as error:
+        assert "incomplete" in str(error)
+    else:
+        raise AssertionError("incomplete compare pagination unexpectedly passed")
+
+    try:
+        get_pr_commits(
+            "https://api.github.com/repos/owner/repo",
+            pr_fixture,
+            7,
+            "token",
+            comparison_fetch({
+                "base_commit": {"sha": "base-sha"},
+                "head_commit": {"sha": "different-head"},
+                "total_commits": 1,
+                "commits": [human_pr_commit],
+            }),
+        )
+    except RuntimeError as error:
+        assert "exact PR head SHA" in str(error)
+    else:
+        raise AssertionError("mismatched compare head metadata unexpectedly passed")
+
+    try:
+        get_pr_commits(
+            "https://api.github.com/repos/owner/repo",
+            pr_fixture,
+            7,
+            "token",
+            comparison_fetch({"total_commits": 1, "commits": [human_pr_commit]}),
+        )
+    except RuntimeError as error:
+        assert "omitted or changed the base SHA" in str(error)
+    else:
+        raise AssertionError("missing compare base metadata unexpectedly passed")
+
+    try:
+        get_pr_commits(
+            "https://api.github.com/repos/owner/repo",
+            pr_fixture,
+            7,
+            "token",
+            comparison_fetch(base_only_comparison, base_after="moved-base"),
+        )
+    except RuntimeError as error:
+        assert "Base branch moved" in str(error)
+    else:
+        raise AssertionError("moving base branch unexpectedly passed")
+
+    try:
+        get_pr_commits(
+            "https://api.github.com/repos/owner/repo",
+            pr_fixture,
+            7,
+            "token",
+            comparison_fetch(base_only_comparison, head_after="moved-head"),
+        )
+    except RuntimeError as error:
+        assert "PR head moved" in str(error)
+    else:
+        raise AssertionError("moving PR head unexpectedly passed")
+
     print("PASS: commit identity policy self-tests")
 
 
@@ -388,25 +633,17 @@ def main():
 
     base = "https://api.github.com/repos/" + args.repository
     pr = get_json(base + "/pulls/" + str(args.pr_number), args.token)
-    commits = []
-    page = 1
-    while True:
-        batch = get_json(
-            base + f"/pulls/{args.pr_number}/commits?per_page=100&page={page}",
-            args.token,
-        )
-        if not isinstance(batch, list):
-            raise RuntimeError("GitHub API returned a non-list commit response")
-        commits.extend(batch)
-        if len(batch) < 100:
-            break
-        page += 1
-
+    commits, live_base_sha = get_pr_commits(
+        base, pr, args.pr_number, args.token
+    )
     if not commits:
-        print("ERROR: empty PR commit list; refusing to pass")
+        print("ERROR: empty PR-introduced commit list; refusing to pass")
         return 2
     errors = validate(pr, commits)
-    print(f"Checked {len(commits)} commits in {args.repository}#{args.pr_number}")
+    print(
+        f"Checked {len(commits)} PR-introduced commits in "
+        f"{args.repository}#{args.pr_number} relative to live base {live_base_sha[:12]}"
+    )
     if errors:
         print("\n".join("ERROR: " + error for error in errors))
         return 1
