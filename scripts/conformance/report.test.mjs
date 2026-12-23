@@ -82,6 +82,73 @@ test("every applicable shared case is registered by its SDK adapter", () => {
 });
 
 
+test("transport compatibility report binds the shared v1.2 matrix and all four adapters", () => {
+  const transportSpec = JSON.parse(readFileSync("spec/conformance/v1.2/transport.json", "utf8"));
+  const expectedCases = [
+    ...transportSpec.transport.retryableHttpStatuses.map(status => `transport.retryable-http.${status}`),
+    ...transportSpec.transport.terminalHttpStatuses.map(status => `transport.terminal-http.${status}`),
+    ...transportSpec.transport.retryableHttpStatuses.map(status => `transport.idempotent-post-replay.${status}`),
+  ];
+  assert.equal(report.transportSuite.path, "spec/conformance/v1.2/transport.json");
+  assert.equal(report.transportSuite.suiteVersion, transportSpec.suiteVersion);
+  assert.equal(report.transportSuite.extends, transportSpec.extends);
+  assert.match(report.transportSuite.gitBlobSha, /^[0-9a-f]{40}$/);
+  assert.deepEqual(report.transportSuite.transport, transportSpec.transport);
+  const adapters = {
+    web: { path: "sdk-web/test/client.test.ts", patterns: [
+      /transportSuite\\.transport\\.retryableHttpStatuses/,
+      /transportSuite\\.transport\\.terminalHttpStatuses/,
+      /transportSuite\\.transport\\.idempotencyKey/,
+    ] },
+    node: { path: "sdk-node/index.test.mjs", patterns: [
+      /transportSuite\\.transport\\.retryableHttpStatuses/,
+      /transportSuite\\.transport\\.terminalHttpStatuses/,
+      /transportSuite\\.transport\\.idempotencyKey/,
+    ] },
+    python: { path: "sdk-python/tests/test_client.py", patterns: [
+      /TRANSPORT_SUITE\\["transport"\\]\\["retryableHttpStatuses"\\]/,
+      /TRANSPORT_SUITE\\["transport"\\]\\["terminalHttpStatuses"\\]/,
+      /TRANSPORT_SUITE\\["transport"\\]\\["idempotencyKey"\\]/,
+    ] },
+    go: { path: "sdk-go/client_test.go", patterns: [
+      /suite\\.Transport\\.RetryableHTTPStatuses/,
+      /suite\\.Transport\\.TerminalHTTPStatuses/,
+      /suite\\.Transport\\.IdempotencyKey/,
+    ] },
+  };
+  for (const runtime of runtimes) {
+    const adapter = report.transportSuite.adapters[runtime];
+    assert.equal(adapter.path, adapters[runtime].path);
+    assert.match(adapter.gitBlobSha, /^[0-9a-f]{40}$/);
+    assert.deepEqual(report.transportSuite.selectedCases[runtime], expectedCases);
+    const source = readFileSync(adapter.path, "utf8");
+    for (const pattern of adapters[runtime].patterns) {
+      assert.match(source, pattern, `transport matrix assertion missing for ${runtime}: ${pattern}`);
+    }
+  }
+});
+
+test("compatibility report records declared minimum runtime versions without inventing a browser floor", () => {
+  const webPackage = JSON.parse(readFileSync("sdk-web/package.json", "utf8"));
+  const nodePackage = JSON.parse(readFileSync("sdk-node/package.json", "utf8"));
+  const pythonProject = readFileSync("sdk-python/pyproject.toml", "utf8");
+  const goModule = readFileSync("sdk-go/go.mod", "utf8");
+  const pythonVersion = /^version\\s*=\\s*"([^"]+)"/m.exec(pythonProject)?.[1];
+  const pythonMinimum = /^requires-python\\s*=\\s*"([^"]+)"/m.exec(pythonProject)?.[1];
+  const goMinimum = /^go\\s+([0-9.]+)/m.exec(goModule)?.[1];
+  assert.equal(report.minimumVersions.web.sdkVersion, webPackage.version);
+  assert.equal(report.minimumVersions.web.runtime.name, "browser");
+  assert.equal(report.minimumVersions.web.runtime.minimumVersion, null);
+  assert.equal(report.minimumVersions.web.runtime.status, "NOT_DECLARED");
+  assert.ok(report.minimumVersions.web.runtime.requiredApis.includes("Fetch"));
+  assert.equal(report.minimumVersions.node.sdkVersion, nodePackage.version);
+  assert.equal(report.minimumVersions.node.runtime.minimumVersion, nodePackage.engines.node);
+  assert.equal(report.minimumVersions.python.sdkVersion, pythonVersion);
+  assert.equal(report.minimumVersions.python.runtime.minimumVersion, pythonMinimum);
+  assert.equal(report.minimumVersions.go.runtime.minimumVersion, goMinimum);
+  assert.equal(report.minimumVersions.go.publication, "unpublished");
+});
+
 test("receipt compatibility report binds the additive v1.2 suite and all four adapters", () => {
   const receiptSpec = JSON.parse(readFileSync("spec/conformance/v1.2/receipt.json", "utf8"));
   assert.equal(report.receiptSuite.suiteVersion, receiptSpec.suiteVersion);
