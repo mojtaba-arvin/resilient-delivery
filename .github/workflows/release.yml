@@ -1,9 +1,15 @@
 name: Release
+run-name: Release / ${{ github.ref_name }} / gateway:${{ inputs.gateway_request_id }}
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      gateway_request_id:
+        description: Gateway request ID injected by the configured Gateway.
+        required: true
+        type: string
 
 permissions:
   contents: read
