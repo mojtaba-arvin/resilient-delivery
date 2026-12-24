@@ -135,7 +135,10 @@ async fn receipt_read_api_recovers_persisted_state_after_database_reopen() {
         "receipt-recovery-operation"
     );
     assert_eq!(lookup["receipts"][0]["tenant_id"], "tenant-a");
-    assert_eq!(lookup["receipts"][0]["correlation_id"], "checkout-request-01");
+    assert_eq!(
+        lookup["receipts"][0]["correlation_id"],
+        "checkout-request-01"
+    );
 
     let response = app
         .clone()
@@ -149,7 +152,10 @@ async fn receipt_read_api_recovers_persisted_state_after_database_reopen() {
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let other_tenant_lookup: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(
-        other_tenant_lookup["receipts"].as_array().unwrap().is_empty(),
+        other_tenant_lookup["receipts"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
         "correlation lookup must remain tenant-scoped"
     );
 
