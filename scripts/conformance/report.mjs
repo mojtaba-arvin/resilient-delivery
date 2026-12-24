@@ -8,6 +8,14 @@ const spec = JSON.parse(readFileSync(resolve(root, specPath), "utf8"));
 const git = args => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const receiptSpecPath = "spec/conformance/v1.2/receipt.json";
 const receiptSpec = JSON.parse(readFileSync(resolve(root, receiptSpecPath), "utf8"));
+const transportSpecPath = "spec/conformance/v1.2/transport.json";
+const transportSpec = JSON.parse(readFileSync(resolve(root, transportSpecPath), "utf8"));
+const transportAdapterPaths = {
+  web: "sdk-web/test/client.test.ts",
+  node: "sdk-node/index.test.mjs",
+  python: "sdk-python/tests/test_client.py",
+  go: "sdk-go/client_test.go",
+};
 const receiptAdapterPaths = {
   web: "sdk-web/test/receipt-conformance.test.ts",
   node: "sdk-node/receipt-conformance.test.mjs",
@@ -35,6 +43,23 @@ const receiptSuite = {
     runtime,
     [...receiptSpec.cases, ...receiptSpec.validationCases, ...receiptSpec.compatibilityCases].map(testCase => testCase.id),
   ])),
+};
+const transportCaseIds = [
+  ...transportSpec.transport.retryableHttpStatuses.map(status => `transport.retryable-http.${status}`),
+  ...transportSpec.transport.terminalHttpStatuses.map(status => `transport.terminal-http.${status}`),
+  ...transportSpec.transport.retryableHttpStatuses.map(status => `transport.idempotent-post-replay.${status}`),
+];
+const transportSuite = {
+  path: transportSpecPath,
+  suiteVersion: transportSpec.suiteVersion,
+  extends: transportSpec.extends,
+  gitBlobSha: git(["rev-parse", `HEAD:${transportSpecPath}`]),
+  transport: transportSpec.transport,
+  adapters: Object.fromEntries(Object.entries(transportAdapterPaths).map(([runtime, path]) => [
+    runtime,
+    { path, gitBlobSha: git(["rev-parse", `HEAD:${path}`]) },
+  ])),
+  selectedCases: Object.fromEntries(Object.keys(transportAdapterPaths).map(runtime => [runtime, transportCaseIds])),
 };
 const sourcePaths = {
   web: ["sdk-web/src/client.ts", "sdk-web/src/bandit.ts", "sdk-web/src/types.ts", "sdk-web/package.json"],
@@ -93,6 +118,40 @@ const runtimes = {
     reportRunner: execFileSync("go", ["version"], { encoding: "utf8" }).trim(),
   },
 };
+const webPackage = JSON.parse(readFileSync(resolve(root, "sdk-web/package.json"), "utf8"));
+const nodePackage = JSON.parse(readFileSync(resolve(root, "sdk-node/package.json"), "utf8"));
+const pythonProject = readFileSync(resolve(root, "sdk-python/pyproject.toml"), "utf8");
+const goModule = readFileSync(resolve(root, "sdk-go/go.mod"), "utf8");
+const pythonVersion = /^version\s*=\s*"([^"]+)"/m.exec(pythonProject)?.[1];
+const pythonMinimum = /^requires-python\s*=\s*"([^"]+)"/m.exec(pythonProject)?.[1];
+const goMinimum = /^go\s+([0-9.]+)/m.exec(goModule)?.[1];
+if (!pythonVersion || !pythonMinimum || !goMinimum || !nodePackage.engines?.node) {
+  throw new Error("Could not derive the declared minimum SDK runtime versions");
+}
+const minimumVersions = {
+  web: {
+    sdkVersion: webPackage.version,
+    runtime: {
+      name: "browser",
+      minimumVersion: null,
+      status: "NOT_DECLARED",
+      requiredApis: ["Fetch", "AbortController", "IndexedDB", "WebCrypto Ed25519"],
+    },
+  },
+  node: {
+    sdkVersion: nodePackage.version,
+    runtime: { name: "Node.js", minimumVersion: nodePackage.engines.node },
+  },
+  python: {
+    sdkVersion: pythonVersion,
+    runtime: { name: "Python", minimumVersion: pythonMinimum },
+  },
+  go: {
+    sdkVersion: null,
+    publication: "unpublished",
+    runtime: { name: "Go", minimumVersion: goMinimum },
+  },
+};
 const adapters = ["web", "node", "python", "go"];
 const selectedCases = Object.fromEntries(adapters.map(runtime => [
   runtime,
@@ -121,6 +180,8 @@ const report = {
   sdkSources,
   conformanceSource,
   receiptSuite,
+  transportSuite,
+  minimumVersions,
   telemetrySchemaSource,
   integrationSource,
   adapterSources,
