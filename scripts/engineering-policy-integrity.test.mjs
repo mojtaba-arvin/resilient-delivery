@@ -105,7 +105,7 @@ test("validator repair bootstrap is restricted to the exact maintainer-owned PR"
     assert.ok(workflow.includes("PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}"));
     assert.ok(workflow.includes("PR_BODY: ${{ github.event.pull_request.body }}"));
     assert.ok(workflow.includes('"$PR_AUTHOR" == "mojtaba-arvin"'));
-    assert.ok(workflow.includes("fix/commit-identity-live-base-comparison"));
+    assert.ok(workflow.includes("fix/issue-358-commit-identity-live-base-comparison"));
     assert.ok(workflow.includes("maintainer-directed-ai-work"));
   }
   assert.ok(commitIdentity.includes("path=candidate/scripts/check_commit_identity.py"));
