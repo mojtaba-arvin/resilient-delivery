@@ -22,7 +22,7 @@ Trust boundaries:
 | Policy tampering | Ed25519 verification and monotonic version store | Key compromise and policy-signing rotation drill |
 | Delivery-message forgery | Ed25519 signed telemetry envelope v1 is verified before rate-limit/queue admission; key IDs are tenant-bound and revoked/unknown keys fail closed | Producer-side SDK signing callbacks, external key custody/KMS, and broader consumer/destination authorization remain open |
 | Container compromise | Non-root, read-only filesystem, dropped capabilities, no-new-privileges | Runtime image scan and host hardening |
-| Network interception | SDKs reject plaintext remote origins (loopback is the explicit development exception); public Caddy TLS ingress rejects the unsigned telemetry route | Deploy and verify an actual TLS ingress and operator-provided signing keyring |
+| Network interception | SDKs and the dashboard reject plaintext remote origins (loopback is the explicit development exception); public Caddy TLS ingress rejects the unsigned telemetry route | Deploy and verify an actual TLS ingress and operator-provided signing keyring |
 | Cross-tenant data exposure | Distinct token digests and per-token quotas; idempotency namespace scoped per token | **Shared-storage multi-tenant mode disabled**: production startup rejects more than one distinct tenant ID; multiple credentials for the same stable tenant are permitted only for an operator-managed rotation overlap; use one collector/storage volume per tenant |
 
 ## Tenant-isolation boundary
@@ -41,6 +41,7 @@ The current implementation is a static environment-backed verification provider,
 
 - Supply secrets through the deployment secret manager; never commit `.env` files.
 - Terminate TLS at a trusted ingress and restrict ingress to authenticated clients. The public Caddy profile denies unsigned `/v1/telemetry/batches`; remote producers use `/v1/telemetry/signed-batches`.
+- The browser dashboard sends its bearer token only to HTTPS collector endpoints; plaintext HTTP is allowed only for loopback development. The token remains in page memory and is not persisted.
 - Restrict DuckDB and Parquet volume permissions; encrypt backups at rest.
 - Test restore into a clean environment and compare row counts and checksums.
 - Rotate bearer tokens using the same-tenant overlap procedure below; rotate delivery signing keys with `docs/security/delivery-signing-key-rotation.md`; rotate policy signing keys separately with their own verification and rollback controls.
