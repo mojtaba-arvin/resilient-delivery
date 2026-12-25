@@ -88,6 +88,18 @@ const fields=[
 ["oldest_queued_age_seconds","Oldest queued age (s)"],["worker_lag_seconds","Worker lag (s)"],
 ["stuck_operations_total","Stuck operations"]
 ];
+function resolveMetricsEndpoint(value){
+ const url=new URL(value,window.location.href);
+ const hostname=url.hostname.toLowerCase();
+ const loopback=hostname==="localhost"||hostname==="127.0.0.1"||hostname==="[::1]"||hostname==="::1";
+ if(url.protocol!=="https:"&&!(url.protocol==="http:"&&loopback)){
+  throw new Error("Remote collector endpoints must use HTTPS; HTTP is allowed only for loopback development.");
+ }
+ if(url.username||url.password||url.search||url.hash){
+  throw new Error("Collector endpoint must not include credentials, a query, or a fragment.");
+ }
+ return url;
+}
 const root=document.querySelector("#metrics"),status=document.querySelector("#status"),updated=document.querySelector("#updated");
 const trendStatus=document.querySelector("#trendStatus"),trendChart=document.querySelector("#trendChart");
 root.innerHTML=fields.map(([key,label])=>'<article class="card"><span>'+label+'</span><strong id="'+key+'">—</strong></article>').join("");
@@ -126,9 +138,10 @@ function renderHistory(history){
  trendStatus.textContent="Oldest queued: "+Number(history.oldest_queued_age_seconds||0).toLocaleString()+"s · worker lag: "+Number(history.worker_lag_seconds||0).toLocaleString()+"s · stuck: "+Number(history.stuck_operations_total||0).toLocaleString()+" · avg first queue wait: "+average(queueWait)+" · avg delivery latency: "+average(deliveryLatency);
 }
 async function poll(forceHistory=false){
- const endpoint=document.querySelector("#endpoint").value.trim().replace(/\/+$/,""),token=document.querySelector("#token").value;
+ const token=document.querySelector("#token").value;
  try{
-  const response=await fetch(endpoint,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+  const endpoint=resolveMetricsEndpoint(document.querySelector("#endpoint").value.trim());
+  const response=await fetch(endpoint.toString(),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
   if(!response.ok)throw new Error("Collector returned HTTP "+response.status);
   const data=await response.json();
   for(const [key] of fields)document.getElementById(key).textContent=Number(data[key]??0).toLocaleString();
@@ -140,7 +153,10 @@ async function poll(forceHistory=false){
    const windowValue=document.querySelector("#historyWindow").value;
    const bucketValue=document.querySelector("#historyBucket").value;
    const query=new URLSearchParams({window:windowValue,bucket:bucketValue,stuck_after_seconds:"300"});
-   const historyResponse=await fetch(endpoint+"/history?"+query.toString(),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+   const historyUrl=new URL(endpoint.toString());
+   historyUrl.pathname=endpoint.pathname.replace(/\/+$/,"")+"/history";
+   historyUrl.search=query.toString();
+   const historyResponse=await fetch(historyUrl.toString(),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
    if(!historyResponse.ok)throw new Error("History endpoint returned HTTP "+historyResponse.status);
    renderHistory(await historyResponse.json());lastHistoryFetch=Date.now();
   }catch(error){trendStatus.className="status error";trendStatus.textContent=error.message;}
@@ -181,12 +197,12 @@ function renderReceipts(receipts){
 async function lookupReceipts(){
  const key=document.querySelector("#lookupKey").value.trim();
  const token=document.querySelector("#token").value;
- const endpoint=document.querySelector("#endpoint").value.trim();
+ const endpointValue=document.querySelector("#endpoint").value.trim();
  const lookupStatus=document.querySelector("#lookupStatus");
  if(!key){lookupStatus.className="status error";lookupStatus.textContent="Enter an operation ID or correlation ID.";return;}
  if(!token){lookupStatus.className="status error";lookupStatus.textContent="Enter the collector bearer token first.";return;}
  try{
-  const metricsUrl=new URL(endpoint,window.location.href);
+  const metricsUrl=resolveMetricsEndpoint(endpointValue);
   const apiUrl=new URL("/v1/operations",metricsUrl.origin);
   let response;
   if(document.querySelector("#lookupType").value==="operation"){
