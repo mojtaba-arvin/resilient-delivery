@@ -192,6 +192,11 @@ impl SignedEnvelope {
         let key = key_provider
             .resolve(&self.key_id)
             .ok_or(EnvelopeError::UnknownKey)?;
+        // A provider must return the exact requested key identity. Do not rely
+        // on provider-side lookup correctness when external providers are added.
+        if key.key_id != self.key_id {
+            return Err(EnvelopeError::UnknownKey);
+        }
         if key.revoked {
             return Err(EnvelopeError::RevokedKey);
         }
@@ -368,6 +373,14 @@ mod tests {
         }
     }
 
+    struct MislabelledKeyProvider(VerificationKey);
+
+    impl VerificationKeyProvider for MislabelledKeyProvider {
+        fn resolve(&self, _key_id: &str) -> Option<VerificationKey> {
+            Some(self.0.clone())
+        }
+    }
+
     #[test]
     fn verifies_a_valid_signed_envelope() {
         let key_pair = Ed25519KeyPair::from_seed_unchecked(&[7u8; 32]).unwrap();
@@ -385,6 +398,29 @@ mod tests {
         let verified = envelope.verify("tenant-a", &keyring).unwrap();
         assert_eq!(verified.payload, envelope.payload);
         assert!(!verified.canonical_bytes.is_empty());
+    }
+
+    #[test]
+    fn rejects_a_provider_result_with_a_different_key_identity() {
+        let key_pair = Ed25519KeyPair::from_seed_unchecked(&[6u8; 32]).unwrap();
+        let envelope = signed_envelope(
+            "tenant-a",
+            "requested-key",
+            &key_pair,
+            payload(),
+        );
+        let provider = MislabelledKeyProvider(VerificationKey {
+            key_id: "different-key".to_owned(),
+            tenant_id: "tenant-a".to_owned(),
+            algorithm: SignatureAlgorithm::Ed25519,
+            public_key: key_pair.public_key().as_ref().try_into().unwrap(),
+            revoked: false,
+        });
+
+        assert_eq!(
+            envelope.verify("tenant-a", &provider),
+            Err(EnvelopeError::UnknownKey)
+        );
     }
 
     #[test]
