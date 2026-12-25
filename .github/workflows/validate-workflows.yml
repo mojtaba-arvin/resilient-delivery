@@ -169,7 +169,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           if [[ -f trusted/scripts/check_commit_identity.py ]]; then
-            if [[ "$PR_AUTHOR" == "mojtaba-arvin" && "$PR_HEAD_REPO" == "$GITHUB_REPOSITORY" && "$PR_HEAD_REF" == "fix/issue-358-commit-identity-live-base-comparison" && "$PR_BODY" == *"<!-- maintainer-directed-ai-work -->"* ]]; then
+            if [[ "$PR_AUTHOR" == "mojtaba-arvin" && "$PR_HEAD_REPO" == "$GITHUB_REPOSITORY" && "$PR_HEAD_REF" == "fix/issue-358-live-base-identity-validation" && "$PR_BODY" == *"<!-- maintainer-directed-ai-work -->"* ]]; then
               validator=scripts/check_commit_identity.py
               echo "Repair bootstrap: using the candidate validator only for the exact maintainer-authorized repair PR."
             else
