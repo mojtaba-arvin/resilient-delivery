@@ -93,3 +93,32 @@ test("live-base commit identity validator self-tests and trusted workflow checko
     /name: Check out trusted base-branch policy only[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
 });
+
+
+test("validator repair bootstrap is restricted to the exact maintainer-owned PR", () => {
+  const workflowValidation = read("../.github/workflows/validate-workflows.yml").toString("utf8");
+  const commitIdentity = read("../.github/workflows/commit-identity.yml").toString("utf8");
+  const policyGates = read("../.github/workflows/trusted-policy-gates.yml").toString("utf8");
+  for (const workflow of [workflowValidation, commitIdentity]) {
+    assert.ok(workflow.includes("PR_AUTHOR: ${{ github.event.pull_request.user.login }}"));
+    assert.ok(workflow.includes("PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}"));
+    assert.ok(workflow.includes("PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}"));
+    assert.ok(workflow.includes("PR_BODY: ${{ github.event.pull_request.body }}"));
+    assert.ok(workflow.includes('"$PR_AUTHOR" == "mojtaba-arvin"'));
+    assert.ok(workflow.includes("fix/issue-358-identity-repair-issue-247-receipt-recovery-v1"));
+    assert.ok(workflow.includes("maintainer-directed-ai-work"));
+  }
+  assert.ok(commitIdentity.includes("path=candidate/scripts/check_commit_identity.py"));
+  assert.ok(workflowValidation.includes("validator=scripts/check_commit_identity.py"));
+  assert.ok(policyGates.includes("working-directory: trusted"));
+  assert.ok(!policyGates.includes("candidate/scripts/check_commit_identity.py"));
+});
+
+
+test("workstation image smoke excludes repository-only workflow inspection explicitly", () => {
+  const workstationWorkflow = read("../.github/workflows/workstation-runner-image-pr.yml").toString("utf8");
+  const cancellationTests = read("cancel-closed-pr-runs.test.mjs").toString("utf8");
+  assert.ok(workstationWorkflow.includes("WORKSTATION_IMAGE_SMOKE=1 pnpm test"));
+  assert.ok(cancellationTests.includes("skip: process.env.WORKSTATION_IMAGE_SMOKE === \"1\""));
+  assert.ok(cancellationTests.includes("bootstrap-cancel-closed-pr-runs.yml"));
+});
