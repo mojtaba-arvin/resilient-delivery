@@ -71,7 +71,7 @@ footer{margin-top:1.5rem;color:#9aa8bb;font-size:.85rem}
   <p id="lookupStatus" class="status">Search is authenticated and scoped to the tenant represented by the bearer token. Correlation lookups return at most 20 receipts by default.</p>
   <div id="lookupResults" class="lookup-results" aria-live="polite"></div>
 </section>
-<footer>Metrics endpoint is bearer-authenticated. Admission capacity is process-local; operation lifecycle counts, backlog signals, and trends are read from durable tenant-scoped receipts. Historical aggregates contain no operation IDs or payloads. This page does not persist credentials or send telemetry.</footer>
+<footer>Metrics endpoint is bearer-authenticated. Remote collector endpoints require HTTPS; HTTP is allowed only for loopback development. Admission capacity is process-local; operation lifecycle counts, backlog signals, and trends are read from durable tenant-scoped receipts. Historical aggregates contain no operation IDs or payloads. This page does not persist credentials or send telemetry.</footer>
 <script>
 const fields=[
 ["requests_total","Ingestion requests"],["batches_committed_total","Committed batches"],
