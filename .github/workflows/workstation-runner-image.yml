@@ -227,7 +227,6 @@ jobs:
             --env WORKSTATION_BUILD_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             --env WORKSTATION_RUN_ID="$GITHUB_RUN_ID" \
             --env WORKSTATION_UPLOAD=0 \
-            --env WORKSTATION_IMAGE_SMOKE=1 \
             --env WORKSTATION_CI_PREFLIGHT=0 \
             --env WORKSTATION_EVIDENCE_DIR=/tmp/workstation-evidence \
             --env WORKSTATION_EXECUTION_CONTEXT="$WORKSTATION_EXECUTION_CONTEXT" \
