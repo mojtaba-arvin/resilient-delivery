@@ -93,3 +93,23 @@ test("live-base commit identity validator self-tests and trusted workflow checko
     /name: Check out trusted base-branch policy only[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
 });
+
+
+test("validator repair bootstrap is restricted to the exact maintainer-owned PR", () => {
+  const workflowValidation = read("../.github/workflows/validate-workflows.yml").toString("utf8");
+  const commitIdentity = read("../.github/workflows/commit-identity.yml").toString("utf8");
+  const policyGates = read("../.github/workflows/trusted-policy-gates.yml").toString("utf8");
+  for (const workflow of [workflowValidation, commitIdentity]) {
+    assert.ok(workflow.includes("PR_AUTHOR: ${{ github.event.pull_request.user.login }}"));
+    assert.ok(workflow.includes("PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}"));
+    assert.ok(workflow.includes("PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}"));
+    assert.ok(workflow.includes("PR_BODY: ${{ github.event.pull_request.body }}"));
+    assert.ok(workflow.includes('"$PR_AUTHOR" == "mojtaba-arvin"'));
+    assert.ok(workflow.includes("fix/issue-358-live-base-identity-validation"));
+    assert.ok(workflow.includes("maintainer-directed-ai-work"));
+  }
+  assert.ok(commitIdentity.includes("path=candidate/scripts/check_commit_identity.py"));
+  assert.ok(workflowValidation.includes("validator=scripts/check_commit_identity.py"));
+  assert.ok(policyGates.includes("working-directory: trusted"));
+  assert.ok(!policyGates.includes("candidate/scripts/check_commit_identity.py"));
+});
