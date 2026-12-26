@@ -90,7 +90,7 @@ jobs:
           docker run --rm --entrypoint /bin/bash local/resilient-delivery-workstation:pr-validation -lc '
             set -Eeuo pipefail
             cd /opt/resilient-delivery
-            pnpm test
+            WORKSTATION_IMAGE_SMOKE=1 pnpm test
           '
       - name: Verify the built image toolchain and offline dependencies
         run: |
