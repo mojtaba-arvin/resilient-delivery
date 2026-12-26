@@ -22,6 +22,7 @@ on:
       - "sdk-web/**"
       - "collector/**"
       - "scripts/workstation-readiness-runner.sh"
+      - "scripts/cancel-closed-pr-runs.test.mjs"
       - "scripts/workstation-baseline.mjs"
       - "scripts/compose-smoke.mjs"
       - "scripts/compose-smoke-diagnostics.mjs"
