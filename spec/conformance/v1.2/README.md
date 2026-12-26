@@ -18,7 +18,7 @@ This additive suite extends the v1.1.0 receipt vectors without rewriting the v1.
 - Transition cases cover applied, retry, duplicate acknowledgement, stale revision, same-revision conflict, revision gaps, immutable identity/context, terminal states, and monotonic counters.
 - Validation cases cover required/unknown fields, normalized permanent-failure reasons, timestamp ordering, expiry ordering, retry/attempt bounds, trace context, and privacy-minimized payload shape.
 - Compatibility cases prove that legacy schema-v1 receipts without trace context remain valid while current schema-v1 receipts with traceparent/tracestate are accepted under the additive contract.
-- The compatibility report binds the exact receipt suite blob and all four adapter source blobs.
+- The exact-source compatibility report binds both v1.2 suite blob hashes, all four SDK adapter test blobs, the selected transport/receipt cases, and declared runtime minimums. The Web browser-version floor is explicitly `NOT_DECLARED`; current-browser CI must not be interpreted as a numeric minimum-browser guarantee.
 
 ## Acceptance boundary
 

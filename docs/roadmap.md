@@ -110,12 +110,37 @@ This roadmap distinguishes implemented code, conformance evidence, and publicati
 - The collector's `OperationReceipt` model accepts optional W3C tracestate only alongside a valid traceparent, rejects all-zero trace/parent IDs, validates Trace Context Level 2 key/value grammar and the 32-member/512-character bounds, and keeps trace context immutable across revisions of the same receipt.
 - DuckDB schema v4 adds a nullable `tracestate` column with an additive v3-to-v4 migration. Legacy receipt JSON without the field remains readable; new receipts persist tracestate in both the JSON record and dedicated column.
 - Collector tests cover valid/invalid tracestate boundaries, old JSON compatibility, v3 migration, tenant-scoped API readback, receipt persistence after database reopen, and atomic recovery at before/after-commit process-crash boundaries.
-- **Issue #247 remains open.** PR [#310](https://github.com/mojtaba-arvin/resilient-delivery/pull/310) adds a candidate v1.2.0 transport retry matrix consumed by Web, Node.js, Python, and Go; exact-head CI is pending. This does not claim production SDK receipt APIs or full lifecycle conformance. Remaining gates include queue/worker restart recovery, deterministic network/storage fault injection, timeout and queue-saturation/storage-failure coverage, real-collector receipt persistence and idempotent replay after restart, previous/current schema compatibility, and production trace-context propagation through every transport/worker boundary.
+- **Issue #247 remains open.** PR #264's v1.1.0 exact-source report is verified; PR #349 carries the v1.2 transport matrix and production trace propagation; PR #348 merged storage-failure response coverage. Current main already includes receipt-write process-crash recovery from PR #307. Remaining gates: deterministic network/storage fault injection beyond that test, timeout/queue-saturation, queue/worker restart and idempotent replay, previous/current schema compatibility, and the exact-source v1.2 report after #345 merges.
 
 
-## Receipt compatibility checkpoint — 2026-12-21
+## Receipt compatibility checkpoint — 2026-12-22
 
-- Issue #243 is being advanced on branch `work/issue-243-execution`, based on the active #247 transport-conformance branch. The additive v1.2.0 receipt suite is `spec/conformance/v1.2/receipt.json`; it extends v1.1.0 and leaves receipt schema version 1 unchanged.
-- All four SDK adapters now consume shared transition, validation, and compatibility vectors; the Rust collector validates the same v1.2 validation/compatibility vectors. The suite explicitly covers legacy schema-v1 receipts without trace context, current receipts with traceparent/tracestate, normalized permanent failures, expiry ordering, terminal-state behavior, retries, immutable identity/context, duplicate/stale/conflicting acknowledgements, and unknown-field/privacy rejection.
-- The cross-SDK report binds the exact v1.2 receipt suite blob and adapter source blobs. CI has not yet verified this branch; keep #243 open until Web/Node/Python/Go jobs and the exact-source report pass.
-- After #243 passes, continue #244 observability/correlation acceptance; do not conflate contract vectors with production receipt persistence or #247 crash/restart evidence.
+- PR #323 merged the receipt-contract/conformance work and closed #243; the receipt schema remains version 1. PR #264's v1.1.0 exact-source compatibility report is verified.
+- PR #349 includes the additive v1.2.0 receipt/transport vectors across Web, Node.js, Python, and Go, plus production trace-context propagation and the updated compatibility boundary. It is reconciled with current main after PR #347 and PR #348.
+- PR #348 merged storage-failure response coverage with all selected CI/security checks passing. PR #307 already covers before/after-commit process-crash recovery for receipt writes.
+- #247 remains open until timeout/queue-saturation, network/storage fault injection beyond the existing receipt-write test, queue/worker restart and idempotent replay, previous/current schema compatibility, and the exact-source v1.2 report all pass on the final mainline.
+- #243 is closed; do not reopen it for the v1.2 suite.
+
+## Observability checkpoint — 2026-12-22
+
+- PR #349 is the active candidate for #244 and includes authenticated tenant-scoped `GET /metrics/history` with 24h/7d/30d windows, hourly/daily buckets, retry deltas, first-attempt queue wait, delivery latency, normalized failure-category aggregates, and a configurable stuck-operation threshold.
+- `GET /metrics` exposes oldest queued age, worker lag, and stuck-operation count alongside process-local admission capacity and durable receipt totals. The dashboard renders delivered/failed/expired trends and backlog signals through the same-origin Caddy proxy, with tenant-scoped operation-ID lookup and bounded correlation-ID search.
+- `X-Correlation-ID` and W3C `traceparent`/`tracestate` are validated at ingestion and preserved across all four SDK retry/failover clients, the bounded collector queue, worker persistence, DuckDB observations, and tenant Parquet exports. Idempotent replay preserves the original context rather than replacing it.
+- Tests cover history aggregation, retry deltas, failure distribution, threshold validation, bearer authentication, tenant isolation, aggregate privacy, queue-to-worker persistence, Parquet export, and context immutability on idempotent replay.
+- The separate durable delivery-worker lifecycle and its restart/recovery guarantees remain tracked under #247. Broader retention/restart/cardinality acceptance and exact-head CI evidence are still required before closing #244.
+
+## Signed delivery envelope and credential overlap — Issue #246
+
+- The signed-delivery security slice verifies tenant-bound Ed25519 envelopes before queue admission, uses a replaceable verification-key-provider interface, and covers key overlap, rotation, revocation, and failure-closed behavior. Signed ingress can reject unsigned telemetry when enabled.
+- The canonical v1 binary signing frame is specified in `spec/delivery-envelope-v1.md`; the static keyring is not a KMS/HSM integration.
+- Remaining #246 scope includes producer-side SDK signing callbacks, at-rest encryption and backup-key custody, a durable append-only audit trail, replay windows beyond existing idempotency/retention, and consumer/destination authorization.
+
+
+## Observability and signed-delivery integration checkpoint — 2026-12-22
+
+- PR #347 merged the Gateway workflow-dispatch correlation contract to `main`; a real Gateway GH-001 dispatch to an explicit feature ref completed successfully with the exact request ID and `required-checks` aggregate.
+- PR #348 merged the current-main storage-failure response test; Rust collector, OTLP, Web SDK, network-resilience, container-image, security-hardening, and required-checks all passed.
+- PR #349 is the current candidate for #244 and the first implementation tranche of #246. It preserves the latest original branch changes and maintainer history, and is based on current main after #347/#348. Auto-merge remains gated by strict branch freshness and exact-head required checks.
+- Main requires `required-checks`, `validate`, and `policy-gates` with strict branch freshness; administrator enforcement and conversation resolution remain enabled. Do not bypass or weaken these settings.
+- PR #349 closes #244 only after its final exact-head checks pass, it merges, and the resulting behavior is verified on `main`. It only partially addresses #246. Follow-ups #337–#341 remain required for external signing-key providers, at-rest encryption, tamper-evident audit records, SDK signing, and consumer/destination authorization. Keep #246 open until those controls are implemented and verified.
+- **Issue #247 remains open** for timeout/queue-saturation, deterministic network/storage fault injection beyond the existing receipt-write test, queue/worker restart recovery and idempotent replay, previous/current schema compatibility, and the exact-source v1.2 compatibility report after PR #349 merges and the final current-main checks pass.

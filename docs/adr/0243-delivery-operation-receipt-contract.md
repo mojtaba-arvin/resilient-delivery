@@ -1,7 +1,7 @@
 # ADR-0243: Versioned delivery operation receipts
 
-- **Status:** Proposed (candidate implementation under review in PR #307)
-- **Date:** 2026-12-18
+- **Status:** Accepted (receipt contract and v1.2 conformance merged in PRs #307/#323; collector/worker recovery remains separately tracked under #247)
+- **Date:** 2026-12-18; verification updated 2026-12-23
 - **Related issues:** #243, #244, #247
 
 ## Context
@@ -49,6 +49,8 @@ The existing receipt contract uses `schema_version: 1`. The conformance suite ha
 ## Verification
 
 - Validate the language-neutral JSON Schema and shared receipt vectors.
-- Run the Web, Node.js, Python, and Go conformance adapters against the same v1.1.0 suite.
-- Test collector receipt validation, trace-context immutability, tenant-scoped readback, v3-to-v4 migration, legacy JSON compatibility, and persistence after database reopen.
-- Keep process-kill recovery, before/after-commit fault injection, and production transport/worker propagation as separate acceptance gates under #247.
+- PR #323's exact-head CI run [#50786860603](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/50786860603) passed the Web, Node.js, Python, and Go adapters against the additive v1.2.0 receipt suite. The `sdk-compatibility-report` artifact (#17430914586) binds 46 selected receipt/validation/compatibility cases per SDK, exact adapter/source blob SHAs, and tested runtime versions.
+- The same exact-head run passed the collector, protocol, browser, container/Compose, and network-resilience suites. Its `network-fault-lab` artifact (#17430634253) records deterministic latency, partition, peer-reset, packet-loss, and idempotent-recovery scenarios.
+- Main contains tenant-scoped receipt persistence/readback, additive v3-to-v4 migration, legacy JSON compatibility, and deterministic process termination before/after receipt commit with idempotent replay. PR #357 adds the real HTTP receipt readback-after-reopen integration case; exact-head CI is pending.
+- PR #357 also extends the generated compatibility report to bind the shared v1.2 transport matrix and all four transport adapter test blobs. Until that PR's exact-head CI passes, the older report must not be described as binding the transport suite.
+- Durable queue/worker restart recovery and idempotent worker replay remain separate acceptance gates under #247/#250/#252.
