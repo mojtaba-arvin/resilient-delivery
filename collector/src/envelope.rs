@@ -403,12 +403,7 @@ mod tests {
     #[test]
     fn rejects_a_provider_result_with_a_different_key_identity() {
         let key_pair = Ed25519KeyPair::from_seed_unchecked(&[6u8; 32]).unwrap();
-        let envelope = signed_envelope(
-            "tenant-a",
-            "requested-key",
-            &key_pair,
-            payload(),
-        );
+        let envelope = signed_envelope("tenant-a", "requested-key", &key_pair, payload());
         let provider = MislabelledKeyProvider(VerificationKey {
             key_id: "different-key".to_owned(),
             tenant_id: "tenant-a".to_owned(),
