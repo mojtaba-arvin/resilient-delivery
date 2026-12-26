@@ -93,4 +93,3 @@ test("live-base commit identity validator self-tests and trusted workflow checko
     /name: Check out trusted base-branch policy only[\s\S]{0,500}ref: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/,
   );
 });
-
