@@ -108,6 +108,8 @@ This document remains available for an operator who independently wants to rehea
 
 ## 11. Optional rehearsal completion checklist
 
+This checklist applies only when an operator voluntarily performs the additional external-host rehearsal. Unchecked optional items do not block repository acceptance or release readiness; the canonical gates are exact-SHA final-image CI for Stages 0/1/3 and exact-head container integration CI for Stage 2.
+
 - [ ] (Optional) The current-main image is published and pinned by digest for this operator rehearsal.
 - [ ] (Optional) Base images are digest-pinned; image lock, SBOM, and provenance are published and verified.
 - [ ] CI executes the exact final image and actual Stages 0/1/3 (this is the canonical repository acceptance gate, not an operator action).
@@ -115,5 +117,5 @@ This document remains available for an operator who independently wants to rehea
 - [ ] (Optional) A separate Linux host pulls and runs the exact published digest.
 - [ ] (Optional) Logs, exit status, receipts, manifest, and checksums are consistent.
 - [ ] (Optional) The rehearsal evidence archive and manifest are uploaded and verified.
-- [ ] Secrets and personal paths are absent from logs and evidence.
-- [ ] CI proof and external-host proof are reported as separate evidence classes.
+- [ ] (Optional rehearsal) Secrets and personal paths are absent from logs and evidence.
+- [ ] (When a rehearsal is performed) CI proof and external-host proof are reported as separate evidence classes.
