@@ -4,7 +4,7 @@ SDK implementation, cross-SDK conformance, and publication states are tracked se
 
 A privacy-first delivery SDK for applications that need reliable requests across explicitly configured origins.
 
-**Status: early development; local/self-hosted acceptance is in progress.** The repository includes a TypeScript Web SDK, bounded IndexedDB offline queue, Ed25519 policy verification and publisher, a Rust/Axum collector with transactional DuckDB storage, read-only metrics dashboard, benchmark and network-fault tooling, a Node.js SDK, and an optional OpenTelemetry Collector gateway. OTLP protobuf/gRPC is gateway-based, not native Rust collector support. A local/self-hosted release requires exact-SHA CI, reproducible workstation builds, Docker Compose smoke/recovery, tenant-isolation and backup/restore evidence, and a three-trial workstation benchmark. Internet-facing production deployment is a separate optional profile that additionally requires real DNS/TLS, independent backup storage, target-hardware capacity validation, runtime security review, and operational ownership.
+**Status: early development; local/self-hosted acceptance is in progress.** The repository includes a TypeScript Web SDK, bounded IndexedDB offline queue, Ed25519 policy verification and publisher, a Rust/Axum collector with transactional DuckDB storage, read-only metrics dashboard, benchmark and network-fault tooling, a Node.js SDK, and an optional OpenTelemetry Collector gateway. OTLP protobuf/gRPC is gateway-based, not native Rust collector support. A local/self-hosted release requires exact-SHA final-image CI, Docker Compose smoke/recovery, tenant-isolation and backup/restore evidence, and a three-trial benchmark. Protected-main exact-SHA final-image CI is the canonical evidence for Stages 0, 1, and 3; exact-head container integration CI covers Stage 2. Owner-workstation receipts are optional. Internet-facing production deployment is a separate optional profile that additionally requires real DNS/TLS, independent backup storage, target-hardware capacity validation, runtime security review, and operational ownership.
 
 ## Principles
 
@@ -44,7 +44,7 @@ The Axum service accepts versioned telemetry batches at `POST /v1/telemetry/batc
 
 **HTTP 202 is returned only after the complete batch commits in DuckDB.** The DuckDB file is the recovery source of truth. On graceful shutdown, the collector drains the queue and writes an fsynced Parquet snapshot using a temporary file and atomic rename. An abrupt stop can leave the Parquet snapshot stale, but committed DuckDB transactions are used for restart recovery. The protocol is at-least-once by default. When the client supplies `Idempotency-Key`, the collector stores the key and exact request-body digest in the same DuckDB transaction; replaying the same key and bytes returns 202 without a second insert, while reusing the key with different bytes returns 409. This deduplication is bounded by the configured retention window. Requests without the header can create duplicates after an ambiguous network outcome. See [collector/README.md](collector/README.md) for environment variables, delivery semantics, and operational boundaries.
 
-The default Compose stack also serves the read-only dashboard at `http://127.0.0.1:8081`; enter the bearer token in the page to view authenticated metrics through a same-origin proxy. The dashboard and collector ports bind to loopback only. The owner-workstation evidence rehearsal uses the digest-locked Linux runner described below (Stages 0, 1, and 3). The scripts in a clean checkout remain available for individual developer diagnostics; hosted CI and local Compose smoke results are not owner-hardware acceptance.
+The default Compose stack also serves the read-only dashboard at `http://127.0.0.1:8081`; enter the bearer token in the page to view authenticated metrics through a same-origin proxy. The dashboard and collector ports bind to loopback only. An optional owner-workstation rehearsal can use the digest-locked Linux runner described below (Stages 0, 1, and 3). The canonical repository acceptance evidence is the protected-main exact-SHA final-image CI run and its read-back manifest/checksums; Stage 2 uses exact-head container integration CI. Owner-workstation receipts are not required.
 
 ## Run locally with Docker Compose
 
@@ -92,9 +92,9 @@ docker compose down --volumes
 
 For ingestion examples, backup/restore, optional TLS ingress, and the one-process/one-volume/one-credential tenant boundary, see [collector operations](collector/README.md) and [Backup, Restore, and TLS Deployment](docs/backup-restore-tls.md). Do not expose port 8080 directly to a LAN or the internet; use the documented TLS/reverse-proxy profile and its operator prerequisites.
 
-## Linux workstation evidence runner
+## Optional Linux workstation rehearsal runner
 
-The owner-acceptance runner is a prebuilt Linux image in the private GHCR package. It is published from protected `main` with a digest, BuildKit SBOM, signed provenance, and a checksummed **draft image-lock release**. The image lock binds the exact source SHA, image digest, build run/attempt, and RustSec advisory database snapshot.
+The optional operator-rehearsal runner is a prebuilt Linux image in the private GHCR package. It is published from protected `main` with a digest, BuildKit SBOM, signed provenance, and a checksummed **draft image-lock release**. The image lock binds the exact source SHA, image digest, build run/attempt, and RustSec advisory database snapshot.
 
 **Use only the digest in `image.reference` from the image-lock file. Do not use `:latest`, `:sha-<commit>`, or another mutable tag.**
 
@@ -114,7 +114,7 @@ bash /tmp/workstation-readiness.sh "$IMAGE_REF"
 
 The host needs Linux (amd64 or arm64), Bash, curl, Docker Engine, and access to `/var/run/docker.sock`. It does not need a repository clone, Node, pnpm, Rust/Cargo, Git, GitHub CLI, Compose, or a host package manager. If `GH_TOKEN` is not set, the launcher prompts for it without echoing the value. Use a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`; these permissions allow the private GHCR pull, draft evidence release, and Issue #31 comment. Never put the token in command-line arguments, files, receipts, or shell tracing.
 
-The launcher verifies the digest-pinned image and its source/build labels, then executes Stages 0, 1, and 3. It uploads sanitized receipts and checksums to a uniquely tagged **draft evidence prerelease** and comments on Issue #31. This is owner-workstation evidence, not a product release or production deployment. The GitHub-hosted image preflight and final-image CI are engineering regression evidence only; they do not replace the owner run. The Docker socket grants control over the host Docker daemon, so run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
+The launcher verifies the digest-pinned image and its source/build labels, then executes Stages 0, 1, and 3. When an operator chooses to run this optional rehearsal, it uploads sanitized receipts and checksums to a uniquely tagged **draft evidence prerelease** and comments on Issue #31. This rehearsal is not a release prerequisite, product release, or production deployment. The canonical repository acceptance evidence is the protected-main exact-SHA final-image CI run with its verified artifact manifest, checksums, source SHA, and image digest; Stage 2 remains covered by exact-head container integration CI. The Docker socket grants control over the host Docker daemon, so run only the trusted project image. See [the zero-infrastructure runbook](docs/zero-infrastructure-release-path.md).
 
 
 ## Development
