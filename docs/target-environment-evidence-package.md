@@ -1,14 +1,26 @@
 # Target-environment evidence package — Issue #24
 
 **Repository:** `mojtaba-arvin/resilient-delivery`
-**Evidence record date:** 2026-12-13
-**Record status:** `BLOCKED — OWNER-HOST RECEIPTS AND GATEWAY PIN RECONCILIATION PENDING`
+**Evidence record date:** 2026-12-28
+**Record status:** `BLOCKED — EXTERNAL TARGET EVIDENCE E-01–E-07 NOT RECORDED`
 **Release status:** `EARLY DEVELOPMENT`
 **Decision:** `NOT APPROVED`
 **Decision owner:** Not recorded for a target deployment
 **Approval timestamp:** Not applicable
 
 This is the durable evidence index and execution protocol for one future target deployment. It deliberately records missing evidence as missing. It is not a production attestation, security certification, or authorization to provision infrastructure.
+
+## Current acceptance decision — 2026-12-28
+
+The maintainer decision recorded in [Issue #24](https://github.com/mojtaba-arvin/resilient-delivery/issues/24) on 2026-12-25 supersedes earlier owner-workstation acceptance requirements in this historical evidence record:
+
+- Protected-main exact-SHA final-image CI, with verified immutable image digest, signed provenance, SBOM/provenance descriptors, and read-back evidence manifest/checksums, is sufficient repository acceptance evidence for Stages 0, 1, and 3.
+- Exact-head container integration CI is the required repository evidence for Stage 2 tenant isolation and backup/restore.
+- Additional owner Linux workstation Stages 0/1/3 receipts are optional and are not a prerequisite for closing the repository acceptance gates.
+- The optional external-host runner and its receipts do not establish the separate external-production target gates E-01–E-07. Those remain blocked until an actual target, independent backup, security/ownership review, and rollback evidence are selected and verified.
+
+Earlier entries below that say owner-workstation receipts are required, that hosted CI cannot satisfy Stages 0/1/3, or that the old 2026-12-13 record status is current are historical snapshots superseded by this decision. Do not treat them as current acceptance criteria.
+
 
 ## 1. Candidate identity and provenance
 
