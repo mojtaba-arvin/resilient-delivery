@@ -12,34 +12,15 @@ Local acceptance and external production acceptance are separate tracks. Complet
 - Use disposable data for destructive smoke/recovery tests.
 - Do not expose the default loopback-only collector port directly to a LAN or the internet.
 
-## No-checkout Linux workstation runner
+## GitHub-hosted final-image acceptance runner
 
-The owner-workstation path uses a prebuilt Linux runner image in the private GHCR package. The protected-main workflow publishes the image by digest with BuildKit SBOM, signed provenance, and a checksummed **draft image-lock release**. The lock binds the exact source SHA, image digest, build run/attempt, and RustSec advisory database commit.
+The canonical acceptance evidence for Stages 0, 1, and 3 is the protected-main workflow `.github/workflows/workstation-runner-image.yml`. It builds the multi-architecture runner image from the exact protected-main SHA, publishes it by immutable digest, verifies signed GitHub provenance and BuildKit SBOM/provenance descriptors, and runs the full stages against that exact final image on a GitHub-hosted Linux runner.
 
-**Never run the mutable `:latest` or `:sha-<commit>` discovery aliases.** Use only the digest in `image.reference` from the verified lock.
+The workflow verifies the evidence manifest, checksums, exact source SHA, immutable image reference, execution mode, and completed stage list before creating the immutable image-lock assets. The runtime evidence artifact is named `workstation-final-image-ci-evidence-<source-sha>`. A successful exact-SHA run with its evidence artifact is sufficient for repository acceptance; **an additional owner Linux workstation run or receipt is not required**.
 
-1. Open GitHub Releases → Drafts and locate the matching `workstation-image-lock-*` release.
-2. Download `workstation-image-lock.json` and `workstation-image-lock.json.sha256`.
-3. Verify the lock asset before using it:
+The workflow is manually dispatched through Gateway GH-001 with a request ID, or automatically runs for relevant protected-main changes. It uses GitHub Actions' scoped `GITHUB_TOKEN`; it does not require an owner PAT, a repository clone on the owner machine, or local toolchain installation.
 
-```bash
-sha256sum -c workstation-image-lock.json.sha256
-```
-
-4. Read `source.sha` and `image.reference` from the verified JSON. On the designated Linux host, fetch the launcher from that exact source commit and run the digest-pinned image:
-
-```bash
-export SOURCE_SHA='FULL_40_CHARACTER_SOURCE_SHA_FROM_LOCK'
-export IMAGE_REF='ghcr.io/mojtaba-arvin/resilient-delivery-workstation@sha256:IMAGE_DIGEST_FROM_LOCK'
-export WORKSTATION_EXPECTED_SOURCE_COMMIT="$SOURCE_SHA"
-curl -fsSL "https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/$SOURCE_SHA/scripts/workstation-readiness.sh" \
-  -o /tmp/workstation-readiness.sh
-bash /tmp/workstation-readiness.sh "$IMAGE_REF"
-```
-
-The host needs Linux (amd64 or arm64), Bash, curl, Docker Engine, and access to `/var/run/docker.sock`. It does not need a repository clone, Node, pnpm, Rust/Cargo, Git, GitHub CLI, Compose, or a host package manager. If `GH_TOKEN` is not set, the launcher prompts for it without echoing the value. Use a classic GitHub PAT with `public_repo` (or `repo`) and `read:packages`; these permissions allow the private GHCR pull, draft evidence release, and Issue #31 comment. Never put the token in command-line arguments, files, receipts, or shell tracing.
-
-The launcher verifies the digest-pinned image and its source/build labels, then executes Stages 0, 1, and 3. It uploads sanitized receipts and checksums to a uniquely tagged **draft evidence prerelease** and comments on Issue #31. It never publishes a stable product release. The GitHub-hosted image preflight and final-image CI are engineering regression evidence only; they do not replace the owner-workstation run. The Docker socket grants control over the host Docker daemon; run only the trusted project image.
+The no-checkout launcher remains available as an optional operator rehearsal. It is not a release gate and its private-package convenience image is not required for the local Docker Compose product path. The Docker socket grants control over the host Docker daemon; run only the trusted project image.
 
 ## Stage 0 — Reproducible source baseline
 
@@ -51,7 +32,7 @@ node scripts/workstation-baseline.mjs --run --output=workstation-baseline.json
 
 This runs pnpm install/typecheck/tests/build, Rust fmt/Clippy/tests/release build, and a local Docker image build. The JSON receipt records the source SHA, OS/architecture, toolchain versions, command exit codes/durations, and local image ID. It does not retain raw shell output or credentials.
 
-**Exit evidence:** successful receipt tied to the exact candidate SHA, with a clean worktree and all commands passing. A local image ID is not a registry digest.
+**Exit evidence:** the exact-SHA protected-main final-image CI evidence manifest reports Stage 0 complete and binds the source SHA and immutable runner image digest. The local image ID is not a registry digest.
 
 ## Stage 1 — Local Compose deployment and crash recovery
 
@@ -66,7 +47,7 @@ The smoke script builds and starts a uniquely named disposable Compose project, 
 
 Keep the JSON receipt; do not capture shell tracing or environment dumps. The test token is ephemeral and must not be added to Git.
 
-**Exit evidence:** JSON result reports passed and lists all checks; candidate SHA and local image ID are recorded alongside it.
+**Exit evidence:** the exact-SHA protected-main final-image CI evidence reports Stage 1 complete and includes the Compose smoke and abrupt-stop recovery checks.
 
 ## Stage 2 — Tenant isolation and backup/restore
 
@@ -112,7 +93,7 @@ The benchmark requires authenticated metrics, the container resource source, and
 
 Interpret only HTTP 202 as committed throughput. Report 409, 429, 503, and transport failures separately. Record host hardware, OS/kernel, candidate SHA, local image ID, rate limits, warm-up, concurrency, request count and duration. Run at least three trials. These are workstation engineering measurements, not production capacity or an SLO.
 
-**Exit evidence:** raw JSON for three or more trials and a short interpretation with environment limitations.
+**Exit evidence:** the exact-SHA protected-main final-image CI evidence reports Stage 3 complete and retains the benchmark JSON and environment metadata. Hosted-runner measurements are engineering regression evidence, not target-hardware capacity or an SLO.
 
 ## Stage 4 — Runbook and local release review
 
@@ -125,7 +106,7 @@ Review and execute the relevant sections of:
 
 Confirm installation, configuration, secret generation, persistent storage, backup/restore, token rotation, retention, upgrade compatibility, resource limits, logs/privacy, optional TLS ingress, rollback, troubleshooting, and uninstall/cleanup are understandable to a new operator.
 
-**Exit evidence:** completed local stages 0–3, exact-head required CI green, all runbooks reviewed, and a scoped local/self-hosted release decision. A local approval is not an external production approval.
+**Exit evidence:** exact-SHA protected-main final-image CI passes Stages 0, 1, and 3; container integration CI passes Stage 2; exact-head required CI is green; and all runbooks are reviewed. Optional operator rehearsals do not gate repository completion. A local approval is not an external production approval.
 
 ## Optional Stage 5 — External production deployment
 

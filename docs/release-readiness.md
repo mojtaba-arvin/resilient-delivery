@@ -32,21 +32,24 @@ The current repository remains early development until the local/self-hosted tra
 - [ ] Container/Compose, tenant-isolation, backup/restore, abrupt-stop recovery, and network-resilience regression jobs pass.
 - [ ] Review exact job logs and artifacts; retain run links and the image ID/digest associated with the candidate SHA. For a version-tag candidate, verify the SBOM and signed GitHub artifact attestation against the exact OCI digest, tag source SHA/ref, and release workflow identity; retain the attestation URL in the release manifest.
 
-### 2. Reproducible workstation baseline
+### 2. Exact-SHA final-image CI acceptance
 
-- [ ] Run the no-checkout workstation launcher from a Linux host with Bash, curl, Docker Engine, and an exported classic `GH_TOKEN` (`public_repo` or `repo`, plus `read:packages`): `bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/mojtaba-arvin/resilient-delivery/main/scripts/workstation-readiness.sh | bash'`.
-- [ ] The runner image carries the exact source SHA and preinstalled Node/pnpm, Rust/Cargo, audit, Docker CLI/Compose, and locked dependency caches; the host installs no language toolchains and does not clone or mount the repository.
-- [ ] Review `workstation-baseline.json`; it records OS/architecture, tool versions, source SHA, command exit codes/durations, and local collector image ID. The runner also produces the Compose-smoke and three-trial benchmark receipts.
-- [ ] Keep the local image identifier distinct from a registry digest; do not claim an immutable published image from a local image ID. GitHub-hosted preflight receipts are not owner-workstation evidence.
+- [ ] Run `.github/workflows/workstation-runner-image.yml` on protected `main` through Gateway GH-001 or its relevant protected-main push trigger.
+- [ ] Verify the image is published by immutable digest and its signed GitHub provenance, BuildKit SBOM, and provenance descriptors all pass verification against the exact source SHA and workflow identity.
+- [ ] Verify the exact-digest runtime job completes Stages 0, 1, and 3 on the GitHub-hosted Linux runner.
+- [ ] Read back the `workstation-final-image-ci-evidence-<source-sha>` artifact and verify its manifest, checksums, source SHA, image digest, execution mode, and completed stage list.
+- [ ] Retain the workflow run URL, artifact reference, image digest, and lock/checksum release assets when the publication workflow completes.
 
-**GHCR package visibility gate — Issue #265:** The `resilient-delivery-workstation` image is scoped to the personal account. GitHub documents no REST or GraphQL mutation for changing a personal-account package's visibility; the supported operation is the package settings UI (**Package settings → Danger Zone → Change visibility → Public**). GitHub warns that Public cannot be reversed to Private. The owner authorization is recorded in #265. No PAT was used, repository visibility was not changed, and the package must not be called public until an anonymous `docker pull` succeeds and the digest is recorded.
+A successful exact-SHA final-image CI run is the repository's acceptance evidence for Stages 0, 1, and 3. **Owner-workstation receipts are optional and are not a release prerequisite.** Hosted-runner performance measurements are engineering baselines only; they do not establish capacity on an unrelated target machine.
+
+**GHCR package visibility — optional tooling only:** The no-checkout runner image is a convenience tool. Its package visibility does not gate the local/self-hosted product path or the protected workflow's own CI execution. Do not claim anonymous access unless an unauthenticated digest pull is verified. No PAT, repository secret, or broader permission is required for the CI acceptance path.
 
 ### 3. Local Docker Compose operation and recovery
 
 - [ ] From a clean checkout, build and start the documented Compose service without a cloud account or paid dependency.
 - [ ] Confirm health/readiness, loopback-only host binding, authenticated ingestion and metrics, commit-before-202, replay (202), conflict (409), and persistent volume behavior.
 - [ ] Confirm the loopback-only dashboard page and same-origin authenticated `/metrics` proxy work without permissive CORS.
-- [ ] Review the `workstation-compose-smoke.json` receipt produced by the no-checkout runner; it verifies graceful restart and SIGKILL abrupt-stop recovery against the same disposable container and volume.
+- [ ] Review the exact-SHA final-image CI Stage 1 evidence; it verifies graceful restart and SIGKILL abrupt-stop recovery against the same disposable container and volume.
 - [ ] Verify graceful restart and SIGKILL abrupt-stop recovery against the same disposable container and volume.
 - [ ] Verify secrets are generated locally, not committed, printed, or included in receipts.
 
@@ -55,7 +58,7 @@ The current repository remains early development until the local/self-hosted tra
 The supported tenant boundary is one collector process, one bearer credential, and one DuckDB volume per tenant. Shared-process multi-tenant storage is not supported.
 
 - [ ] Review passing container CI evidence for two independent processes, distinct volumes and credentials, bidirectional cross-credential rejection, separate committed observations, and fail-closed multi-token startup.
-- [ ] On the workstation, repeat isolation when practical using disposable data and distinct test-only credentials; retain sanitized evidence.
+- [ ] Use the exact-SHA container integration CI as the required tenant-isolation and backup/restore regression evidence. A local repeat with disposable data and distinct test-only credentials is optional.
 - [ ] Stop the collector cleanly before taking a DuckDB backup; never copy a live database.
 - [ ] Verify the backup SHA-256 sidecar and restore into a fresh disposable volume/path as UID/GID `10001:10001`.
 - [ ] Verify readiness, expected observations, idempotency replay (202), and conflicting payload (409) after restore.
@@ -63,8 +66,8 @@ The supported tenant boundary is one collector process, one bearer credential, a
 
 ### 5. Workstation performance baseline
 
-- [ ] Run at least three benchmark trials against a dedicated test collector.
-- [ ] Retain raw JSON and record hardware, OS/kernel, source SHA, image identifier, rate-limit settings, request count, concurrency, warm-up, duration, and database growth.
+- [ ] Review the three-trial benchmark receipt produced by exact-SHA final-image CI against a dedicated test collector.
+- [ ] Retain the CI raw JSON and record runner OS/architecture, source SHA, immutable runner image digest, rate-limit settings, request count, concurrency, warm-up, duration, and database growth.
 - [ ] Interpret only HTTP 202 as committed throughput; report 409/429/503 and transport errors separately.
 - [ ] Capture p50/p95/p99, committed events/sec, CPU, memory, queue pressure/rejections, and database growth.
 - [ ] Label the results as workstation engineering measurements, not universal capacity or an SLO.

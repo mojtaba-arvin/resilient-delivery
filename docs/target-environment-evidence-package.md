@@ -1,8 +1,8 @@
 # Target-environment evidence package — Issue #24
 
 **Repository:** `mojtaba-arvin/resilient-delivery`
-**Evidence record date:** 2026-12-13
-**Record status:** `BLOCKED — OWNER-HOST RECEIPTS AND GATEWAY PIN RECONCILIATION PENDING`
+**Evidence record date:** 2026-12-28
+**Record status:** `BLOCKED — EXTERNAL TARGET EVIDENCE E-01–E-07 NOT RECORDED`
 **Release status:** `EARLY DEVELOPMENT`
 **Decision:** `NOT APPROVED`
 **Decision owner:** Not recorded for a target deployment
@@ -10,19 +10,31 @@
 
 This is the durable evidence index and execution protocol for one future target deployment. It deliberately records missing evidence as missing. It is not a production attestation, security certification, or authorization to provision infrastructure.
 
+## Current acceptance decision — 2026-12-28
+
+The maintainer decision recorded in [Issue #24](https://github.com/mojtaba-arvin/resilient-delivery/issues/24) on 2026-12-25 supersedes earlier owner-workstation acceptance requirements in this historical evidence record:
+
+- Protected-main exact-SHA final-image CI, with verified immutable image digest, signed provenance, SBOM/provenance descriptors, and read-back evidence manifest/checksums, is sufficient repository acceptance evidence for Stages 0, 1, and 3.
+- Exact-head container integration CI is the required repository evidence for Stage 2 tenant isolation and backup/restore.
+- Additional owner Linux workstation Stages 0/1/3 receipts are optional and are not a prerequisite for closing the repository acceptance gates.
+- The optional external-host runner and its receipts do not establish the separate external-production target gates E-01–E-07. Those remain blocked until an actual target, independent backup, security/ownership review, and rollback evidence are selected and verified.
+
+Earlier entries below that say owner-workstation receipts are required, that hosted CI cannot satisfy Stages 0/1/3, or that the old 2026-12-13 record status is current are historical snapshots superseded by this decision. Do not treat them as current acceptance criteria.
+
+
 ## 1. Candidate identity and provenance
 
 | Field | Current record |
 |---|---|
 | Repository | `mojtaba-arvin/resilient-delivery` |
-| Latest repository `main` inspected | `3e3fe95327afe262381e4795280cc69c08d2bcc4` |
-| Latest main URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/3e3fe95327afe262381e4795280cc69c08d2bcc4 |
+| Latest repository `main` inspected | `9b24aad17831adbed3c7cb45c736aeb1ee344ad4` |
+| Latest main URL | https://github.com/mojtaba-arvin/resilient-delivery/commit/9b24aad17831adbed3c7cb45c736aeb1ee344ad4 |
 | Last full-product CI | NOT VERIFIED on current `main`. The previous full selected baseline [#49147624906](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49147624906) is tied to `494928aa...`, not current main. Exact-current-main CI [#49736896788](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49736896788) passed its documentation-only validation and required-check aggregation; product-specific suites were scope-skipped. |
-| Current-main follow-up CI | PASS — [CI run #49736896788](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49736896788) passed on exact `main` SHA `3e3fe95327afe262381e4795280cc69c08d2bcc4`; its documentation-only validation and required-check aggregation passed. This does not constitute a full-product regression run. |
-| Latest-main workflow validation | PASS — [workflow syntax run #49736896775](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49736896775) passed on exact current `main` SHA `3e3fe95327afe262381e4795280cc69c08d2bcc4`. |
+| Current-main follow-up CI | PARTIAL — [Gateway-correlated run #52245485805](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/52245485805) passed on exact `main` SHA `9b24aad17831adbed3c7cb45c736aeb1ee344ad4`; its pull-request baseline and required-check aggregation passed, while product-specific suites were scope-skipped. This does not constitute a full-product regression run. |
+| Latest-main workflow validation | NOT VERIFIED on current `main` SHA `9b24aad17831adbed3c7cb45c736aeb1ee344ad4`; the prior workflow-syntax run #49736896775 is historical evidence for `3e3fe95327afe262381e4795280cc69c08d2bcc4` only. |
 | CI completion | Exact-main CI and workflow syntax checks passed on `3e3fe953...`; product-specific suites were scope-skipped because the merge was documentation-only. This remains repository/policy evidence only, not a full-product regression or target deployment receipt, and does not close E-01–E-07. |
 | Collector image digest | NOT RECORDED — no collector release candidate image has been published. |
-| Workstation runner image digest and lock | IN PROGRESS — [run #49727531931](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49727531931) is validating the final image against older source `fd18cabe4e162e53fbc673dc38ca1aea9f1ef991`; image publication, signed provenance, provenance verification, and OCI SBOM/provenance descriptors passed, while exact-digest Stages 0/1/3 remain in progress. Current-main run [#49737901137](https://github.com/mojtaba-arvin/resilient-delivery/actions/runs/49737901137) is correlated to `3e3fe95327afe262381e4795280cc69c08d2bcc4` and initially pending behind the older serialized workflow. No terminal runtime evidence, immutable lock/checksum, or draft lock release is claimed. |
+| Workstation runner image digest and lock | NOT VERIFIED for current `main` SHA `9b24aad17831adbed3c7cb45c736aeb1ee344ad4`. Runs #49727531931 and #49737901137 are historical attempts tied to older source SHAs; no current-main final-image evidence artifact, immutable lock, or checksum is claimed. |
 | Target deployment identity | NOT SELECTED |
 | Configuration revision | NOT RECORDED |
 | Release tag / Stable release | NOT CREATED — no stable tag/release; candidate `v0.1.0-rc.1` is also absent pending Gateway pin/qualification reconciliation tracked in [Issue #164](https://github.com/mojtaba-arvin/resilient-delivery/issues/164). |

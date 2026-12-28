@@ -1,4 +1,4 @@
-# Linux Workstation Runner — Prebuilt Image External-Host Acceptance Plan
+# Optional Linux Workstation Runner — Operator Rehearsal Plan
 
 ## 1. Experiment identity
 
@@ -10,12 +10,14 @@
 - Acceptance owner: repository maintainer/operator
 - Canonical method: `.agents/skills/prebuilt-image-external-acceptance/SKILL.md`
 
-## 2. Why an external host is required
+## 2. Optional operator rehearsal — not a release gate
 
-- CI can establish source-test results, image build success, embedded toolchain presence, bounded launcher startup, Compose configuration validity, and repeatable regression behavior.
-- A separate Linux host must establish that the published image can be pulled by digest and run through the host's real Docker Engine, socket permissions, kernel, filesystem, network path, and registry/GitHub authentication context.
-- GitHub-hosted CI is not the owner's external-host evidence and cannot close the owner-workstation acceptance gates.
-- This acceptance does not establish public production readiness, internet ingress, independent off-host disaster recovery, a production SLO, or universal Linux distribution compatibility.
+The 2026-12-25 maintainer decision recorded in [Issue #24](https://github.com/mojtaba-arvin/resilient-delivery/issues/24) makes protected-main exact-SHA final-image CI the canonical repository evidence for Stages 0, 1, and 3. Exact-head container integration CI covers Stage 2. Additional owner-workstation runs and receipts are optional and are not required to close the repository acceptance gates.
+
+This document remains available for an operator who independently wants to rehearse the published image on a separate Linux host. Such a rehearsal can reveal host-specific Docker Engine, socket-permission, kernel, filesystem, network, or registry-authentication issues; it is supplementary and does not replace the canonical CI evidence.
+
+- CI must execute the exact final image and the actual Stages 0/1/3; a source-only test or bounded toolchain-presence check is insufficient.
+- A separate-host rehearsal does not establish public production readiness, internet ingress, independent off-host disaster recovery, a production SLO, or universal Linux distribution compatibility.
 
 ## 3. Host contract
 
@@ -92,26 +94,28 @@
 | SBOM/provenance | Published image | Yes | Artifacts identify the exact image digest and source SHA |
 | Hosted no-checkout preflight | Yes | Yes | Supplemental only; never labeled owner-host acceptance |
 
-## 10. External-host acceptance record
+## 10. Optional operator-rehearsal record
 
 - Host identity label: pending operator run; use a non-sensitive label.
 - OS/kernel/architecture: pending.
 - Docker Engine version: pending.
 - Image digest actually run: pending next accepted image publication.
 - Start/end UTC: pending.
-- Experiment status: incomplete until the external Linux run and evidence upload are verified.
+- Experiment status: optional; record incomplete if this additional operator rehearsal is not performed. Its absence does not block repository acceptance.
 - Evidence Release/asset: pending.
 - Manifest/checksum verification: pending.
 - Remaining limitations: no macOS/Docker Desktop support; no public-production or independent off-host disaster-recovery claim.
 
-## 11. Completion gate
+## 11. Optional rehearsal completion checklist
 
-- [ ] The current-main image is published and pinned by digest.
-- [ ] Base images are digest-pinned; image lock, SBOM, and provenance are published and verified.
-- [ ] CI executes the exact final image and actual Stages 0/1/3.
-- [ ] The launcher rejects mutable tags and validates Linux host/platform prerequisites.
-- [ ] The external Linux host pulls and runs the exact published digest.
-- [ ] Logs, exit status, receipts, manifest, and checksums are consistent.
-- [ ] Evidence archive and manifest are uploaded and verified.
-- [ ] Secrets and personal paths are absent from logs and evidence.
-- [ ] CI proof and external-host proof are reported as separate evidence classes.
+This checklist applies only when an operator voluntarily performs the additional external-host rehearsal. Unchecked optional items do not block repository acceptance or release readiness; the canonical gates are exact-SHA final-image CI for Stages 0/1/3 and exact-head container integration CI for Stage 2.
+
+- [ ] (Optional) The current-main image is published and pinned by digest for this operator rehearsal.
+- [ ] (Optional) Base images are digest-pinned; image lock, SBOM, and provenance are published and verified.
+- [ ] CI executes the exact final image and actual Stages 0/1/3 (this is the canonical repository acceptance gate, not an operator action).
+- [ ] (Optional) The launcher rejects mutable tags and validates Linux host/platform prerequisites.
+- [ ] (Optional) A separate Linux host pulls and runs the exact published digest.
+- [ ] (Optional) Logs, exit status, receipts, manifest, and checksums are consistent.
+- [ ] (Optional) The rehearsal evidence archive and manifest are uploaded and verified.
+- [ ] (Optional rehearsal) Secrets and personal paths are absent from logs and evidence.
+- [ ] (When a rehearsal is performed) CI proof and external-host proof are reported as separate evidence classes.
