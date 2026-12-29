@@ -624,6 +624,9 @@ async fn ingest_signed(
     let metrics = state.metrics_for(&tenant_id);
     metrics.requests_total.fetch_add(1, Ordering::Relaxed);
     let Some(key_provider) = state.signing_key_provider.as_ref() else {
+        metrics
+            .key_provider_errors_total
+            .fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::SigningUnavailable.response());
     };
     let envelope: SignedEnvelope = match serde_json::from_slice(&body) {
@@ -1146,6 +1149,34 @@ mod tests {
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
             .body(Body::from(body))
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn signed_ingestion_fails_closed_when_provider_is_missing() {
+        let credentials = vec![TenantCredential {
+            tenant_id: "tenant-a".to_owned(),
+            token: "test-secret".to_owned(),
+        }];
+        let (app, _queue) =
+            router_with_tenant_credentials_and_limits_and_connection_and_signing(
+                &credentials,
+                4,
+                10.0,
+                10.0,
+                None,
+                None,
+                false,
+            );
+        let request = Request::builder()
+            .method("POST")
+            .uri("/v1/telemetry/signed-batches")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .body(Body::from("{}"))
+            .unwrap();
+
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
     #[tokio::test]
