@@ -170,7 +170,10 @@ impl LocalEd25519KeyProvider {
                 key_id: config.key_id.clone(),
                 tenant_id: config.tenant_id,
                 algorithm: SignatureAlgorithm::Ed25519,
-                public_key: pair.public_key().as_ref().try_into()
+                public_key: pair
+                    .public_key()
+                    .as_ref()
+                    .try_into()
                     .map_err(|_| KeyringError::InvalidPublicKey)?,
                 revoked: config.revoked,
             };
@@ -372,9 +375,7 @@ impl SignedEnvelope {
         let algorithm = SignatureAlgorithm::Ed25519;
         let canonical = canonical_signing_bytes(tenant_id, key_id, algorithm, &payload)?;
         let signed = key_provider.sign(tenant_id, key_id, algorithm, &canonical)?;
-        if signed.key_id != key_id
-            || signed.tenant_id != tenant_id
-            || signed.algorithm != algorithm
+        if signed.key_id != key_id || signed.tenant_id != tenant_id || signed.algorithm != algorithm
         {
             return Err(EnvelopeError::KeyProviderMismatch);
         }
@@ -531,7 +532,10 @@ fn valid_identifier(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ring::{rand::{SecureRandom, SystemRandom}, signature::{Ed25519KeyPair, KeyPair}};
+    use ring::{
+        rand::{SecureRandom, SystemRandom},
+        signature::{Ed25519KeyPair, KeyPair},
+    };
 
     fn random_seed() -> [u8; 32] {
         let mut seed = [0u8; 32];
@@ -612,13 +616,8 @@ mod tests {
         assert!(!format!("{local_config:?}").contains(&format!("{seed:?}")));
         let provider = LocalEd25519KeyProvider::from_seed_configs(vec![local_config]).unwrap();
 
-        let envelope = SignedEnvelope::sign(
-            "tenant-a",
-            "local-dev-key",
-            payload(),
-            &provider,
-        )
-        .unwrap();
+        let envelope =
+            SignedEnvelope::sign("tenant-a", "local-dev-key", payload(), &provider).unwrap();
         let verified = envelope.verify("tenant-a", &provider).unwrap();
 
         assert_eq!(verified.payload, envelope.payload);
@@ -628,30 +627,26 @@ mod tests {
 
     #[test]
     fn local_provider_rejects_inactive_and_revoked_signing_keys() {
-        let inactive = LocalEd25519KeyProvider::from_seed_configs(vec![
-            LocalSigningKeyConfig {
-                key_id: "inactive".to_owned(),
-                tenant_id: "tenant-a".to_owned(),
-                seed: random_seed(),
-                active: false,
-                revoked: false,
-            },
-        ])
+        let inactive = LocalEd25519KeyProvider::from_seed_configs(vec![LocalSigningKeyConfig {
+            key_id: "inactive".to_owned(),
+            tenant_id: "tenant-a".to_owned(),
+            seed: random_seed(),
+            active: false,
+            revoked: false,
+        }])
         .unwrap();
         assert!(matches!(
             SignedEnvelope::sign("tenant-a", "inactive", payload(), &inactive),
             Err(EnvelopeError::KeyProviderMisconfigured)
         ));
 
-        let revoked = LocalEd25519KeyProvider::from_seed_configs(vec![
-            LocalSigningKeyConfig {
-                key_id: "revoked".to_owned(),
-                tenant_id: "tenant-a".to_owned(),
-                seed: random_seed(),
-                active: false,
-                revoked: true,
-            },
-        ])
+        let revoked = LocalEd25519KeyProvider::from_seed_configs(vec![LocalSigningKeyConfig {
+            key_id: "revoked".to_owned(),
+            tenant_id: "tenant-a".to_owned(),
+            seed: random_seed(),
+            active: false,
+            revoked: true,
+        }])
         .unwrap();
         assert!(matches!(
             SignedEnvelope::sign("tenant-a", "revoked", payload(), &revoked),
