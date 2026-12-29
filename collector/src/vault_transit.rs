@@ -1,6 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fmt,
+    io::Read,
     time::Duration,
 };
 
@@ -305,7 +306,9 @@ impl SigningKeyProvider for VaultTransitKeyProvider {
 
 fn read_json(body: &mut ureq::Body) -> Result<Value, EnvelopeError> {
     let mut text = String::new();
-    body.read_to_string(&mut text)
+    let mut reader = body.as_reader().take((MAX_VAULT_RESPONSE_BYTES + 1) as u64);
+    reader
+        .read_to_string(&mut text)
         .map_err(|_| EnvelopeError::KeyProviderUnavailable)?;
     if text.len() > MAX_VAULT_RESPONSE_BYTES {
         return Err(EnvelopeError::KeyProviderUnavailable);
@@ -356,7 +359,7 @@ fn validate_base_url(value: &str) -> Result<String, KeyringError> {
 }
 
 fn valid_path_segment(value: &str) -> bool {
-    valid_identifier(value)
+    value != "." && value != ".." && valid_identifier(value)
 }
 
 fn valid_identifier(value: &str) -> bool {
