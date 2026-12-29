@@ -142,3 +142,55 @@ fn shared_storage_collector_accepts_same_tenant_rotation_overlap() {
     );
     fs::remove_dir_all(directory).expect("remove isolated test directory");
 }
+
+#[test]
+fn required_vault_signing_provider_fails_startup_when_unavailable() {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock before Unix epoch")
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "resilient-delivery-vault-startup-{}-{nonce}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&directory).expect("create isolated test directory");
+    let database = directory.join("collector.duckdb");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_resilient-delivery-collector"))
+        .env(
+            "COLLECTOR_TENANT_CREDENTIALS",
+            r#"[{"tenant_id":"tenant-a","token":"tenant-a-token-with-at-least-32-bytes"}]"#,
+        )
+        .env("COLLECTOR_SIGNING_KEY_PROVIDER", "vault_transit")
+        .env("COLLECTOR_VAULT_TRANSIT_CONFIG", r#"{"schemaVersion":1,"mount":"transit","keys":[{"keyId":"tenant-a-v1","tenantId":"tenant-a","keyName":"tenant-a-delivery-v1","keyVersion":1,"active":true,"revoked":false}]}"#)
+        .env("COLLECTOR_REQUIRE_SIGNED_ENVELOPES", "true")
+        .env("VAULT_ADDR", "http://127.0.0.1:1")
+        .env("VAULT_TOKEN", "vault-test-token")
+        .env_remove("COLLECTOR_BEARER_TOKEN")
+        .env_remove("COLLECTOR_TENANT_TOKENS")
+        .env_remove("COLLECTOR_SIGNING_KEYS")
+        .env("COLLECTOR_BIND", "127.0.0.1:0")
+        .env("COLLECTOR_DATABASE_PATH", &database)
+        .output()
+        .expect("run collector with unavailable Vault");
+
+    assert!(
+        !output.status.success(),
+        "collector unexpectedly started without its required Vault key"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("KeyProviderUnavailable"),
+        "startup failure should identify provider unavailability"
+    );
+    assert!(
+        !stderr.contains("vault-test-token"),
+        "startup errors must not expose the Vault token"
+    );
+    assert!(
+        !database.exists(),
+        "collector opened storage before validating the required Vault key"
+    );
+    fs::remove_dir_all(directory).expect("remove isolated test directory");
+}
+
