@@ -32,6 +32,6 @@ Introduce provider contract v1 while keeping the signed-envelope v1 wire format 
 
 ## Consequences
 
-The collector can use Vault as a remote verifier without receiving producer private keys or public-key bytes. The local provider preserves reproducible development/testing. Provider errors are separately observable through `key_provider_errors_total`; unavailable or misconfigured providers fail closed with HTTP 503.
+The collector can use Vault as a remote verifier without receiving producer private keys or public-key bytes. The adapter reads the Vault token once at process startup; auth renewal and live token reload are intentionally outside contract v1, so deployments must roll the collector before token expiry. The local provider preserves reproducible development/testing. Provider errors are separately observable through `key_provider_errors_total`; unavailable or misconfigured providers fail closed with HTTP 503.
 
 This decision does not claim that a production Vault cluster or HSM has been deployed. Live Vault policy, TLS, backup, disaster-recovery, and operational acceptance remain deployment evidence.
