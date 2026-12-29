@@ -23,10 +23,14 @@ use tokio::sync::{mpsc, oneshot};
 pub mod envelope;
 pub mod receipt;
 pub mod storage;
+pub mod vault_transit;
 pub use envelope::{
-    canonical_signing_bytes, EnvelopeError, KeyringError, SignatureAlgorithm, SignedEnvelope,
-    SigningKeyConfig, StaticKeyring, VerificationKey, VerificationKeyProvider, VerifiedEnvelope,
+    canonical_signing_bytes, EnvelopeError, KeyringError, LocalEd25519KeyProvider,
+    LocalSigningKeyConfig, ProviderSignature, SignatureAlgorithm, SignedEnvelope,
+    SigningKeyConfig, SigningKeyProvider, StaticKeyring, VerificationKey,
+    VerificationKeyProvider, VerifiedEnvelope,
 };
+pub use vault_transit::{VaultTransitKeyConfig, VaultTransitKeyProvider};
 pub use receipt::{
     parse_trace_context, validate_correlation_id, FailureCategory, OperationReceipt, ReceiptError,
     ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome, TraceContext,
@@ -153,6 +157,7 @@ struct CollectorMetrics {
     events_committed_total: AtomicU64,
     batches_deduplicated_total: AtomicU64,
     auth_failures_total: AtomicU64,
+    key_provider_errors_total: AtomicU64,
     invalid_batches_total: AtomicU64,
     rate_limited_total: AtomicU64,
     queue_rejected_total: AtomicU64,
@@ -168,6 +173,7 @@ pub struct MetricsSnapshot {
     pub events_committed_total: u64,
     pub batches_deduplicated_total: u64,
     pub auth_failures_total: u64,
+    pub key_provider_errors_total: u64,
     pub invalid_batches_total: u64,
     pub rate_limited_total: u64,
     pub queue_rejected_total: u64,
@@ -233,6 +239,7 @@ impl AppState {
             batches_deduplicated_total: load(&metrics.batches_deduplicated_total),
             // Failed credentials cannot be attributed to a tenant safely.
             auth_failures_total: 0,
+            key_provider_errors_total: load(&metrics.key_provider_errors_total),
             invalid_batches_total: load(&metrics.invalid_batches_total),
             rate_limited_total: load(&metrics.rate_limited_total),
             queue_rejected_total: load(&metrics.queue_rejected_total),
@@ -625,9 +632,21 @@ async fn ingest_signed(
             return Err(ApiError::BadRequest.response());
         }
     };
-    let verified = match envelope.verify(&tenant_id, key_provider.as_ref()) {
-        Ok(verified) => verified,
-        Err(_) => {
+    let provider = Arc::clone(key_provider);
+    let verification_tenant = tenant_id.clone();
+    let verification = tokio::task::spawn_blocking(move || {
+        envelope.verify(&verification_tenant, provider.as_ref())
+    })
+    .await;
+    let verified = match verification {
+        Ok(Ok(verified)) => verified,
+        Ok(Err(EnvelopeError::KeyProviderUnavailable | EnvelopeError::KeyProviderMisconfigured | EnvelopeError::KeyProviderMismatch)) | Err(_) => {
+            metrics
+                .key_provider_errors_total
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::SigningUnavailable.response());
+        }
+        Ok(Err(_)) => {
             state
                 .metrics
                 .auth_failures_total
