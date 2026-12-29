@@ -202,11 +202,8 @@ def get_pr_commits(base_url, pr, pr_number, token, fetch_json=get_json):
         if not isinstance(comparison, dict):
             raise RuntimeError("GitHub returned an invalid commit comparison")
         returned_base = (comparison.get("base_commit") or {}).get("sha")
-        returned_head = (comparison.get("head_commit") or {}).get("sha")
         if returned_base != base_sha:
             raise RuntimeError("GitHub comparison omitted or changed the base SHA; refusing to pass")
-        if returned_head != head_sha:
-            raise RuntimeError("GitHub comparison omitted or changed the exact PR head SHA; refusing to pass")
         batch = comparison.get("commits")
         total = comparison.get("total_commits")
         if not isinstance(batch, list) or not isinstance(total, int):
@@ -447,6 +444,9 @@ def self_test():
     # A bot-authored commit already on main must not be reclassified as PR work.
     human_pr_commit = item("External Human", "x@example.org", "human", "User")
     human_pr_commit["sha"] = "head-sha"
+    # Compare Commits has no separate head field; the last commits[] item is the exact head.
+    # Model a valid merge commit with both the feature and base parents.
+    human_pr_commit["parents"] = [{"sha": "feature-parent-sha"}, {"sha": "base-sha"}]
     bot_pr_commit = item(
         "mojtaba-repository-automation[bot]",
         "365439602+mojtaba-repository-automation[bot]@users.noreply.github.com",
@@ -481,7 +481,6 @@ def self_test():
 
     base_only_comparison = {
         "base_commit": {"sha": "base-sha"},
-        "head_commit": {"sha": "head-sha"},
         "total_commits": 1,
         "commits": [human_pr_commit],
     }
@@ -506,7 +505,6 @@ def self_test():
     fork_human_pr_commit["sha"] = "fork-head-sha"
     fork_comparison = {
         "base_commit": {"sha": "base-sha"},
-        "head_commit": {"sha": "fork-head-sha"},
         "total_commits": 1,
         "commits": [fork_human_pr_commit],
     }
@@ -523,7 +521,6 @@ def self_test():
 
     pr_bot_comparison = {
         "base_commit": {"sha": "base-sha"},
-        "head_commit": {"sha": "head-sha"},
         "total_commits": 2,
         "commits": [human_pr_commit, bot_pr_commit],
     }
@@ -544,7 +541,6 @@ def self_test():
             "token",
             comparison_fetch({
                 "base_commit": {"sha": "base-sha"},
-                "head_commit": {"sha": "head-sha"},
                 "total_commits": 2,
                 "commits": [human_pr_commit],
             }),
@@ -554,6 +550,8 @@ def self_test():
     else:
         raise AssertionError("incomplete compare pagination unexpectedly passed")
 
+    wrong_final_commit = dict(human_pr_commit)
+    wrong_final_commit["sha"] = "different-head"
     try:
         get_pr_commits(
             "https://api.github.com/repos/owner/repo",
@@ -562,15 +560,14 @@ def self_test():
             "token",
             comparison_fetch({
                 "base_commit": {"sha": "base-sha"},
-                "head_commit": {"sha": "different-head"},
                 "total_commits": 1,
-                "commits": [human_pr_commit],
+                "commits": [wrong_final_commit],
             }),
         )
     except RuntimeError as error:
         assert "exact PR head SHA" in str(error)
     else:
-        raise AssertionError("mismatched compare head metadata unexpectedly passed")
+        raise AssertionError("mismatched final compare commit unexpectedly passed")
 
     try:
         get_pr_commits(
