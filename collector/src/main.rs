@@ -3,7 +3,7 @@ use resilient_delivery_collector::{
     prune_retention_for_tenant,
     router_with_tenant_credentials_and_limits_and_connection_and_signing, CommitError,
     IdempotencyConflict, SigningKeyConfig, StaticKeyring, TenantCredential,
-    VaultTransitKeyConfig, VaultTransitKeyProvider, VerificationKeyProvider,
+    VaultTransitKeyProvider, VaultTransitProviderConfig, VerificationKeyProvider,
     DEFAULT_QUEUE_CAPACITY,
 };
 use std::{
@@ -134,19 +134,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 .map_err(|_| "VAULT_ADDR is required for the Vault Transit provider")?;
             let vault_token = env::var("VAULT_TOKEN")
                 .map_err(|_| "VAULT_TOKEN is required for the Vault Transit provider")?;
-            let vault_mount =
-                env::var("COLLECTOR_VAULT_TRANSIT_MOUNT").unwrap_or_else(|_| "transit".to_owned());
-            let vault_keys_json = env::var("COLLECTOR_VAULT_TRANSIT_KEYS")
-                .map_err(|_| "COLLECTOR_VAULT_TRANSIT_KEYS is required for the Vault Transit provider")?;
-            let vault_keys: Vec<VaultTransitKeyConfig> =
-                serde_json::from_str(&vault_keys_json).map_err(|_| {
-                    "COLLECTOR_VAULT_TRANSIT_KEYS must be a JSON array of keyId, tenantId, keyName, keyVersion, active, and revoked records"
+            let vault_config_json = env::var("COLLECTOR_VAULT_TRANSIT_CONFIG")
+                .map_err(|_| "COLLECTOR_VAULT_TRANSIT_CONFIG is required for the Vault Transit provider")?;
+            let vault_config: VaultTransitProviderConfig =
+                serde_json::from_str(&vault_config_json).map_err(|_| {
+                    "COLLECTOR_VAULT_TRANSIT_CONFIG must be a versioned JSON object with schemaVersion, mount, and keys"
                 })?;
             let provider = VaultTransitKeyProvider::new(
                 vault_address,
-                vault_mount,
                 vault_token,
-                vault_keys,
+                vault_config,
             )?;
             let has_active = if require_signed_envelopes {
                 provider.has_active_key_for_tenant(&tenant_id)?
