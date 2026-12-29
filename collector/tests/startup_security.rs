@@ -162,7 +162,10 @@ fn required_vault_signing_provider_fails_startup_when_unavailable() {
             r#"[{"tenant_id":"tenant-a","token":"tenant-a-token-with-at-least-32-bytes"}]"#,
         )
         .env("COLLECTOR_SIGNING_KEY_PROVIDER", "vault_transit")
-        .env("COLLECTOR_VAULT_TRANSIT_CONFIG", r#"{"schemaVersion":1,"mount":"transit","keys":[{"keyId":"tenant-a-v1","tenantId":"tenant-a","keyName":"tenant-a-delivery-v1","keyVersion":1,"active":true,"revoked":false}]}"#)
+        .env(
+            "COLLECTOR_VAULT_TRANSIT_CONFIG",
+            r#"{"schemaVersion":1,"mount":"transit","keys":[{"keyId":"tenant-a-v1","tenantId":"tenant-a","keyName":"tenant-a-delivery-v1","keyVersion":1,"active":true,"revoked":false}]}"#,
+        )
         .env("COLLECTOR_REQUIRE_SIGNED_ENVELOPES", "true")
         .env("VAULT_ADDR", "http://127.0.0.1:1")
         .env("VAULT_TOKEN", "vault-test-token")
