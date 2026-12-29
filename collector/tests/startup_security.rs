@@ -196,4 +196,3 @@ fn required_vault_signing_provider_fails_startup_when_unavailable() {
     );
     fs::remove_dir_all(directory).expect("remove isolated test directory");
 }
-
