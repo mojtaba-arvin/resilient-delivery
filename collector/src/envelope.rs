@@ -620,10 +620,10 @@ mod tests {
             },
         ])
         .unwrap();
-        assert_eq!(
+        assert!(matches!(
             SignedEnvelope::sign("tenant-a", "inactive", payload(), &inactive),
             Err(EnvelopeError::KeyProviderMisconfigured)
-        );
+        ));
 
         let revoked = LocalEd25519KeyProvider::from_seed_configs(vec![
             LocalSigningKeyConfig {
@@ -635,10 +635,10 @@ mod tests {
             },
         ])
         .unwrap();
-        assert_eq!(
+        assert!(matches!(
             SignedEnvelope::sign("tenant-a", "revoked", payload(), &revoked),
             Err(EnvelopeError::RevokedKey)
-        );
+        ));
     }
 
     #[test]
