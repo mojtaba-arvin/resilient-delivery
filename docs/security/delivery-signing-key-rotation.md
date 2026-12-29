@@ -28,7 +28,7 @@ Example configuration (contains identifiers only, no secrets):
     {
       "keyId": "tenant-a-delivery-v1",
       "tenantId": "tenant-a",
-      "keyName": "tenant-a-delivery",
+      "keyName": "tenant-a-delivery-v1",
       "keyVersion": 1,
       "active": false,
       "revoked": false
@@ -36,8 +36,8 @@ Example configuration (contains identifiers only, no secrets):
     {
       "keyId": "tenant-a-delivery-v2",
       "tenantId": "tenant-a",
-      "keyName": "tenant-a-delivery",
-      "keyVersion": 2,
+      "keyName": "tenant-a-delivery-v2",
+      "keyVersion": 1,
       "active": true,
       "revoked": false
     }
