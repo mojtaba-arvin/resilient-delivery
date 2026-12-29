@@ -411,7 +411,15 @@ mod tests {
     ) -> (String, JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        let handle = thread::spawn(move || {
+        (format!("http://{address}"), serve_mock_vault(listener, state, expected_requests))
+    }
+
+    fn serve_mock_vault(
+        listener: TcpListener,
+        state: Arc<Mutex<MockVaultState>>,
+        expected_requests: usize,
+    ) -> JoinHandle<()> {
+        thread::spawn(move || {
             for _ in 0..expected_requests {
                 let (mut stream, _) = listener.accept().unwrap();
                 stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
@@ -476,8 +484,7 @@ mod tests {
                 };
                 write_response(&mut stream, if response["errors"].is_null() { 200 } else { 404 }, response);
             }
-        });
-        (format!("http://{address}"), handle)
+        })
     }
 
     fn read_request(stream: &mut TcpStream) -> (String, String) {
@@ -681,6 +688,109 @@ mod tests {
             Err(EnvelopeError::KeyProviderUnavailable)
         );
         assert!(!format!("{provider:?}").contains("test-token"));
+    }
+
+    #[test]
+    fn vault_transit_rejects_unknown_and_revoked_keys_without_network_access() {
+        let provider = VaultTransitKeyProvider::new(
+            "http://127.0.0.1:1",
+            "test-token",
+            VaultTransitProviderConfig {
+                schema_version: 1,
+                mount: "transit".to_owned(),
+                keys: vec![VaultTransitKeyConfig {
+                    revoked: true,
+                    ..key_config("revoked-key", 1, false)
+                }],
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            provider.verify(
+                "tenant-a",
+                "unknown-key",
+                SignatureAlgorithm::Ed25519,
+                b"message",
+                &[0u8; 64],
+            ),
+            Err(EnvelopeError::UnknownKey)
+        );
+        assert_eq!(
+            provider.verify(
+                "tenant-a",
+                "revoked-key",
+                SignatureAlgorithm::Ed25519,
+                b"message",
+                &[0u8; 64],
+            ),
+            Err(EnvelopeError::RevokedKey)
+        );
+    }
+
+    #[test]
+    fn vault_transit_rejects_unknown_configuration_versions() {
+        assert!(matches!(
+            VaultTransitKeyProvider::new(
+                "http://127.0.0.1:1",
+                "test-token",
+                VaultTransitProviderConfig {
+                    schema_version: 2,
+                    mount: "transit".to_owned(),
+                    keys: vec![key_config("key-v1", 1, true)],
+                },
+            ),
+            Err(KeyringError::InvalidVaultConfig)
+        ));
+    }
+
+    #[test]
+    fn vault_transit_provider_recovers_after_a_temporary_outage() {
+        let pair = Arc::new(test_key_pair());
+        let state = Arc::new(Mutex::new(MockVaultState {
+            keys: HashMap::from([(1, pair.clone())]),
+            min_decryption_version: 1,
+            min_encryption_version: 1,
+        }));
+        let reserved = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = reserved.local_addr().unwrap();
+        drop(reserved);
+
+        let provider = VaultTransitKeyProvider::new(
+            format!("http://{address}"),
+            "test-token",
+            VaultTransitProviderConfig {
+                schema_version: 1,
+                mount: "transit".to_owned(),
+                keys: vec![key_config("vault-key-v1", 1, true)],
+            },
+        )
+        .unwrap();
+        let payload = payload();
+        let canonical = crate::canonical_signing_bytes(
+            "tenant-a",
+            "vault-key-v1",
+            SignatureAlgorithm::Ed25519,
+            &payload,
+        )
+        .unwrap();
+        let envelope = crate::SignedEnvelope {
+            schema_version: 1,
+            key_id: "vault-key-v1".to_owned(),
+            algorithm: "Ed25519".to_owned(),
+            payload,
+            signature: URL_SAFE_NO_PAD.encode(pair.sign(&canonical).as_ref()),
+        };
+
+        assert_eq!(
+            envelope.verify("tenant-a", &provider),
+            Err(EnvelopeError::KeyProviderUnavailable)
+        );
+
+        let listener = TcpListener::bind(address).unwrap();
+        let server = serve_mock_vault(listener, state, 2);
+        assert!(envelope.verify("tenant-a", &provider).is_ok());
+        server.join().unwrap();
     }
 
     #[test]
