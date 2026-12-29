@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use ring::signature::{UnparsedPublicKey, ED25519};
+use ring::signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519};
 use serde::{Deserialize, Serialize};
 
 use crate::{Outcome, TelemetryBatch};
@@ -24,7 +25,7 @@ impl SignatureAlgorithm {
         }
     }
 
-    fn envelope_name(self) -> &'static str {
+    pub(crate) fn envelope_name(self) -> &'static str {
         match self {
             Self::Ed25519 => "Ed25519",
         }
@@ -58,8 +59,174 @@ pub struct VerificationKey {
     pub revoked: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderSignature {
+    pub key_id: String,
+    pub tenant_id: String,
+    pub algorithm: SignatureAlgorithm,
+    pub signature: Vec<u8>,
+}
+
+pub trait SigningKeyProvider: Send + Sync {
+    fn sign(
+        &self,
+        tenant_id: &str,
+        key_id: &str,
+        algorithm: SignatureAlgorithm,
+        message: &[u8],
+    ) -> Result<ProviderSignature, EnvelopeError>;
+}
+
 pub trait VerificationKeyProvider: Send + Sync {
+    /// Providers backed by an external KMS may keep public-key material inside
+    /// the provider and override verify() instead of returning a local key.
     fn resolve(&self, key_id: &str) -> Option<VerificationKey>;
+
+    fn verify(
+        &self,
+        tenant_id: &str,
+        key_id: &str,
+        algorithm: SignatureAlgorithm,
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<(), EnvelopeError> {
+        let key = self.resolve(key_id).ok_or(EnvelopeError::UnknownKey)?;
+        if key.key_id != key_id {
+            return Err(EnvelopeError::UnknownKey);
+        }
+        if key.revoked {
+            return Err(EnvelopeError::RevokedKey);
+        }
+        if key.tenant_id != tenant_id {
+            return Err(EnvelopeError::TenantMismatch);
+        }
+        if key.algorithm != algorithm {
+            return Err(EnvelopeError::UnsupportedAlgorithm);
+        }
+        UnparsedPublicKey::new(&ED25519, &key.public_key)
+            .verify(message, signature)
+            .map_err(|_| EnvelopeError::InvalidSignature)
+    }
+}
+
+pub struct LocalSigningKeyConfig {
+    pub key_id: String,
+    pub tenant_id: String,
+    /// Deterministic seed for tests/local development. Production keys should
+    /// be supplied by an external provider, never committed to source control.
+    pub seed: [u8; 32],
+    pub active: bool,
+    pub revoked: bool,
+}
+
+impl fmt::Debug for LocalSigningKeyConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("LocalSigningKeyConfig")
+            .field("key_id", &self.key_id)
+            .field("tenant_id", &self.tenant_id)
+            .field("seed", &"[REDACTED]")
+            .field("active", &self.active)
+            .field("revoked", &self.revoked)
+            .finish()
+    }
+}
+
+struct LocalSigningKey {
+    pair: Arc<Ed25519KeyPair>,
+    verification: VerificationKey,
+    active: bool,
+}
+
+pub struct LocalEd25519KeyProvider {
+    keys: HashMap<String, LocalSigningKey>,
+}
+
+impl fmt::Debug for LocalEd25519KeyProvider {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("LocalEd25519KeyProvider")
+            .field("key_count", &self.keys.len())
+            .finish()
+    }
+}
+
+impl LocalEd25519KeyProvider {
+    pub fn from_seed_configs(configs: Vec<LocalSigningKeyConfig>) -> Result<Self, KeyringError> {
+        let mut keys = HashMap::with_capacity(configs.len());
+        for config in configs {
+            if !valid_identifier(&config.key_id) {
+                return Err(KeyringError::InvalidKeyId);
+            }
+            if !valid_identifier(&config.tenant_id) {
+                return Err(KeyringError::InvalidTenantId);
+            }
+            if config.active && config.revoked {
+                return Err(KeyringError::InvalidVaultConfig);
+            }
+            let pair = Ed25519KeyPair::from_seed_unchecked(&config.seed)
+                .map_err(|_| KeyringError::InvalidPrivateKey)?;
+            let verification = VerificationKey {
+                key_id: config.key_id.clone(),
+                tenant_id: config.tenant_id,
+                algorithm: SignatureAlgorithm::Ed25519,
+                public_key: pair.public_key().as_ref().try_into()
+                    .map_err(|_| KeyringError::InvalidPublicKey)?,
+                revoked: config.revoked,
+            };
+            let key = LocalSigningKey {
+                pair: Arc::new(pair),
+                verification,
+                active: config.active,
+            };
+            if keys.insert(config.key_id, key).is_some() {
+                return Err(KeyringError::DuplicateKeyId);
+            }
+        }
+        Ok(Self { keys })
+    }
+
+    pub fn has_active_key_for_tenant(&self, tenant_id: &str) -> bool {
+        self.keys.values().any(|key| {
+            key.active && !key.verification.revoked && key.verification.tenant_id == tenant_id
+        })
+    }
+}
+
+impl VerificationKeyProvider for LocalEd25519KeyProvider {
+    fn resolve(&self, key_id: &str) -> Option<VerificationKey> {
+        self.keys.get(key_id).map(|key| key.verification.clone())
+    }
+}
+
+impl SigningKeyProvider for LocalEd25519KeyProvider {
+    fn sign(
+        &self,
+        tenant_id: &str,
+        key_id: &str,
+        algorithm: SignatureAlgorithm,
+        message: &[u8],
+    ) -> Result<ProviderSignature, EnvelopeError> {
+        let key = self.keys.get(key_id).ok_or(EnvelopeError::UnknownKey)?;
+        if key.verification.revoked {
+            return Err(EnvelopeError::RevokedKey);
+        }
+        if key.verification.tenant_id != tenant_id {
+            return Err(EnvelopeError::TenantMismatch);
+        }
+        if key.verification.algorithm != algorithm {
+            return Err(EnvelopeError::UnsupportedAlgorithm);
+        }
+        if !key.active {
+            return Err(EnvelopeError::KeyProviderMisconfigured);
+        }
+        Ok(ProviderSignature {
+            key_id: key_id.to_owned(),
+            tenant_id: tenant_id.to_owned(),
+            algorithm,
+            signature: key.pair.sign(message).as_ref().to_vec(),
+        })
+    }
 }
 
 #[derive(Debug, Default)]
@@ -129,6 +296,8 @@ pub enum KeyringError {
     InvalidTenantId,
     UnsupportedAlgorithm,
     InvalidPublicKey,
+    InvalidPrivateKey,
+    InvalidVaultConfig,
     DuplicateKeyId,
 }
 
@@ -151,7 +320,18 @@ pub enum EnvelopeError {
     InvalidSignatureEncoding,
     InvalidSignature,
     InvalidCanonicalPayload,
+    KeyProviderUnavailable,
+    KeyProviderMisconfigured,
+    KeyProviderMismatch,
 }
+
+impl fmt::Display for EnvelopeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{self:?}")
+    }
+}
+
+impl std::error::Error for EnvelopeError {}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -174,6 +354,39 @@ pub struct VerifiedEnvelope {
 }
 
 impl SignedEnvelope {
+    pub fn sign(
+        tenant_id: &str,
+        key_id: &str,
+        payload: TelemetryBatch,
+        key_provider: &dyn SigningKeyProvider,
+    ) -> Result<Self, EnvelopeError> {
+        if !valid_identifier(tenant_id) {
+            return Err(EnvelopeError::InvalidCanonicalPayload);
+        }
+        if !valid_identifier(key_id) {
+            return Err(EnvelopeError::InvalidKeyId);
+        }
+        let algorithm = SignatureAlgorithm::Ed25519;
+        let canonical = canonical_signing_bytes(tenant_id, key_id, algorithm, &payload)?;
+        let signed = key_provider.sign(tenant_id, key_id, algorithm, &canonical)?;
+        if signed.key_id != key_id
+            || signed.tenant_id != tenant_id
+            || signed.algorithm != algorithm
+        {
+            return Err(EnvelopeError::KeyProviderMismatch);
+        }
+        if signed.signature.len() != 64 {
+            return Err(EnvelopeError::InvalidSignatureEncoding);
+        }
+        Ok(Self {
+            schema_version: ENVELOPE_SCHEMA_VERSION,
+            key_id: key_id.to_owned(),
+            algorithm: algorithm.envelope_name().to_owned(),
+            payload,
+            signature: URL_SAFE_NO_PAD.encode(signed.signature),
+        })
+    }
+
     pub fn verify(
         &self,
         tenant_id: &str,
@@ -189,24 +402,6 @@ impl SignedEnvelope {
             return Err(EnvelopeError::InvalidKeyId);
         }
 
-        let key = key_provider
-            .resolve(&self.key_id)
-            .ok_or(EnvelopeError::UnknownKey)?;
-        // A provider must return the exact requested key identity. Do not rely
-        // on provider-side lookup correctness when external providers are added.
-        if key.key_id != self.key_id {
-            return Err(EnvelopeError::UnknownKey);
-        }
-        if key.revoked {
-            return Err(EnvelopeError::RevokedKey);
-        }
-        if key.tenant_id != tenant_id {
-            return Err(EnvelopeError::TenantMismatch);
-        }
-        if key.algorithm.envelope_name() != self.algorithm {
-            return Err(EnvelopeError::UnsupportedAlgorithm);
-        }
-
         let signature = URL_SAFE_NO_PAD
             .decode(self.signature.as_bytes())
             .map_err(|_| EnvelopeError::InvalidSignatureEncoding)?;
@@ -214,16 +409,21 @@ impl SignedEnvelope {
             return Err(EnvelopeError::InvalidSignatureEncoding);
         }
 
+        let algorithm = SignatureAlgorithm::Ed25519;
         let canonical_payload = canonical_payload_bytes(&self.payload)?;
         let canonical_bytes = canonical_signing_bytes_with_payload(
             tenant_id,
             &self.key_id,
-            key.algorithm,
+            algorithm,
             &canonical_payload,
         )?;
-        UnparsedPublicKey::new(&ED25519, &key.public_key)
-            .verify(&canonical_bytes, &signature)
-            .map_err(|_| EnvelopeError::InvalidSignature)?;
+        key_provider.verify(
+            tenant_id,
+            &self.key_id,
+            algorithm,
+            &canonical_bytes,
+            &signature,
+        )?;
 
         let mut payload_identity_bytes =
             Vec::with_capacity(PAYLOAD_IDENTITY_DOMAIN.len() + canonical_payload.len());
@@ -379,6 +579,66 @@ mod tests {
         fn resolve(&self, _key_id: &str) -> Option<VerificationKey> {
             Some(self.0.clone())
         }
+    }
+
+    #[test]
+    fn local_provider_signs_and_verifies_without_external_credentials() {
+        let provider = LocalEd25519KeyProvider::from_seed_configs(vec![
+            LocalSigningKeyConfig {
+                key_id: "local-dev-key".to_owned(),
+                tenant_id: "tenant-a".to_owned(),
+                seed: [42u8; 32],
+                active: true,
+                revoked: false,
+            },
+        ])
+        .unwrap();
+
+        let envelope = SignedEnvelope::sign(
+            "tenant-a",
+            "local-dev-key",
+            payload(),
+            &provider,
+        )
+        .unwrap();
+        let verified = envelope.verify("tenant-a", &provider).unwrap();
+
+        assert_eq!(verified.payload, envelope.payload);
+        assert!(provider.has_active_key_for_tenant("tenant-a"));
+        assert!(!format!("{provider:?}").contains("42"));
+    }
+
+    #[test]
+    fn local_provider_rejects_inactive_and_revoked_signing_keys() {
+        let inactive = LocalEd25519KeyProvider::from_seed_configs(vec![
+            LocalSigningKeyConfig {
+                key_id: "inactive".to_owned(),
+                tenant_id: "tenant-a".to_owned(),
+                seed: [43u8; 32],
+                active: false,
+                revoked: false,
+            },
+        ])
+        .unwrap();
+        assert_eq!(
+            SignedEnvelope::sign("tenant-a", "inactive", payload(), &inactive),
+            Err(EnvelopeError::KeyProviderMisconfigured)
+        );
+
+        let revoked = LocalEd25519KeyProvider::from_seed_configs(vec![
+            LocalSigningKeyConfig {
+                key_id: "revoked".to_owned(),
+                tenant_id: "tenant-a".to_owned(),
+                seed: [44u8; 32],
+                active: false,
+                revoked: true,
+            },
+        ])
+        .unwrap();
+        assert_eq!(
+            SignedEnvelope::sign("tenant-a", "revoked", payload(), &revoked),
+            Err(EnvelopeError::RevokedKey)
+        );
     }
 
     #[test]
