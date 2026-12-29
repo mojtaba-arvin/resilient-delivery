@@ -643,11 +643,26 @@ async fn ingest_signed(
     .await;
     let verified = match verification {
         Ok(Ok(verified)) => verified,
-        Ok(Err(EnvelopeError::KeyProviderUnavailable | EnvelopeError::KeyProviderMisconfigured | EnvelopeError::KeyProviderMismatch)) | Err(_) => {
+        Ok(Err(
+            EnvelopeError::KeyProviderUnavailable
+            | EnvelopeError::KeyProviderMisconfigured
+            | EnvelopeError::KeyProviderMismatch,
+        )) | Err(_) => {
             metrics
                 .key_provider_errors_total
                 .fetch_add(1, Ordering::Relaxed);
             return Err(ApiError::SigningUnavailable.response());
+        }
+        Ok(Err(
+            EnvelopeError::InvalidSchemaVersion
+            | EnvelopeError::UnsupportedAlgorithm
+            | EnvelopeError::InvalidKeyId
+            | EnvelopeError::InvalidCanonicalPayload,
+        )) => {
+            metrics
+                .invalid_batches_total
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::BadRequest.response());
         }
         Ok(Err(_)) => {
             state
