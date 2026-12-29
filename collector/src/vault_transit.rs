@@ -166,7 +166,7 @@ impl VaultTransitKeyProvider {
         if data.get("type").and_then(Value::as_str) != Some("ed25519")
             || data.get("supports_signing").and_then(Value::as_bool) != Some(true)
         {
-            return Err(EnvelopeError::UnsupportedAlgorithm);
+            return Err(EnvelopeError::KeyProviderMisconfigured);
         }
 
         let versions = data
