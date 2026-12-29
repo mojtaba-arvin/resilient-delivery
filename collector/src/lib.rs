@@ -30,7 +30,10 @@ pub use envelope::{
     SigningKeyConfig, SigningKeyProvider, StaticKeyring, VerificationKey,
     VerificationKeyProvider, VerifiedEnvelope,
 };
-pub use vault_transit::{VaultTransitKeyConfig, VaultTransitKeyProvider};
+pub use vault_transit::{
+    VaultTransitKeyConfig, VaultTransitKeyProvider, VaultTransitProviderConfig,
+    KEY_PROVIDER_CONTRACT_VERSION,
+};
 pub use receipt::{
     parse_trace_context, validate_correlation_id, FailureCategory, OperationReceipt, ReceiptError,
     ReceiptFailure, ReceiptStatus, ReceiptUpdateOutcome, TraceContext,
