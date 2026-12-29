@@ -29,7 +29,7 @@
     "keys": {
       "type": "array",
       "minItems": 1,
-      "description": "Key IDs are unique. At most one non-revoked active key is allowed per tenant. Inactive, non-revoked entries remain valid for rotation overlap.",
+      "description": "Key IDs are unique. A Transit key name is tenant-scoped and cannot be shared across tenants. At most one non-revoked active key is allowed per tenant. Inactive, non-revoked entries remain valid for rotation overlap.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -76,7 +76,25 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "allOf": [
+          {
+            "not": {
+              "properties": {
+                "active": {
+                  "const": true
+                },
+                "revoked": {
+                  "const": true
+                }
+              },
+              "required": [
+                "active",
+                "revoked"
+              ]
+            }
+          }
+        ]
       }
     }
   }
