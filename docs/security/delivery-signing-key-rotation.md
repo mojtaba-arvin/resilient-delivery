@@ -6,6 +6,33 @@
 - The collector receives a short-lived/least-privilege Vault token at runtime through `VAULT_TOKEN`; inject it from the deployment secret manager. Never place the token in source control, Compose files, container layers, telemetry, database records, metrics, or logs.
 - The collector's Vault policy needs `read` on the named `transit/keys/<key-name>` metadata path and `update` on `transit/verify/<key-name>`. It does not need `transit/sign` or Vault administration permissions.
 - A producer signer needs `update` on the named `transit/sign/<key-name>` path. Do not share a broad administrator token between the collector and producers.
+
+Example least-privilege collector policy (repeat the two paths for each key name retained during overlap):
+
+```hcl
+path "transit/keys/tenant-a-delivery-v1" {
+  capabilities = ["read"]
+}
+path "transit/verify/tenant-a-delivery-v1" {
+  capabilities = ["update"]
+}
+path "transit/keys/tenant-a-delivery-v2" {
+  capabilities = ["read"]
+}
+path "transit/verify/tenant-a-delivery-v2" {
+  capabilities = ["update"]
+}
+```
+
+Example producer policy for the active generation only:
+
+```hcl
+path "transit/sign/tenant-a-delivery-v2" {
+  capabilities = ["update"]
+}
+```
+
+The local dev-server root token below is only a disposable local test credential; never use it in a deployed environment.
 - The adapter disables redirects and environment proxies, uses a five-second request timeout, limits response bodies, and requires HTTPS except for loopback development.
 - The local `LocalEd25519KeyProvider` accepts a seed in memory and is for tests/local development only. It is not a production key store. Its Debug representation redacts seed material.
 
