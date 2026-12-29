@@ -384,7 +384,7 @@ fn valid_identifier(value: &str) -> bool {
 mod tests {
     use super::*;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use ring::signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519};
+    use ring::{rand::{SecureRandom, SystemRandom}, signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519}};
     use serde_json::json;
     use std::{
         io::{Read, Write},
@@ -392,6 +392,12 @@ mod tests {
         sync::{Arc, Mutex},
         thread::{self, JoinHandle},
     };
+
+    fn test_key_pair() -> Ed25519KeyPair {
+        let mut seed = [0u8; 32];
+        SystemRandom::new().fill(&mut seed).unwrap();
+        Ed25519KeyPair::from_seed_unchecked(&seed).unwrap()
+    }
 
     struct MockVaultState {
         keys: HashMap<u32, Arc<Ed25519KeyPair>>,
@@ -548,7 +554,7 @@ mod tests {
 
     #[test]
     fn vault_transit_signs_and_verifies_without_external_credentials() {
-        let pair = Arc::new(Ed25519KeyPair::from_seed_unchecked(&[51u8; 32]).unwrap());
+        let pair = Arc::new(test_key_pair());
         let state = Arc::new(Mutex::new(MockVaultState {
             keys: HashMap::from([(1, pair)]),
             min_decryption_version: 1,
@@ -582,8 +588,8 @@ mod tests {
 
     #[test]
     fn vault_transit_supports_rotation_overlap_and_minimum_version_revocation() {
-        let old_pair = Arc::new(Ed25519KeyPair::from_seed_unchecked(&[52u8; 32]).unwrap());
-        let new_pair = Arc::new(Ed25519KeyPair::from_seed_unchecked(&[53u8; 32]).unwrap());
+        let old_pair = Arc::new(test_key_pair());
+        let new_pair = Arc::new(test_key_pair());
         let state = Arc::new(Mutex::new(MockVaultState {
             keys: HashMap::from([(1, old_pair.clone()), (2, new_pair)]),
             min_decryption_version: 1,
