@@ -831,9 +831,9 @@ mod tests {
     fn vault_transit_provider_recovers_after_a_temporary_outage() {
         let pair = Arc::new(test_key_pair());
         let state = Arc::new(Mutex::new(MockVaultState {
-            keys: HashMap::from([(1, pair.clone())]),
-            min_decryption_version: 1,
-            min_encryption_version: 1,
+            keys: HashMap::from([(("delivery-key".to_owned(), 1), pair.clone())]),
+            min_decryption_versions: HashMap::new(),
+            min_encryption_versions: HashMap::new(),
         }));
         let reserved = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = reserved.local_addr().unwrap();
