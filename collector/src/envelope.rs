@@ -528,7 +528,7 @@ mod tests {
     use ring::{rand::{SecureRandom, SystemRandom}, signature::{Ed25519KeyPair, KeyPair}};
 
     fn random_seed() -> [u8; 32] {
-        let mut seed = random_seed();
+        let mut seed = [0u8; 32];
         SystemRandom::new().fill(&mut seed).unwrap();
         seed
     }
