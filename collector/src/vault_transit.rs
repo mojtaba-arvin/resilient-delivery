@@ -19,6 +19,17 @@ const MAX_VAULT_RESPONSE_BYTES: usize = 64 * 1024;
 
 pub const KEY_PROVIDER_CONTRACT_VERSION: u8 = 1;
 
+fn metadata_version(data: &Value, field: &str) -> Result<u32, EnvelopeError> {
+    match data.get(field) {
+        None | Some(Value::Null) => Ok(0),
+        Some(Value::Number(value)) => value
+            .as_u64()
+            .and_then(|version| u32::try_from(version).ok())
+            .ok_or(EnvelopeError::KeyProviderUnavailable),
+        Some(_) => Err(EnvelopeError::KeyProviderUnavailable),
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VaultTransitProviderConfig {
@@ -176,19 +187,13 @@ impl VaultTransitKeyProvider {
             return Err(EnvelopeError::KeyProviderMisconfigured);
         }
 
-        let minimum_verification_version = data
-            .get("min_decryption_version")
-            .and_then(Value::as_u64)
-            .unwrap_or_default() as u32;
+        let minimum_verification_version = metadata_version(&data, "min_decryption_version")?;
         if minimum_verification_version > key.key_version {
             return Err(EnvelopeError::RevokedKey);
         }
 
         if for_signing {
-            let minimum_signing_version = data
-                .get("min_encryption_version")
-                .and_then(Value::as_u64)
-                .unwrap_or_default() as u32;
+            let minimum_signing_version = metadata_version(&data, "min_encryption_version")?;
             if minimum_signing_version > key.key_version {
                 return Err(EnvelopeError::RevokedKey);
             }
@@ -445,7 +450,7 @@ mod tests {
                     let versions = state
                         .keys
                         .keys()
-                        .filter(|(name, _)| name == key_name)
+                        .filter(|(name, _)| name.as_str() == key_name)
                         .map(|(_, version)| (version.to_string(), json!(1_765_000_000u64)))
                         .collect::<serde_json::Map<String, Value>>();
                     json!({
@@ -586,6 +591,23 @@ mod tests {
                 status: Some(200),
             }],
         }
+    }
+
+    #[test]
+    fn vault_metadata_version_fields_fail_closed_when_malformed_or_overflowed() {
+        let malformed = json!({"min_decryption_version": "1"});
+        assert_eq!(
+            metadata_version(&malformed, "min_decryption_version"),
+            Err(EnvelopeError::KeyProviderUnavailable)
+        );
+
+        let overflowed = json!({"min_encryption_version": u64::MAX});
+        assert_eq!(
+            metadata_version(&overflowed, "min_encryption_version"),
+            Err(EnvelopeError::KeyProviderUnavailable)
+        );
+
+        assert_eq!(metadata_version(&json!({}), "min_decryption_version"), Ok(0));
     }
 
     #[test]
