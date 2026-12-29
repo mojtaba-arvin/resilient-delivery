@@ -607,7 +607,10 @@ mod tests {
             Err(EnvelopeError::KeyProviderUnavailable)
         );
 
-        assert_eq!(metadata_version(&json!({}), "min_decryption_version"), Ok(0));
+        assert_eq!(
+            metadata_version(&json!({}), "min_decryption_version"),
+            Ok(0)
+        );
     }
 
     #[test]
