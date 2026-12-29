@@ -594,16 +594,17 @@ mod tests {
 
     #[test]
     fn local_provider_signs_and_verifies_without_external_credentials() {
-        let provider = LocalEd25519KeyProvider::from_seed_configs(vec![
-            LocalSigningKeyConfig {
-                key_id: "local-dev-key".to_owned(),
-                tenant_id: "tenant-a".to_owned(),
-                seed: random_seed(),
-                active: true,
-                revoked: false,
-            },
-        ])
-        .unwrap();
+        let seed = random_seed();
+        let local_config = LocalSigningKeyConfig {
+            key_id: "local-dev-key".to_owned(),
+            tenant_id: "tenant-a".to_owned(),
+            seed,
+            active: true,
+            revoked: false,
+        };
+        assert!(format!("{local_config:?}").contains("[REDACTED]"));
+        assert!(!format!("{local_config:?}").contains(&format!("{seed:?}")));
+        let provider = LocalEd25519KeyProvider::from_seed_configs(vec![local_config]).unwrap();
 
         let envelope = SignedEnvelope::sign(
             "tenant-a",
