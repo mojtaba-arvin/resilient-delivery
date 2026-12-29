@@ -26,7 +26,7 @@ A provider key record binds one globally unique `keyId` to one `tenantId`, one a
 - Unknown key, wrong tenant, unsupported algorithm, and invalid signature fail closed.
 - Provider timeout, permission/configuration failure, malformed response, or identity mismatch fails closed as provider unavailability/misconfiguration.
 
-For the Vault adapter, `keyName` and `keyVersion` identify a Transit key version. Rotation adds a new key ID for the new version while retaining the old ID for verification. Vault's `min_encryption_version` blocks old signing versions; `min_decryption_version` retires old verification versions.
+For the Vault adapter, `keyName` and `keyVersion` identify a Transit key. Ed25519 generations use distinct Transit key names and distinct key IDs; keep the old ID inactive/non-revoked for overlap, then set it revoked in the rolled-out config. The adapter also honors Vault `min_encryption_version` and `min_decryption_version` when the selected Transit key type exposes multiple versions.
 
 ## Error mapping
 
