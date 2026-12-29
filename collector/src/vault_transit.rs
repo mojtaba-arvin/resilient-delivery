@@ -541,7 +541,7 @@ mod tests {
             min_decryption_version: 1,
             min_encryption_version: 1,
         }));
-        let (address, server) = spawn_mock_vault(state, 4);
+        let (address, server) = spawn_mock_vault(state, 5);
         let provider = VaultTransitKeyProvider::new(
             address,
             "transit",
