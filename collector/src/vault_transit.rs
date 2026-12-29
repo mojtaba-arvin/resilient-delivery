@@ -17,6 +17,16 @@ use crate::envelope::{
 
 const MAX_VAULT_RESPONSE_BYTES: usize = 64 * 1024;
 
+pub const KEY_PROVIDER_CONTRACT_VERSION: u8 = 1;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VaultTransitProviderConfig {
+    pub schema_version: u8,
+    pub mount: String,
+    pub keys: Vec<VaultTransitKeyConfig>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VaultTransitKeyConfig {
@@ -55,26 +65,26 @@ impl fmt::Debug for VaultTransitKeyProvider {
 impl VaultTransitKeyProvider {
     pub fn new(
         base_url: impl Into<String>,
-        mount: impl Into<String>,
         token: impl Into<String>,
-        configs: Vec<VaultTransitKeyConfig>,
+        config: VaultTransitProviderConfig,
     ) -> Result<Self, KeyringError> {
         let base_url = validate_base_url(&base_url.into())?;
-        let mount = mount.into();
+        let mount = config.mount;
         let token = token.into();
-        if !valid_path_segment(&mount)
+        if config.schema_version != KEY_PROVIDER_CONTRACT_VERSION
+            || !valid_path_segment(&mount)
             || token.is_empty()
             || token.len() > 4096
             || token.trim() != token
-            || token.chars().any(char::is_whitespace)
-            || configs.is_empty()
+            || !token.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+            || config.keys.is_empty()
         {
             return Err(KeyringError::InvalidVaultConfig);
         }
 
-        let mut keys = HashMap::with_capacity(configs.len());
+        let mut keys = HashMap::with_capacity(config.keys.len());
         let mut active_tenants = HashSet::new();
-        for config in configs {
+        for config in config.keys {
             if !valid_identifier(&config.key_id)
                 || !valid_identifier(&config.tenant_id)
                 || !valid_path_segment(&config.key_name)
@@ -547,9 +557,12 @@ mod tests {
         let (address, server) = spawn_mock_vault(state, 5);
         let provider = VaultTransitKeyProvider::new(
             address,
-            "transit",
             "test-token",
-            vec![key_config("vault-key-v1", 1, true)],
+            VaultTransitProviderConfig {
+                schema_version: 1,
+                mount: "transit".to_owned(),
+                keys: vec![key_config("vault-key-v1", 1, true)],
+            },
         )
         .unwrap();
 
@@ -579,12 +592,15 @@ mod tests {
         let (address, server) = spawn_mock_vault(state.clone(), 9);
         let provider = VaultTransitKeyProvider::new(
             address,
-            "transit",
             "test-token",
-            vec![
-                key_config("vault-key-v1", 1, false),
-                key_config("vault-key-v2", 2, true),
-            ],
+            VaultTransitProviderConfig {
+                schema_version: 1,
+                mount: "transit".to_owned(),
+                keys: vec![
+                    key_config("vault-key-v1", 1, false),
+                    key_config("vault-key-v2", 2, true),
+                ],
+            },
         )
         .unwrap();
 
@@ -628,18 +644,24 @@ mod tests {
         assert!(matches!(
             VaultTransitKeyProvider::new(
                 "http://vault.example.com:8200",
-                "transit",
                 "test-token",
-                vec![key_config("key-v1", 1, true)],
+                VaultTransitProviderConfig {
+                    schema_version: 1,
+                    mount: "transit".to_owned(),
+                    keys: vec![key_config("key-v1", 1, true)],
+                },
             ),
             Err(KeyringError::InvalidVaultConfig)
         ));
 
         let provider = VaultTransitKeyProvider::new(
             "http://127.0.0.1:1",
-            "transit",
             "test-token",
-            vec![key_config("key-v1", 1, true)],
+            VaultTransitProviderConfig {
+                schema_version: 1,
+                mount: "transit".to_owned(),
+                keys: vec![key_config("key-v1", 1, true)],
+            },
         )
         .unwrap();
         assert_eq!(
