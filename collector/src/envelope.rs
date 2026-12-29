@@ -525,7 +525,18 @@ fn valid_identifier(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ring::signature::{Ed25519KeyPair, KeyPair};
+    use ring::{rand::{SecureRandom, SystemRandom}, signature::{Ed25519KeyPair, KeyPair}};
+
+    fn random_seed() -> [u8; 32] {
+        let mut seed = random_seed();
+        SystemRandom::new().fill(&mut seed).unwrap();
+        seed
+    }
+
+    fn test_key_pair() -> Ed25519KeyPair {
+        let seed = random_seed();
+        Ed25519KeyPair::from_seed_unchecked(&seed).unwrap()
+    }
 
     fn payload() -> TelemetryBatch {
         TelemetryBatch {
@@ -587,7 +598,7 @@ mod tests {
             LocalSigningKeyConfig {
                 key_id: "local-dev-key".to_owned(),
                 tenant_id: "tenant-a".to_owned(),
-                seed: [42u8; 32],
+                seed: random_seed(),
                 active: true,
                 revoked: false,
             },
@@ -614,7 +625,7 @@ mod tests {
             LocalSigningKeyConfig {
                 key_id: "inactive".to_owned(),
                 tenant_id: "tenant-a".to_owned(),
-                seed: [43u8; 32],
+                seed: random_seed(),
                 active: false,
                 revoked: false,
             },
@@ -629,7 +640,7 @@ mod tests {
             LocalSigningKeyConfig {
                 key_id: "revoked".to_owned(),
                 tenant_id: "tenant-a".to_owned(),
-                seed: [44u8; 32],
+                seed: random_seed(),
                 active: false,
                 revoked: true,
             },
@@ -643,7 +654,7 @@ mod tests {
 
     #[test]
     fn verifies_a_valid_signed_envelope() {
-        let key_pair = Ed25519KeyPair::from_seed_unchecked(&[7u8; 32]).unwrap();
+        let key_pair = test_key_pair();
         let keyring = StaticKeyring::from_configs(vec![key_config(
             "producer-2026-a",
             "tenant-a",
@@ -662,7 +673,7 @@ mod tests {
 
     #[test]
     fn rejects_a_provider_result_with_a_different_key_identity() {
-        let key_pair = Ed25519KeyPair::from_seed_unchecked(&[6u8; 32]).unwrap();
+        let key_pair = test_key_pair();
         let envelope = signed_envelope("tenant-a", "requested-key", &key_pair, payload());
         let provider = MislabelledKeyProvider(VerificationKey {
             key_id: "different-key".to_owned(),
@@ -680,8 +691,8 @@ mod tests {
 
     #[test]
     fn payload_identity_is_stable_across_signing_key_rotation() {
-        let old_key = Ed25519KeyPair::from_seed_unchecked(&[31u8; 32]).unwrap();
-        let new_key = Ed25519KeyPair::from_seed_unchecked(&[32u8; 32]).unwrap();
+        let old_key = test_key_pair();
+        let new_key = test_key_pair();
         let keyring = StaticKeyring::from_configs(vec![
             key_config("producer-old", "tenant-a", &old_key, false),
             key_config("producer-new", "tenant-a", &new_key, false),
@@ -702,7 +713,7 @@ mod tests {
 
     #[test]
     fn rejects_tampered_payload_bytes() {
-        let key_pair = Ed25519KeyPair::from_seed_unchecked(&[7u8; 32]).unwrap();
+        let key_pair = test_key_pair();
         let keyring = StaticKeyring::from_configs(vec![key_config(
             "producer-2026-a",
             "tenant-a",
@@ -721,7 +732,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_and_revoked_keys() {
-        let key_pair = Ed25519KeyPair::from_seed_unchecked(&[8u8; 32]).unwrap();
+        let key_pair = test_key_pair();
         let envelope = signed_envelope("tenant-a", "producer-2026-b", &key_pair, payload());
         let empty_keyring = StaticKeyring::default();
         assert_eq!(
@@ -744,7 +755,7 @@ mod tests {
 
     #[test]
     fn rejects_cross_tenant_replay_and_invalid_signatures() {
-        let key_pair = Ed25519KeyPair::from_seed_unchecked(&[9u8; 32]).unwrap();
+        let key_pair = test_key_pair();
         let keyring = StaticKeyring::from_configs(vec![key_config(
             "producer-2026-c",
             "tenant-a",
@@ -774,8 +785,8 @@ mod tests {
 
     #[test]
     fn supports_rotation_overlap_then_old_key_retirement() {
-        let old_pair = Ed25519KeyPair::from_seed_unchecked(&[10u8; 32]).unwrap();
-        let new_pair = Ed25519KeyPair::from_seed_unchecked(&[11u8; 32]).unwrap();
+        let old_pair = test_key_pair();
+        let new_pair = test_key_pair();
         let old_envelope = signed_envelope("tenant-a", "producer-old", &old_pair, payload());
         let new_envelope = signed_envelope("tenant-a", "producer-new", &new_pair, payload());
 
@@ -803,7 +814,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_key_ids_and_unknown_algorithms() {
-        let key_pair = Ed25519KeyPair::from_seed_unchecked(&[12u8; 32]).unwrap();
+        let key_pair = test_key_pair();
         let config = key_config("duplicate", "tenant-a", &key_pair, false);
         assert!(matches!(
             StaticKeyring::from_configs(vec![config.clone(), config]),
