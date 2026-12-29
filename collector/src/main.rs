@@ -101,66 +101,61 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
     let provider_kind =
         env::var("COLLECTOR_SIGNING_KEY_PROVIDER").unwrap_or_else(|_| "static".to_owned());
-    let (signing_key_provider, has_active_key): (
-        Option<Arc<dyn VerificationKeyProvider>>,
-        bool,
-    ) = match provider_kind.as_str() {
-        "static" => {
-            let signing_keys_json =
-                env::var("COLLECTOR_SIGNING_KEYS").unwrap_or_else(|_| "[]".to_owned());
-            let signing_key_configs: Vec<SigningKeyConfig> =
+    let (signing_key_provider, has_active_key): (Option<Arc<dyn VerificationKeyProvider>>, bool) =
+        match provider_kind.as_str() {
+            "static" => {
+                let signing_keys_json =
+                    env::var("COLLECTOR_SIGNING_KEYS").unwrap_or_else(|_| "[]".to_owned());
+                let signing_key_configs: Vec<SigningKeyConfig> =
                 serde_json::from_str(&signing_keys_json).map_err(|_| {
                     "COLLECTOR_SIGNING_KEYS must be a JSON array of {keyId, tenantId, algorithm, publicKey, revoked?} objects"
                 })?;
-            let signing_keyring = StaticKeyring::from_configs(signing_key_configs)?;
-            let has_active = signing_keyring.has_active_key_for_tenant(&tenant_id);
-            let provider = if signing_keyring.is_empty() {
-                None
-            } else {
-                Some(Arc::new(signing_keyring) as Arc<dyn VerificationKeyProvider>)
-            };
-            (provider, has_active)
-        }
-        "vault_transit" => {
-            let static_keys =
-                env::var("COLLECTOR_SIGNING_KEYS").unwrap_or_else(|_| "[]".to_owned());
-            if !static_keys.trim().is_empty() && static_keys.trim() != "[]" {
-                return Err(
+                let signing_keyring = StaticKeyring::from_configs(signing_key_configs)?;
+                let has_active = signing_keyring.has_active_key_for_tenant(&tenant_id);
+                let provider = if signing_keyring.is_empty() {
+                    None
+                } else {
+                    Some(Arc::new(signing_keyring) as Arc<dyn VerificationKeyProvider>)
+                };
+                (provider, has_active)
+            }
+            "vault_transit" => {
+                let static_keys =
+                    env::var("COLLECTOR_SIGNING_KEYS").unwrap_or_else(|_| "[]".to_owned());
+                if !static_keys.trim().is_empty() && static_keys.trim() != "[]" {
+                    return Err(
                     "COLLECTOR_SIGNING_KEYS must be empty when COLLECTOR_SIGNING_KEY_PROVIDER=vault_transit"
                         .into(),
                 );
-            }
-            let vault_address = env::var("VAULT_ADDR")
-                .map_err(|_| "VAULT_ADDR is required for the Vault Transit provider")?;
-            let vault_token = env::var("VAULT_TOKEN")
-                .map_err(|_| "VAULT_TOKEN is required for the Vault Transit provider")?;
-            let vault_config_json = env::var("COLLECTOR_VAULT_TRANSIT_CONFIG")
-                .map_err(|_| "COLLECTOR_VAULT_TRANSIT_CONFIG is required for the Vault Transit provider")?;
-            let vault_config: VaultTransitProviderConfig =
+                }
+                let vault_address = env::var("VAULT_ADDR")
+                    .map_err(|_| "VAULT_ADDR is required for the Vault Transit provider")?;
+                let vault_token = env::var("VAULT_TOKEN")
+                    .map_err(|_| "VAULT_TOKEN is required for the Vault Transit provider")?;
+                let vault_config_json =
+                    env::var("COLLECTOR_VAULT_TRANSIT_CONFIG").map_err(|_| {
+                        "COLLECTOR_VAULT_TRANSIT_CONFIG is required for the Vault Transit provider"
+                    })?;
+                let vault_config: VaultTransitProviderConfig =
                 serde_json::from_str(&vault_config_json).map_err(|_| {
                     "COLLECTOR_VAULT_TRANSIT_CONFIG must be a versioned JSON object with schemaVersion, mount, and keys"
                 })?;
-            let provider = VaultTransitKeyProvider::new(
-                vault_address,
-                vault_token,
-                vault_config,
-            )?;
-            let has_active = if require_signed_envelopes {
-                provider.has_active_key_for_tenant(&tenant_id)?
-            } else {
-                false
-            };
-            (
-                Some(Arc::new(provider) as Arc<dyn VerificationKeyProvider>),
-                has_active,
-            )
-        }
-        _ => {
-            return Err(
-                "COLLECTOR_SIGNING_KEY_PROVIDER must be static or vault_transit".into(),
-            )
-        }
-    };
+                let provider =
+                    VaultTransitKeyProvider::new(vault_address, vault_token, vault_config)?;
+                let has_active = if require_signed_envelopes {
+                    provider.has_active_key_for_tenant(&tenant_id)?
+                } else {
+                    false
+                };
+                (
+                    Some(Arc::new(provider) as Arc<dyn VerificationKeyProvider>),
+                    has_active,
+                )
+            }
+            _ => {
+                return Err("COLLECTOR_SIGNING_KEY_PROVIDER must be static or vault_transit".into())
+            }
+        };
     if require_signed_envelopes && !has_active_key {
         return Err(
             "COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true requires an active signing key for the configured tenant"
