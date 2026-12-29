@@ -45,7 +45,7 @@ Liveness: `GET /healthz` (204). Readiness: `GET /readyz` (204). Authenticated pr
 For external custody, use `vault_transit`:
 
 - `VAULT_ADDR`: Vault address; production requires HTTPS. Plain HTTP is accepted only for loopback development.
-- `VAULT_TOKEN`: inject from the deployment secret manager. It is never logged, exported to metrics, or persisted.
+- `VAULT_TOKEN`: inject from the deployment secret manager. It is read once at startup, never logged, exported to metrics, or persisted; token renewal/reload is not implemented, so roll the collector before token expiry.
 - `COLLECTOR_VAULT_TRANSIT_CONFIG`: versioned JSON object with `schemaVersion: 1`, a Transit `mount`, and key mappings. See [the JSON Schema](../spec/vault-transit-provider-config-v1.schema.json) and [key-provider contract v1](../spec/key-provider-contract-v1.md).
 
 Example (identifiers only; no secrets):
