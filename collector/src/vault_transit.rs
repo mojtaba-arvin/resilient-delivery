@@ -174,7 +174,7 @@ impl VaultTransitKeyProvider {
             .and_then(Value::as_object)
             .ok_or(EnvelopeError::KeyProviderUnavailable)?;
         if !versions.contains_key(&key.key_version.to_string()) {
-            return Err(EnvelopeError::UnknownKey);
+            return Err(EnvelopeError::KeyProviderMisconfigured);
         }
 
         let minimum_verification_version = data
@@ -336,7 +336,7 @@ fn read_json(body: &mut ureq::Body) -> Result<Value, EnvelopeError> {
 
 fn map_vault_error(error: ureq::Error) -> EnvelopeError {
     match error {
-        ureq::Error::StatusCode(404) => EnvelopeError::UnknownKey,
+        ureq::Error::StatusCode(404) => EnvelopeError::KeyProviderMisconfigured,
         ureq::Error::StatusCode(400 | 401 | 403) => EnvelopeError::KeyProviderMisconfigured,
         _ => EnvelopeError::KeyProviderUnavailable,
     }
