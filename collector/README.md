@@ -61,7 +61,7 @@ Example (identifiers only; no secrets):
 }
 ```
 
-The collector needs only Vault key metadata read and Transit verify permissions; it does not need private-key export or Transit sign permission. Producer signers receive only Transit sign permission. Vault key versions support overlap: inactive/non-revoked versions verify, while the single active version signs. Vault `min_encryption_version` blocks old signing versions and `min_decryption_version` revokes old verification versions. The adapter checks Vault metadata for each signed request, so provider outages and version retirement are observed immediately.
+The collector needs only Vault key metadata read and Transit verify permissions; it does not need private-key export or Transit sign permission. Producer signers receive only Transit sign permission. Vault key versions support overlap: inactive/non-revoked versions verify, while the single active version signs. Vault `min_encryption_version` blocks old signing versions and `min_decryption_version` revokes old verification versions. The adapter checks Vault metadata for each signed request, so Vault-side version retirement and provider outages are observed immediately. Config-level revocation takes effect after the updated configuration is rolled out.
 
 When `COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true`, startup verifies that the configured tenant has an active, usable key; unavailable or invalid key metadata prevents the listener from starting. At runtime, provider unavailable/misconfigured errors return 503 `signing_unavailable`, increment `key_provider_errors_total`, and never admit or persist the batch. Unknown, revoked, cross-tenant, and invalid signatures return 401. No provider failure falls back to unsigned ingestion.
 
