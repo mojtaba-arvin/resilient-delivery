@@ -55,8 +55,8 @@ Example (identifiers only; no secrets):
   "schemaVersion": 1,
   "mount": "transit",
   "keys": [
-    {"keyId":"tenant-a-v1","tenantId":"tenant-a","keyName":"tenant-a-delivery","keyVersion":1,"active":false,"revoked":false},
-    {"keyId":"tenant-a-v2","tenantId":"tenant-a","keyName":"tenant-a-delivery","keyVersion":2,"active":true,"revoked":false}
+    {"keyId":"tenant-a-v1","tenantId":"tenant-a","keyName":"tenant-a-delivery-v1","keyVersion":1,"active":false,"revoked":false},
+    {"keyId":"tenant-a-v2","tenantId":"tenant-a","keyName":"tenant-a-delivery-v2","keyVersion":1,"active":true,"revoked":false}
   ]
 }
 ```
