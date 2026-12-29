@@ -84,6 +84,7 @@ impl VaultTransitKeyProvider {
 
         let mut keys = HashMap::with_capacity(config.keys.len());
         let mut active_tenants = HashSet::new();
+        let mut key_owners = HashMap::<String, String>::new();
         for config in config.keys {
             if !valid_identifier(&config.key_id)
                 || !valid_identifier(&config.tenant_id)
@@ -93,6 +94,13 @@ impl VaultTransitKeyProvider {
                 || (config.active && !active_tenants.insert(config.tenant_id.clone()))
             {
                 return Err(KeyringError::InvalidVaultConfig);
+            }
+            if let Some(owner) = key_owners.get(&config.key_name) {
+                if owner != &config.tenant_id {
+                    return Err(KeyringError::InvalidVaultConfig);
+                }
+            } else {
+                key_owners.insert(config.key_name.clone(), config.tenant_id.clone());
             }
             if keys.insert(config.key_id.clone(), config).is_some() {
                 return Err(KeyringError::DuplicateKeyId);
@@ -726,6 +734,50 @@ mod tests {
             ),
             Err(EnvelopeError::RevokedKey)
         );
+    }
+
+    #[test]
+    fn vault_transit_rejects_cross_tenant_key_reuse_and_multiple_active_keys() {
+        let cross_tenant = VaultTransitProviderConfig {
+            schema_version: 1,
+            mount: "transit".to_owned(),
+            keys: vec![
+                key_config("tenant-a-key", 1, true),
+                VaultTransitKeyConfig {
+                    key_id: "tenant-b-key".to_owned(),
+                    tenant_id: "tenant-b".to_owned(),
+                    key_name: "delivery-key".to_owned(),
+                    key_version: 2,
+                    active: true,
+                    revoked: false,
+                },
+            ],
+        };
+        assert!(matches!(
+            VaultTransitKeyProvider::new(
+                "http://127.0.0.1:1",
+                "test-token",
+                cross_tenant,
+            ),
+            Err(KeyringError::InvalidVaultConfig)
+        ));
+
+        let duplicate_active = VaultTransitProviderConfig {
+            schema_version: 1,
+            mount: "transit".to_owned(),
+            keys: vec![
+                key_config("tenant-a-v1", 1, true),
+                key_config("tenant-a-v2", 2, true),
+            ],
+        };
+        assert!(matches!(
+            VaultTransitKeyProvider::new(
+                "http://127.0.0.1:1",
+                "test-token",
+                duplicate_active,
+            ),
+            Err(KeyringError::InvalidVaultConfig)
+        ));
     }
 
     #[test]
