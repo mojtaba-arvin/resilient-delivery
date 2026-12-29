@@ -76,6 +76,7 @@ The supported tenant boundary is one collector process, one bearer credential, a
 - [ ] Document token generation/rotation, retention, backup/restore, upgrade compatibility, resource limits, troubleshooting, cleanup/uninstall, and rollback.
 - [ ] Document optional TLS/reverse-proxy setup for LAN or internet exposure and clearly state that the default loopback HTTP endpoint is not internet-ready.
 - [ ] Review the threat model and record unresolved risks and their owners.
+- [ ] If the selected deployment uses Vault Transit, validate the real Vault policy, TLS trust, token lifecycle, key backup/recovery, and Ed25519 key-name rotation/revocation on the target environment. In-process mock tests are adapter contract evidence only and do not satisfy live KMS/HSM acceptance.
 
 ### 7. Local rollback rehearsal
 

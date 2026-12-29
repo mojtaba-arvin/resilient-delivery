@@ -23,9 +23,11 @@ use tokio::sync::{mpsc, oneshot};
 pub mod envelope;
 pub mod receipt;
 pub mod storage;
+pub mod vault_transit;
 pub use envelope::{
-    canonical_signing_bytes, EnvelopeError, KeyringError, SignatureAlgorithm, SignedEnvelope,
-    SigningKeyConfig, StaticKeyring, VerificationKey, VerificationKeyProvider, VerifiedEnvelope,
+    canonical_signing_bytes, EnvelopeError, KeyringError, LocalEd25519KeyProvider,
+    LocalSigningKeyConfig, ProviderSignature, SignatureAlgorithm, SignedEnvelope, SigningKeyConfig,
+    SigningKeyProvider, StaticKeyring, VerificationKey, VerificationKeyProvider, VerifiedEnvelope,
 };
 pub use receipt::{
     parse_trace_context, validate_correlation_id, FailureCategory, OperationReceipt, ReceiptError,
@@ -44,6 +46,10 @@ pub use storage::{
     read_operation_receipts_by_correlation_id_from_path, IdempotencyConflict,
     OperationFailureDistribution, OperationReceiptHistory, OperationReceiptHistoryBucket,
     PersistOutcome, RetentionSummary, DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS,
+};
+pub use vault_transit::{
+    VaultTransitKeyConfig, VaultTransitKeyProvider, VaultTransitProviderConfig,
+    KEY_PROVIDER_CONTRACT_VERSION,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -153,6 +159,7 @@ struct CollectorMetrics {
     events_committed_total: AtomicU64,
     batches_deduplicated_total: AtomicU64,
     auth_failures_total: AtomicU64,
+    key_provider_errors_total: AtomicU64,
     invalid_batches_total: AtomicU64,
     rate_limited_total: AtomicU64,
     queue_rejected_total: AtomicU64,
@@ -168,6 +175,7 @@ pub struct MetricsSnapshot {
     pub events_committed_total: u64,
     pub batches_deduplicated_total: u64,
     pub auth_failures_total: u64,
+    pub key_provider_errors_total: u64,
     pub invalid_batches_total: u64,
     pub rate_limited_total: u64,
     pub queue_rejected_total: u64,
@@ -233,6 +241,7 @@ impl AppState {
             batches_deduplicated_total: load(&metrics.batches_deduplicated_total),
             // Failed credentials cannot be attributed to a tenant safely.
             auth_failures_total: 0,
+            key_provider_errors_total: load(&metrics.key_provider_errors_total),
             invalid_batches_total: load(&metrics.invalid_batches_total),
             rate_limited_total: load(&metrics.rate_limited_total),
             queue_rejected_total: load(&metrics.queue_rejected_total),
@@ -614,6 +623,9 @@ async fn ingest_signed(
     let metrics = state.metrics_for(&tenant_id);
     metrics.requests_total.fetch_add(1, Ordering::Relaxed);
     let Some(key_provider) = state.signing_key_provider.as_ref() else {
+        metrics
+            .key_provider_errors_total
+            .fetch_add(1, Ordering::Relaxed);
         return Err(ApiError::SigningUnavailable.response());
     };
     let envelope: SignedEnvelope = match serde_json::from_slice(&body) {
@@ -625,9 +637,37 @@ async fn ingest_signed(
             return Err(ApiError::BadRequest.response());
         }
     };
-    let verified = match envelope.verify(&tenant_id, key_provider.as_ref()) {
-        Ok(verified) => verified,
-        Err(_) => {
+    let provider = Arc::clone(key_provider);
+    let verification_tenant = tenant_id.clone();
+    let verification = tokio::task::spawn_blocking(move || {
+        envelope.verify(&verification_tenant, provider.as_ref())
+    })
+    .await;
+    let verified = match verification {
+        Ok(Ok(verified)) => verified,
+        Ok(Err(
+            EnvelopeError::KeyProviderUnavailable
+            | EnvelopeError::KeyProviderMisconfigured
+            | EnvelopeError::KeyProviderMismatch,
+        ))
+        | Err(_) => {
+            metrics
+                .key_provider_errors_total
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::SigningUnavailable.response());
+        }
+        Ok(Err(
+            EnvelopeError::InvalidSchemaVersion
+            | EnvelopeError::UnsupportedAlgorithm
+            | EnvelopeError::InvalidKeyId
+            | EnvelopeError::InvalidCanonicalPayload,
+        )) => {
+            metrics
+                .invalid_batches_total
+                .fetch_add(1, Ordering::Relaxed);
+            return Err(ApiError::BadRequest.response());
+        }
+        Ok(Err(_)) => {
             state
                 .metrics
                 .auth_failures_total
@@ -1109,6 +1149,33 @@ mod tests {
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
             .body(Body::from(body))
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn signed_ingestion_fails_closed_when_provider_is_missing() {
+        let credentials = vec![TenantCredential {
+            tenant_id: "tenant-a".to_owned(),
+            token: "test-secret".to_owned(),
+        }];
+        let (app, _queue) = router_with_tenant_credentials_and_limits_and_connection_and_signing(
+            &credentials,
+            4,
+            10.0,
+            10.0,
+            None,
+            None,
+            false,
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri("/v1/telemetry/signed-batches")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, "Bearer test-secret")
+            .body(Body::from("{}"))
+            .unwrap();
+
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
     #[tokio::test]
