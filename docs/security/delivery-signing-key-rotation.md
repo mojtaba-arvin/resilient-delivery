@@ -72,13 +72,13 @@ Use a local provider config with `schemaVersion: 1`, `mount: "transit"`, and a k
 
 ## Planned rotation with overlap
 
-1. Create a new Transit key version with `vault write -f transit/keys/tenant-a-delivery/rotate`.
-2. Read the key metadata and record the new version number. Add a new, never-reused `keyId` mapped to that `keyName` and `keyVersion`; set it `active: true`.
-3. Keep the old key ID in the config with `active: false, revoked: false`. This preserves verification overlap while directing new signatures to the new version.
-4. Set Vault `min_encryption_version` to the new version after all producers have been configured to sign with it. This prevents new signatures from using older versions.
+1. Create a new Ed25519 Transit key name for each generation, for example `vault write -f transit/keys/tenant-a-delivery-v2 type=ed25519`. Do not assume the Transit `/rotate` endpoint applies to Ed25519 signing-only keys.
+2. Read the new key metadata and record its `keyVersion` (normally version 1 for a newly created key name). Add a new, never-reused `keyId` mapped to the new `keyName` and `keyVersion`; set it `active: true`.
+3. Keep the old key ID and old key name in the config with `active: false, revoked: false`. This preserves verification overlap while directing new signatures to the new key name.
+4. For key types that support multiple versions, set Vault `min_encryption_version` to the selected signing version after producers have switched. Ed25519 rotation uses the new key name and the single active mapping instead.
 5. Roll the collector with the updated versioned config. With signatures required, startup verifies the active key against Vault before accepting traffic.
 6. Switch producers to the new key ID and verify signed ingestion plus a durable tenant-scoped receipt.
-7. After the agreed overlap window and confirmation that no old-version traffic remains, set Vault `min_decryption_version` to the new version and mark the old key entry `revoked: true` or remove it. The adapter checks this metadata on every verification, so retired versions fail closed without waiting for a collector cache refresh.
+7. After the agreed overlap window and confirmation that no old-key traffic remains, set the old mapping `revoked: true` and roll the collector. The provider rejects that key ID immediately after the config rollout. For backends/key types with multiple versions, raising Vault `min_decryption_version` also revokes old versions immediately on the next verification without a cache refresh.
 
 ## Compromise, rollback, and recovery
 
