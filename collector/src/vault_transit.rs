@@ -588,7 +588,7 @@ mod tests {
             min_decryption_versions: HashMap::new(),
             min_encryption_versions: HashMap::new(),
         }));
-        let (address, server) = spawn_mock_vault(state, 5);
+        let (address, server) = spawn_mock_vault(state, 4);
         let provider = VaultTransitKeyProvider::new(
             address,
             "test-token",
@@ -626,7 +626,7 @@ mod tests {
             min_decryption_versions: HashMap::new(),
             min_encryption_versions: HashMap::new(),
         }));
-        let (address, server) = spawn_mock_vault(state, 8);
+        let (address, server) = spawn_mock_vault(state, 7);
         let provider = VaultTransitKeyProvider::new(
             address.clone(),
             "test-token",
