@@ -408,9 +408,9 @@ mod tests {
     }
 
     struct MockVaultState {
-        keys: HashMap<u32, Arc<Ed25519KeyPair>>,
-        min_decryption_version: u32,
-        min_encryption_version: u32,
+        keys: HashMap<(String, u32), Arc<Ed25519KeyPair>>,
+        min_decryption_versions: HashMap<String, u32>,
+        min_encryption_versions: HashMap<String, u32>,
     }
 
     fn spawn_mock_vault(
@@ -435,30 +435,33 @@ mod tests {
                 let mut parts = request_line.split_whitespace();
                 let method = parts.next().unwrap_or_default();
                 let path = parts.next().unwrap_or_default();
-                let response = if method == "GET" && path == "/v1/transit/keys/delivery-key" {
+                let response = if method == "GET" && path.starts_with("/v1/transit/keys/") {
+                    let key_name = path.rsplit('/').next().unwrap_or_default();
                     let state = state.lock().unwrap();
                     let versions = state
                         .keys
                         .keys()
-                        .map(|version| (version.to_string(), json!(1_765_000_000u64)))
+                        .filter(|(name, _)| name == key_name)
+                        .map(|(_, version)| (version.to_string(), json!(1_765_000_000u64)))
                         .collect::<serde_json::Map<String, Value>>();
                     json!({
                         "data": {
                             "type": "ed25519",
                             "supports_signing": true,
-                            "min_decryption_version": state.min_decryption_version,
-                            "min_encryption_version": state.min_encryption_version,
+                            "min_decryption_version": state.min_decryption_versions.get(key_name).copied().unwrap_or(1),
+                            "min_encryption_version": state.min_encryption_versions.get(key_name).copied().unwrap_or(1),
                             "keys": versions
                         }
                     })
-                } else if method == "POST" && path == "/v1/transit/sign/delivery-key" {
+                } else if method == "POST" && path.starts_with("/v1/transit/sign/") {
+                    let key_name = path.rsplit('/').next().unwrap_or_default();
                     let request: Value = serde_json::from_str(&request_body).unwrap();
                     let version = request["key_version"].as_u64().unwrap() as u32;
                     let input = STANDARD
                         .decode(request["input"].as_str().unwrap())
                         .unwrap();
                     let state = state.lock().unwrap();
-                    let pair = state.keys.get(&version).unwrap();
+                    let pair = state.keys.get(&(key_name.to_owned(), version)).unwrap();
                     let signature = pair.sign(&input);
                     json!({
                         "data": {
@@ -468,7 +471,8 @@ mod tests {
                             )
                         }
                     })
-                } else if method == "POST" && path == "/v1/transit/verify/delivery-key" {
+                } else if method == "POST" && path.starts_with("/v1/transit/verify/") {
+                    let key_name = path.rsplit('/').next().unwrap_or_default();
                     let request: Value = serde_json::from_str(&request_body).unwrap();
                     let input = STANDARD
                         .decode(request["input"].as_str().unwrap())
@@ -482,7 +486,7 @@ mod tests {
                     let version: u32 = version_text.parse().unwrap();
                     let signature = STANDARD.decode(encoded).unwrap();
                     let state = state.lock().unwrap();
-                    let pair = state.keys.get(&version).unwrap();
+                    let pair = state.keys.get(&(key_name.to_owned(), version)).unwrap();
                     let valid = UnparsedPublicKey::new(&ED25519, pair.public_key().as_ref())
                         .verify(&input, &signature)
                         .is_ok();
@@ -544,10 +548,19 @@ mod tests {
     }
 
     fn key_config(key_id: &str, key_version: u32, active: bool) -> VaultTransitKeyConfig {
+        key_config_for(key_id, "delivery-key", key_version, active)
+    }
+
+    fn key_config_for(
+        key_id: &str,
+        key_name: &str,
+        key_version: u32,
+        active: bool,
+    ) -> VaultTransitKeyConfig {
         VaultTransitKeyConfig {
             key_id: key_id.to_owned(),
             tenant_id: "tenant-a".to_owned(),
-            key_name: "delivery-key".to_owned(),
+            key_name: key_name.to_owned(),
             key_version,
             active,
             revoked: false,
@@ -571,9 +584,9 @@ mod tests {
     fn vault_transit_signs_and_verifies_without_external_credentials() {
         let pair = Arc::new(test_key_pair());
         let state = Arc::new(Mutex::new(MockVaultState {
-            keys: HashMap::from([(1, pair)]),
-            min_decryption_version: 1,
-            min_encryption_version: 1,
+            keys: HashMap::from([(("delivery-key".to_owned(), 1), pair)]),
+            min_decryption_versions: HashMap::new(),
+            min_encryption_versions: HashMap::new(),
         }));
         let (address, server) = spawn_mock_vault(state, 5);
         let provider = VaultTransitKeyProvider::new(
@@ -602,24 +615,27 @@ mod tests {
     }
 
     #[test]
-    fn vault_transit_supports_rotation_overlap_and_minimum_version_revocation() {
+    fn vault_transit_supports_rotation_overlap_and_configured_revocation() {
         let old_pair = Arc::new(test_key_pair());
         let new_pair = Arc::new(test_key_pair());
         let state = Arc::new(Mutex::new(MockVaultState {
-            keys: HashMap::from([(1, old_pair.clone()), (2, new_pair)]),
-            min_decryption_version: 1,
-            min_encryption_version: 2,
+            keys: HashMap::from([
+                (("delivery-key-v1".to_owned(), 1), old_pair.clone()),
+                (("delivery-key-v2".to_owned(), 1), new_pair),
+            ]),
+            min_decryption_versions: HashMap::new(),
+            min_encryption_versions: HashMap::new(),
         }));
-        let (address, server) = spawn_mock_vault(state.clone(), 9);
+        let (address, server) = spawn_mock_vault(state, 8);
         let provider = VaultTransitKeyProvider::new(
-            address,
+            address.clone(),
             "test-token",
             VaultTransitProviderConfig {
                 schema_version: 1,
                 mount: "transit".to_owned(),
                 keys: vec![
-                    key_config("vault-key-v1", 1, false),
-                    key_config("vault-key-v2", 2, true),
+                    key_config_for("vault-key-v1", "delivery-key-v1", 1, false),
+                    key_config_for("vault-key-v2", "delivery-key-v2", 1, true),
                 ],
             },
         )
@@ -651,12 +667,27 @@ mod tests {
         assert!(old_envelope.verify("tenant-a", &provider).is_ok());
         assert!(new_envelope.verify("tenant-a", &provider).is_ok());
 
-        state.lock().unwrap().min_decryption_version = 2;
+        let revoked_provider = VaultTransitKeyProvider::new(
+            address,
+            "test-token",
+            VaultTransitProviderConfig {
+                schema_version: 1,
+                mount: "transit".to_owned(),
+                keys: vec![
+                    VaultTransitKeyConfig {
+                        revoked: true,
+                        ..key_config_for("vault-key-v1", "delivery-key-v1", 1, false)
+                    },
+                    key_config_for("vault-key-v2", "delivery-key-v2", 1, true),
+                ],
+            },
+        )
+        .unwrap();
         assert_eq!(
-            old_envelope.verify("tenant-a", &provider),
+            old_envelope.verify("tenant-a", &revoked_provider),
             Err(EnvelopeError::RevokedKey)
         );
-        assert!(new_envelope.verify("tenant-a", &provider).is_ok());
+        assert!(new_envelope.verify("tenant-a", &revoked_provider).is_ok());
         server.join().unwrap();
     }
 
