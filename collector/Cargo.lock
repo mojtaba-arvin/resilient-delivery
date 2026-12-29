@@ -1135,6 +1135,7 @@ dependencies = [
  "subtle",
  "tokio",
  "tower",
+ "ureq",
 ]
 
 [[package]]
