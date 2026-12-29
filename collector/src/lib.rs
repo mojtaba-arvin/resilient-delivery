@@ -26,13 +26,8 @@ pub mod storage;
 pub mod vault_transit;
 pub use envelope::{
     canonical_signing_bytes, EnvelopeError, KeyringError, LocalEd25519KeyProvider,
-    LocalSigningKeyConfig, ProviderSignature, SignatureAlgorithm, SignedEnvelope,
-    SigningKeyConfig, SigningKeyProvider, StaticKeyring, VerificationKey,
-    VerificationKeyProvider, VerifiedEnvelope,
-};
-pub use vault_transit::{
-    VaultTransitKeyConfig, VaultTransitKeyProvider, VaultTransitProviderConfig,
-    KEY_PROVIDER_CONTRACT_VERSION,
+    LocalSigningKeyConfig, ProviderSignature, SignatureAlgorithm, SignedEnvelope, SigningKeyConfig,
+    SigningKeyProvider, StaticKeyring, VerificationKey, VerificationKeyProvider, VerifiedEnvelope,
 };
 pub use receipt::{
     parse_trace_context, validate_correlation_id, FailureCategory, OperationReceipt, ReceiptError,
@@ -51,6 +46,10 @@ pub use storage::{
     read_operation_receipts_by_correlation_id_from_path, IdempotencyConflict,
     OperationFailureDistribution, OperationReceiptHistory, OperationReceiptHistoryBucket,
     PersistOutcome, RetentionSummary, DEFAULT_STUCK_OPERATION_THRESHOLD_SECONDS,
+};
+pub use vault_transit::{
+    VaultTransitKeyConfig, VaultTransitKeyProvider, VaultTransitProviderConfig,
+    KEY_PROVIDER_CONTRACT_VERSION,
 };
 
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -650,7 +649,8 @@ async fn ingest_signed(
             EnvelopeError::KeyProviderUnavailable
             | EnvelopeError::KeyProviderMisconfigured
             | EnvelopeError::KeyProviderMismatch,
-        )) | Err(_) => {
+        ))
+        | Err(_) => {
             metrics
                 .key_provider_errors_total
                 .fetch_add(1, Ordering::Relaxed);
@@ -1157,16 +1157,15 @@ mod tests {
             tenant_id: "tenant-a".to_owned(),
             token: "test-secret".to_owned(),
         }];
-        let (app, _queue) =
-            router_with_tenant_credentials_and_limits_and_connection_and_signing(
-                &credentials,
-                4,
-                10.0,
-                10.0,
-                None,
-                None,
-                false,
-            );
+        let (app, _queue) = router_with_tenant_credentials_and_limits_and_connection_and_signing(
+            &credentials,
+            4,
+            10.0,
+            10.0,
+            None,
+            None,
+            false,
+        );
         let request = Request::builder()
             .method("POST")
             .uri("/v1/telemetry/signed-batches")
