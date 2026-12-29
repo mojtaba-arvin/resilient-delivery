@@ -21,7 +21,7 @@ Do not publish exploitable vulnerabilities in public issues. Use GitHub's privat
 
 - Use TLS at a trusted ingress.
 - Keep collector and Toxiproxy administrative ports private.
-- Provide bearer credentials through a secret manager.
+- Provide bearer credentials and Vault Transit tokens through a secret manager. Keep producer private keys inside the configured KMS/HSM; never place them in repository files, container images, databases, telemetry, or logs.
 - Restrict and encrypt storage and backups.
 - Do not treat multiple bearer tokens as tenant data isolation; see [the threat model](docs/security-threat-model.md).
 
