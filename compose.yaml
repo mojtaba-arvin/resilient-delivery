@@ -18,6 +18,7 @@ services:
       COLLECTOR_SIGNING_KEY_PROVIDER: "${COLLECTOR_SIGNING_KEY_PROVIDER:-static}"
       COLLECTOR_VAULT_TRANSIT_CONFIG: "${COLLECTOR_VAULT_TRANSIT_CONFIG:-}"
       VAULT_ADDR: "${VAULT_ADDR:-}"
+      # Inject VAULT_TOKEN from a runtime secret manager; never commit it in an env file.
       VAULT_TOKEN: "${VAULT_TOKEN:-}"
       COLLECTOR_REQUIRE_SIGNED_ENVELOPES: "${COLLECTOR_REQUIRE_SIGNED_ENVELOPES:-false}"
     volumes:
