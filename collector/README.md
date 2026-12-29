@@ -38,6 +38,35 @@ COLLECTOR_BEARER_TOKEN="$(openssl rand -hex 32)" cargo run --manifest-path colle
 
 Liveness: `GET /healthz` (204). Readiness: `GET /readyz` (204). Authenticated process/durable metrics: `GET /metrics`. Retained tenant-scoped trends: `GET /metrics/history?window=24h&bucket=hour&stuck_after_seconds=300`. Correlation drill-down: `GET /v1/operations?correlation_id=<id>&limit=20` (bounded to 50). Ingestion clients may send `X-Correlation-ID` and W3C `traceparent`/`tracestate` headers; valid context is carried through the queue and stored with observations/Parquet exports. Local ingestion: `POST /v1/telemetry/batches`. Remote signed ingestion: `POST /v1/telemetry/signed-batches`.
 
+## Signing-key providers
+
+`COLLECTOR_SIGNING_KEY_PROVIDER` defaults to `static`. The existing `COLLECTOR_SIGNING_KEYS` public-key array remains supported for local/simple deployments.
+
+For external custody, use `vault_transit`:
+
+- `VAULT_ADDR`: Vault address; production requires HTTPS. Plain HTTP is accepted only for loopback development.
+- `VAULT_TOKEN`: inject from the deployment secret manager. It is never logged, exported to metrics, or persisted.
+- `COLLECTOR_VAULT_TRANSIT_CONFIG`: versioned JSON object with `schemaVersion: 1`, a Transit `mount`, and key mappings. See [the JSON Schema](../spec/vault-transit-provider-config-v1.schema.json) and [key-provider contract v1](../spec/key-provider-contract-v1.md).
+
+Example (identifiers only; no secrets):
+
+```json
+{
+  "schemaVersion": 1,
+  "mount": "transit",
+  "keys": [
+    {"keyId":"tenant-a-v1","tenantId":"tenant-a","keyName":"tenant-a-delivery","keyVersion":1,"active":false,"revoked":false},
+    {"keyId":"tenant-a-v2","tenantId":"tenant-a","keyName":"tenant-a-delivery","keyVersion":2,"active":true,"revoked":false}
+  ]
+}
+```
+
+The collector needs only Vault key metadata read and Transit verify permissions; it does not need private-key export or Transit sign permission. Producer signers receive only Transit sign permission. Vault key versions support overlap: inactive/non-revoked versions verify, while the single active version signs. Vault `min_encryption_version` blocks old signing versions and `min_decryption_version` revokes old verification versions. The adapter checks Vault metadata for each signed request, so provider outages and version retirement are observed immediately.
+
+When `COLLECTOR_REQUIRE_SIGNED_ENVELOPES=true`, startup verifies that the configured tenant has an active, usable key; unavailable or invalid key metadata prevents the listener from starting. At runtime, provider unavailable/misconfigured errors return 503 `signing_unavailable`, increment `key_provider_errors_total`, and never admit or persist the batch. Unknown, revoked, cross-tenant, and invalid signatures return 401. No provider failure falls back to unsigned ingestion.
+
+The local seed-backed Ed25519 provider is deterministic for a supplied seed and is intended only for tests/local development. Production keys remain inside Vault/HSM. The CI mock tests require no paid account and do not constitute live production Vault acceptance. See the [rotation, rollback, and recovery runbook](../docs/security/delivery-signing-key-rotation.md).
+
 ## Current boundaries
 
 Storage is local to one collector process and filesystem. There is no replication, multi-writer coordination, or distributed rate limiting. The production binary still accepts exactly one tenant credential and one storage volume; shared-process multi-tenant mode remains disabled until queue quotas, administrative paths, recovery, and adversarial isolation tests are complete. Physical database-file compaction is supported only as an offline rebuild, described below. The Rust collector accepts minimized JSON; OTLP/HTTP and OTLP/gRPC are provided by the optional external OpenTelemetry Collector gateway, not natively by the Rust collector. Batch deduplication is opt-in through `Idempotency-Key` and bounded by the configured retention window. Protect and back up the DuckDB file and its containing volume; avoid unsupported network filesystems.
