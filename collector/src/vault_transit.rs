@@ -125,13 +125,12 @@ impl VaultTransitKeyProvider {
 
     /// Checks the active key against Vault before the collector accepts traffic.
     /// This makes a required remote key unavailable state a startup failure.
-    pub fn has_active_key_for_tenant(
-        &self,
-        tenant_id: &str,
-    ) -> Result<bool, EnvelopeError> {
-        for key in self.keys.values().filter(|key| {
-            key.tenant_id == tenant_id && key.active && !key.revoked
-        }) {
+    pub fn has_active_key_for_tenant(&self, tenant_id: &str) -> Result<bool, EnvelopeError> {
+        for key in self
+            .keys
+            .values()
+            .filter(|key| key.tenant_id == tenant_id && key.active && !key.revoked)
+        {
             self.read_key_metadata(key, true)?;
             return Ok(true);
         }
@@ -199,8 +198,8 @@ impl VaultTransitKeyProvider {
     }
 
     fn post_json(&self, url: &str, payload: Value) -> Result<Value, EnvelopeError> {
-        let body = serde_json::to_string(&payload)
-            .map_err(|_| EnvelopeError::KeyProviderMisconfigured)?;
+        let body =
+            serde_json::to_string(&payload).map_err(|_| EnvelopeError::KeyProviderMisconfigured)?;
         let mut response = self
             .agent
             .post(url)
@@ -250,11 +249,7 @@ impl VerificationKeyProvider for VaultTransitKeyProvider {
         let key = self.configured_key(tenant_id, key_id, algorithm)?;
         self.read_key_metadata(key, false)?;
 
-        let vault_signature = format!(
-            "vault:v{}:{}",
-            key.key_version,
-            STANDARD.encode(signature)
-        );
+        let vault_signature = format!("vault:v{}:{}", key.key_version, STANDARD.encode(signature));
         let url = self.key_url("verify", &key.key_name);
         let response = self.post_json(
             &url,
@@ -363,13 +358,14 @@ fn validate_base_url(value: &str) -> Result<String, KeyringError> {
     }
 
     let host = if authority.starts_with('[') {
-        let end = authority.find(']').ok_or(KeyringError::InvalidVaultConfig)?;
+        let end = authority
+            .find(']')
+            .ok_or(KeyringError::InvalidVaultConfig)?;
         &authority[..=end]
     } else {
         authority.split(':').next().unwrap_or_default()
     };
-    if host.is_empty()
-        || (scheme == "http" && !matches!(host, "localhost" | "127.0.0.1" | "[::1]"))
+    if host.is_empty() || (scheme == "http" && !matches!(host, "localhost" | "127.0.0.1" | "[::1]"))
     {
         return Err(KeyringError::InvalidVaultConfig);
     }
@@ -392,7 +388,10 @@ fn valid_identifier(value: &str) -> bool {
 mod tests {
     use super::*;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use ring::{rand::{SecureRandom, SystemRandom}, signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519}};
+    use ring::{
+        rand::{SecureRandom, SystemRandom},
+        signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519},
+    };
     use serde_json::json;
     use std::{
         io::{Read, Write},
@@ -419,7 +418,10 @@ mod tests {
     ) -> (String, JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        (format!("http://{address}"), serve_mock_vault(listener, state, expected_requests))
+        (
+            format!("http://{address}"),
+            serve_mock_vault(listener, state, expected_requests),
+        )
     }
 
     fn serve_mock_vault(
@@ -430,7 +432,9 @@ mod tests {
         thread::spawn(move || {
             for _ in 0..expected_requests {
                 let (mut stream, _) = listener.accept().unwrap();
-                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
                 let (request_line, request_body) = read_request(&mut stream);
                 let mut parts = request_line.split_whitespace();
                 let method = parts.next().unwrap_or_default();
@@ -457,9 +461,7 @@ mod tests {
                     let key_name = path.rsplit('/').next().unwrap_or_default();
                     let request: Value = serde_json::from_str(&request_body).unwrap();
                     let version = request["key_version"].as_u64().unwrap() as u32;
-                    let input = STANDARD
-                        .decode(request["input"].as_str().unwrap())
-                        .unwrap();
+                    let input = STANDARD.decode(request["input"].as_str().unwrap()).unwrap();
                     let state = state.lock().unwrap();
                     let pair = state.keys.get(&(key_name.to_owned(), version)).unwrap();
                     let signature = pair.sign(&input);
@@ -474,9 +476,7 @@ mod tests {
                 } else if method == "POST" && path.starts_with("/v1/transit/verify/") {
                     let key_name = path.rsplit('/').next().unwrap_or_default();
                     let request: Value = serde_json::from_str(&request_body).unwrap();
-                    let input = STANDARD
-                        .decode(request["input"].as_str().unwrap())
-                        .unwrap();
+                    let input = STANDARD.decode(request["input"].as_str().unwrap()).unwrap();
                     let signature_text = request["signature"].as_str().unwrap();
                     let (version_text, encoded) = signature_text
                         .strip_prefix("vault:v")
@@ -494,7 +494,15 @@ mod tests {
                 } else {
                     json!({"errors":["not found"]})
                 };
-                write_response(&mut stream, if response["errors"].is_null() { 200 } else { 404 }, response);
+                write_response(
+                    &mut stream,
+                    if response["errors"].is_null() {
+                        200
+                    } else {
+                        404
+                    },
+                    response,
+                );
             }
         })
     }
@@ -600,13 +608,8 @@ mod tests {
         )
         .unwrap();
 
-        let envelope = crate::SignedEnvelope::sign(
-            "tenant-a",
-            "vault-key-v1",
-            payload(),
-            &provider,
-        )
-        .unwrap();
+        let envelope =
+            crate::SignedEnvelope::sign("tenant-a", "vault-key-v1", payload(), &provider).unwrap();
         let verified = envelope.verify("tenant-a", &provider).unwrap();
 
         assert_eq!(verified.payload, envelope.payload);
@@ -656,13 +659,8 @@ mod tests {
             payload: old_payload,
             signature: URL_SAFE_NO_PAD.encode(old_pair.sign(&old_canonical).as_ref()),
         };
-        let new_envelope = crate::SignedEnvelope::sign(
-            "tenant-a",
-            "vault-key-v2",
-            payload(),
-            &provider,
-        )
-        .unwrap();
+        let new_envelope =
+            crate::SignedEnvelope::sign("tenant-a", "vault-key-v2", payload(), &provider).unwrap();
 
         assert!(old_envelope.verify("tenant-a", &provider).is_ok());
         assert!(new_envelope.verify("tenant-a", &provider).is_ok());
@@ -785,11 +783,7 @@ mod tests {
             ],
         };
         assert!(matches!(
-            VaultTransitKeyProvider::new(
-                "http://127.0.0.1:1",
-                "test-token",
-                cross_tenant,
-            ),
+            VaultTransitKeyProvider::new("http://127.0.0.1:1", "test-token", cross_tenant,),
             Err(KeyringError::InvalidVaultConfig)
         ));
 
@@ -802,11 +796,7 @@ mod tests {
             ],
         };
         assert!(matches!(
-            VaultTransitKeyProvider::new(
-                "http://127.0.0.1:1",
-                "test-token",
-                duplicate_active,
-            ),
+            VaultTransitKeyProvider::new("http://127.0.0.1:1", "test-token", duplicate_active,),
             Err(KeyringError::InvalidVaultConfig)
         ));
     }
