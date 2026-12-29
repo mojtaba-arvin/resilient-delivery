@@ -18,7 +18,7 @@ Status: implemented on the Issue #337 branch; production deployment acceptance r
 
 ## Key identity and lifecycle
 
-A provider key record binds one globally unique `keyId` to one `tenantId`, one algorithm, and a provider-side key identity. A key ID is never reused.
+A provider key record binds one globally unique `keyId` to one `tenantId`, one algorithm, and a provider-side key identity. A Transit `keyName` cannot be shared across tenants. A key ID is never reused.
 
 - `active=true`: eligible for new signatures.
 - `active=false, revoked=false`: verification-only overlap key.
