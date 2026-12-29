@@ -363,6 +363,9 @@ impl SignedEnvelope {
         if !valid_identifier(tenant_id) {
             return Err(EnvelopeError::InvalidCanonicalPayload);
         }
+        payload
+            .validate()
+            .map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
         if !valid_identifier(key_id) {
             return Err(EnvelopeError::InvalidKeyId);
         }
@@ -401,6 +404,9 @@ impl SignedEnvelope {
         if !valid_identifier(&self.key_id) {
             return Err(EnvelopeError::InvalidKeyId);
         }
+        self.payload
+            .validate()
+            .map_err(|_| EnvelopeError::InvalidCanonicalPayload)?;
 
         let signature = URL_SAFE_NO_PAD
             .decode(self.signature.as_bytes())
